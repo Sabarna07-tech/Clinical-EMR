@@ -23,18 +23,17 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 2, // Incremented for production safety
+      version: 3, // Incremented for Clinic Profile fields
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
   }
 
   Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
-    // Handle database migrations here
-    // Example:
-    // if (oldVersion < 2) {
-    //   await db.execute('ALTER TABLE patients ADD COLUMN new_field TEXT');
-    // }
+    if (oldVersion < 3) {
+      await db.execute('ALTER TABLE visits ADD COLUMN advice TEXT DEFAULT ""');
+      await db.execute('ALTER TABLE visits ADD COLUMN investigation TEXT DEFAULT ""');
+    }
   }
 
   Future _createDB(Database db, int version) async {
@@ -62,6 +61,8 @@ class DatabaseHelper {
         symptoms $textType,
         diagnosis $textType,
         notes TEXT,
+        advice TEXT,
+        investigation TEXT,
         FOREIGN KEY (patient_id) REFERENCES patients (patient_id) ON DELETE CASCADE
       )
     ''');

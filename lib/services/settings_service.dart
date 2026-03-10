@@ -1,0 +1,112 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
+class SettingsService {
+  // Profile Keys
+  static const String _keyClinicName = 'clinic_name';
+  static const String _keyClinicAddress = 'clinic_address';
+  static const String _keyClinicPhone = 'clinic_phone';
+  static const String _keyDoctorName = 'doctor_name';
+  static const String _keyQualification = 'qualification';
+  static const String _keyRegNumber = 'reg_number';
+  static const String _keySignaturePath = 'signature_path';
+  static const String _keyLogoPath = 'logo_path';
+  static const String _keyFooterText = 'footer_text';
+  static const String _keyFollowUpNote = 'follow_up_note';
+
+  // Print Config Keys
+  static const String _keyShowPatientId = 'show_patient_id';
+  static const String _keyShowDate = 'show_date';
+  static const String _keyShowAge = 'show_age';
+  static const String _keyShowSex = 'show_sex';
+  static const String _keyShowContact = 'show_contact';
+  static const String _keyShowGenericName = 'show_generic_name';
+  static const String _keyShowInstructions = 'show_instructions';
+  static const String _keyShowSignature = 'show_signature';
+  
+  // Template type (0 = Minimal, 1 = Detailed, 2 = Letterhead)
+  static const String _keyPrintTemplate = 'print_template';
+
+  // --- Profile Setters / Getters ---
+
+  static Future<void> setClinicProfile({
+    required String clinicName,
+    required String address,
+    required String phone,
+    required String doctorName,
+    required String qualification,
+    required String regNumber,
+    String? signaturePath,
+    String? logoPath,
+    String? footerText,
+    String? followUpNote,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyClinicName, clinicName);
+    await prefs.setString(_keyClinicAddress, address);
+    await prefs.setString(_keyClinicPhone, phone);
+    await prefs.setString(_keyDoctorName, doctorName);
+    await prefs.setString(_keyQualification, qualification);
+    await prefs.setString(_keyRegNumber, regNumber);
+    
+    if (signaturePath != null) await prefs.setString(_keySignaturePath, signaturePath);
+    if (logoPath != null) await prefs.setString(_keyLogoPath, logoPath);
+    if (footerText != null) await prefs.setString(_keyFooterText, footerText);
+    if (followUpNote != null) await prefs.setString(_keyFollowUpNote, followUpNote);
+  }
+
+  static Future<Map<String, String>> getClinicProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      _keyClinicName: prefs.getString(_keyClinicName) ?? '',
+      _keyClinicAddress: prefs.getString(_keyClinicAddress) ?? '',
+      _keyClinicPhone: prefs.getString(_keyClinicPhone) ?? '',
+      _keyDoctorName: prefs.getString(_keyDoctorName) ?? '',
+      _keyQualification: prefs.getString(_keyQualification) ?? '',
+      _keyRegNumber: prefs.getString(_keyRegNumber) ?? '',
+      _keySignaturePath: prefs.getString(_keySignaturePath) ?? '',
+      _keyLogoPath: prefs.getString(_keyLogoPath) ?? '',
+      _keyFooterText: prefs.getString(_keyFooterText) ?? '',
+      _keyFollowUpNote: prefs.getString(_keyFollowUpNote) ?? '',
+    };
+  }
+
+  // --- Print Config Setters / Getters ---
+
+  static Future<void> setPrintConfig({
+    required bool showPatientId,
+    required bool showDate,
+    required bool showAge,
+    required bool showSex,
+    required bool showContact,
+    required bool showGenericName,
+    required bool showInstructions,
+    required bool showSignature,
+    required int printTemplate,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyShowPatientId, showPatientId);
+    await prefs.setBool(_keyShowDate, showDate);
+    await prefs.setBool(_keyShowAge, showAge);
+    await prefs.setBool(_keyShowSex, showSex);
+    await prefs.setBool(_keyShowContact, showContact);
+    await prefs.setBool(_keyShowGenericName, showGenericName);
+    await prefs.setBool(_keyShowInstructions, showInstructions);
+    await prefs.setBool(_keyShowSignature, showSignature);
+    await prefs.setInt(_keyPrintTemplate, printTemplate);
+  }
+
+  static Future<Map<String, dynamic>> getPrintConfig() async {
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      _keyShowPatientId: prefs.getBool(_keyShowPatientId) ?? true,
+      _keyShowDate: prefs.getBool(_keyShowDate) ?? true,
+      _keyShowAge: prefs.getBool(_keyShowAge) ?? true,
+      _keyShowSex: prefs.getBool(_keyShowSex) ?? true,
+      _keyShowContact: prefs.getBool(_keyShowContact) ?? false,
+      _keyShowGenericName: prefs.getBool(_keyShowGenericName) ?? true,
+      _keyShowInstructions: prefs.getBool(_keyShowInstructions) ?? true,
+      _keyShowSignature: prefs.getBool(_keyShowSignature) ?? true,
+      _keyPrintTemplate: prefs.getInt(_keyPrintTemplate) ?? 1, // Default to Detailed
+    };
+  }
+}

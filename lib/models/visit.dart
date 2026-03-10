@@ -5,6 +5,8 @@ class Visit {
   final String symptoms;
   final String diagnosis;
   final String notes;
+  final String advice;
+  final String investigation;
 
   Visit({
     this.visitId,
@@ -13,6 +15,8 @@ class Visit {
     required this.symptoms,
     required this.diagnosis,
     this.notes = '',
+    this.advice = '',
+    this.investigation = '',
   });
 
   Map<String, dynamic> toMap() {
@@ -23,6 +27,8 @@ class Visit {
       'symptoms': symptoms,
       'diagnosis': diagnosis,
       'notes': notes,
+      'advice': advice,
+      'investigation': investigation,
     };
   }
 
@@ -34,6 +40,8 @@ class Visit {
       symptoms: map['symptoms'],
       diagnosis: map['diagnosis'],
       notes: map['notes'] ?? '',
+      advice: map['advice'] ?? '',
+      investigation: map['investigation'] ?? '',
     );
   }
 }

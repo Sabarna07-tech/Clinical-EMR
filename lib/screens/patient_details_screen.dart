@@ -3,6 +3,7 @@ import '../models/patient.dart';
 import '../models/visit.dart';
 import '../services/database_helper.dart';
 import '../services/pdf_service.dart';
+import '../services/settings_service.dart';
 import 'add_visit_screen.dart';
 import 'reports_screen.dart';
 
@@ -34,6 +35,32 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
       _visits = visits;
       _isLoading = false;
     });
+  }
+
+  Future<void> _handlePrint(Visit visit) async {
+    try {
+      final profile = await SettingsService.getClinicProfile();
+      if (profile['clinic_name']!.isEmpty || profile['doctor_name']!.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please configure your Clinic Name and Doctor Name in settings first.'),
+            backgroundColor: Colors.orange,
+            duration: Duration(seconds: 4),
+          ),
+        );
+        return;
+      }
+
+      final meds = await DatabaseHelper.instance.getMedicinesForVisit(visit.visitId!);
+      await PdfService.printPrescription(widget.patient, visit, meds);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to generate PDF: $e')),
+        );
+      }
+    }
   }
 
   @override
@@ -114,51 +141,11 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                                   Icons.print,
                                   color: Colors.teal,
                                 ),
-                                onPressed: () async {
-                                  try {
-                                    final meds = await DatabaseHelper.instance
-                                        .getMedicinesForVisit(visit.visitId!);
-                                    await PdfService.printPrescription(
-                                      widget.patient,
-                                      visit,
-                                      meds,
-                                    );
-                                  } catch (e) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            'Failed to generate PDF: $e',
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  }
-                                },
+                                onPressed: () => _handlePrint(visit),
                               ),
                             ],
                           ),
-                          onTap: () async {
-                            try {
-                              final meds = await DatabaseHelper.instance
-                                  .getMedicinesForVisit(visit.visitId!);
-                              await PdfService.printPrescription(
-                                widget.patient,
-                                visit,
-                                meds,
-                              );
-                            } catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Failed to generate PDF: $e'),
-                                  ),
-                                );
-                              }
-                            }
-                          },
+                          onTap: () => _handlePrint(visit),
                         ),
                       );
                     },

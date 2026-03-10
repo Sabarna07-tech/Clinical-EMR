@@ -18,6 +18,8 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
   final _symptomsController = TextEditingController();
   final _diagnosisController = TextEditingController();
   final _notesController = TextEditingController();
+  final _adviceController = TextEditingController();
+  final _investigationController = TextEditingController();
 
   final List<Medicine> _medicines = [];
 
@@ -79,6 +81,22 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
                 _notesController,
                 'Notes (Optional)',
                 Icons.notes,
+                maxLines: 2,
+                required: false,
+              ),
+              const SizedBox(height: 12),
+              _buildTextField(
+                _adviceController,
+                'Advice (Optional)',
+                Icons.lightbulb_outline,
+                maxLines: 2,
+                required: false,
+              ),
+              const SizedBox(height: 12),
+              _buildTextField(
+                _investigationController,
+                'Investigations (Optional)',
+                Icons.search,
                 maxLines: 2,
                 required: false,
               ),
@@ -264,6 +282,8 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
         symptoms: _symptomsController.text.trim(),
         diagnosis: _diagnosisController.text.trim(),
         notes: _notesController.text.trim(),
+        advice: _adviceController.text.trim(),
+        investigation: _investigationController.text.trim(),
       );
 
       final visitId = await DatabaseHelper.instance.insertVisit(visit);

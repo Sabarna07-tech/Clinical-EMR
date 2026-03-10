@@ -4,6 +4,7 @@ import '../services/clinic_provider.dart';
 import 'add_patient_screen.dart';
 import 'patient_details_screen.dart';
 import 'backup_settings_screen.dart';
+import 'clinic_settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -22,7 +23,18 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Clinic Dashboard'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.manage_accounts),
+            tooltip: 'Clinic Profile & Settings',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ClinicSettingsScreen()),
+              );
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.settings_backup_restore),
+            tooltip: 'Backup & Restore',
             onPressed: () {
               Navigator.push(
                 context,
