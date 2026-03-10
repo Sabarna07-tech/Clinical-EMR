@@ -5,6 +5,7 @@ import 'add_patient_screen.dart';
 import 'patient_details_screen.dart';
 import 'backup_settings_screen.dart';
 import 'clinic_settings_screen.dart';
+import 'appointments_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -15,6 +16,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _searchController = TextEditingController();
+  int _selectedIndex = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -44,77 +46,103 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: IndexedStack(
+        index: _selectedIndex,
         children: [
-          _buildSearchBar(),
-          Expanded(
-            child: Consumer<ClinicProvider>(
-              builder: (context, provider, child) {
-                if (provider.isLoading) {
-                  return const Center(child: CircularProgressIndicator());
-                }
+          Column(
+            children: [
+              _buildSearchBar(),
+              Expanded(
+                child: Consumer<ClinicProvider>(
+                  builder: (context, provider, child) {
+                    if (provider.isLoading) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
 
-                if (provider.searchResults.isEmpty) {
-                  return const Center(
-                    child: Text(
-                      'No patients found.',
-                      style: TextStyle(fontSize: 16, color: Colors.grey),
-                    ),
-                  );
-                }
+                    if (provider.searchResults.isEmpty) {
+                      return const Center(
+                        child: Text(
+                          'No patients found.',
+                          style: TextStyle(fontSize: 16, color: Colors.grey),
+                        ),
+                      );
+                    }
 
-                return ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: provider.searchResults.length,
-                  itemBuilder: (context, index) {
-                    final patient = provider.searchResults[index];
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: Colors.teal.shade100,
-                          foregroundColor: Colors.teal.shade900,
-                          child: Text(patient.name[0].toUpperCase()),
-                        ),
-                        title: Text(
-                          patient.name,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          '${patient.age} yrs • ${patient.sex} | ${patient.phone}',
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right,
-                          color: Colors.grey,
-                        ),
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  PatientDetailsScreen(patient: patient),
+                    return ListView.builder(
+                      padding: const EdgeInsets.all(12),
+                      itemCount: provider.searchResults.length,
+                      itemBuilder: (context, index) {
+                        final patient = provider.searchResults[index];
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: Colors.teal.shade100,
+                              foregroundColor: Colors.teal.shade900,
+                              child: Text(patient.name[0].toUpperCase()),
                             ),
-                          ).then((_) {
-                            provider.loadPatients();
-                          });
-                        },
-                      ),
+                            title: Text(
+                              patient.name,
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Text(
+                              '${patient.age} yrs • ${patient.sex} | ${patient.phone}',
+                            ),
+                            trailing: const Icon(
+                              Icons.chevron_right,
+                              color: Colors.grey,
+                            ),
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      PatientDetailsScreen(patient: patient),
+                                ),
+                              ).then((_) {
+                                provider.loadPatients();
+                              });
+                            },
+                          ),
+                        );
+                      },
                     );
                   },
-                );
-              },
-            ),
+                ),
+              ),
+            ],
           ),
+          const AppointmentsScreen(), // Wrapped in IndexedStack so state is maintained, though AppointmentsScreen manages its own state
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const AddPatientScreen()),
-          );
+      floatingActionButton: _selectedIndex == 0 
+        ? FloatingActionButton(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AddPatientScreen()),
+              );
+            },
+            child: const Icon(Icons.person_add),
+          )
+        : null,
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _selectedIndex,
+        onTap: (index) {
+          setState(() {
+            _selectedIndex = index;
+          });
         },
-        child: const Icon(Icons.person_add),
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.people),
+            label: 'Patients',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.calendar_month),
+            label: 'Appointments',
+          ),
+        ],
       ),
     );
   }

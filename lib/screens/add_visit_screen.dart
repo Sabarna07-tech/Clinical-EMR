@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/visit.dart';
 import '../models/medicine.dart';
+import '../models/medicine_master.dart';
+import '../models/diagnosis_template.dart';
 import '../services/database_helper.dart';
-import '../utils/templates.dart';
 
 class AddVisitScreen extends StatefulWidget {
   final int patientId;
@@ -16,17 +19,179 @@ class AddVisitScreen extends StatefulWidget {
 class _AddVisitScreenState extends State<AddVisitScreen> {
   final _formKey = GlobalKey<FormState>();
   final _symptomsController = TextEditingController();
+  final _symptomsFocus = FocusNode();
   final _diagnosisController = TextEditingController();
+  final _diagnosisFocus = FocusNode();
   final _notesController = TextEditingController();
+  final _notesFocus = FocusNode();
   final _adviceController = TextEditingController();
+  final _adviceFocus = FocusNode();
   final _investigationController = TextEditingController();
+  final _investigationFocus = FocusNode();
 
   final List<Medicine> _medicines = [];
+  List<DiagnosisTemplate> _availableTemplates = [];
+
+  Future<void> _loadTemplates() async {
+    final templates = await DatabaseHelper.instance.getAllDiagnosisTemplates();
+    if (mounted) {
+      setState(() {
+        _availableTemplates = templates;
+      });
+    }
+  }
+
+  Future<void> _loadDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    final draftJson = prefs.getString('visit_draft_${widget.patientId}');
+    if (draftJson != null && mounted) {
+      final data = jsonDecode(draftJson) as Map<String, dynamic>;
+      setState(() {
+        _symptomsController.text = data['symptoms'] ?? '';
+        _diagnosisController.text = data['diagnosis'] ?? '';
+        _notesController.text = data['notes'] ?? '';
+        _adviceController.text = data['advice'] ?? '';
+        _investigationController.text = data['investigation'] ?? '';
+        
+        if (data['medicines'] != null) {
+          _medicines.clear();
+          for (var m in (data['medicines'] as List)) {
+            _medicines.add(Medicine.fromMap(m));
+          }
+        }
+      });
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    final data = {
+      'symptoms': _symptomsController.text,
+      'diagnosis': _diagnosisController.text,
+      'notes': _notesController.text,
+      'advice': _adviceController.text,
+      'investigation': _investigationController.text,
+      'medicines': _medicines.map((m) => m.toMap()).toList(),
+    };
+    await prefs.setString('visit_draft_${widget.patientId}', jsonEncode(data));
+  }
+
+  void _onFieldChanged() {
+    _saveDraft();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTemplates();
+    _loadDraft();
+    
+    _symptomsController.addListener(_onFieldChanged);
+    _diagnosisController.addListener(_onFieldChanged);
+    _notesController.addListener(_onFieldChanged);
+    _adviceController.addListener(_onFieldChanged);
+    _investigationController.addListener(_onFieldChanged);
+  }
+
+  @override
+  void dispose() {
+    _symptomsController.removeListener(_onFieldChanged);
+    _diagnosisController.removeListener(_onFieldChanged);
+    _notesController.removeListener(_onFieldChanged);
+    _adviceController.removeListener(_onFieldChanged);
+    _investigationController.removeListener(_onFieldChanged);
+
+    _symptomsFocus.dispose();
+    _diagnosisFocus.dispose();
+    _notesFocus.dispose();
+    _adviceFocus.dispose();
+    _investigationFocus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('New Visit & Prescription')),
+      appBar: AppBar(
+        title: const Text('New Visit & Prescription'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.history),
+            tooltip: 'Repeat Last Medicines',
+            onPressed: () async {
+              final visits = await DatabaseHelper.instance.getVisitsForPatient(widget.patientId);
+              if (visits.isNotEmpty) {
+                final lastVisit = visits.first; // Assuming ordered DESC by date
+                final previousMedicines = await DatabaseHelper.instance.getMedicinesForVisit(lastVisit.visitId!);
+                
+                if (previousMedicines.isNotEmpty) {
+                  setState(() {
+                    for (var pm in previousMedicines) {
+                      _medicines.add(Medicine(
+                        visitId: 0,
+                        medicineName: pm.medicineName,
+                        dosage: pm.dosage,
+                        frequency: pm.frequency,
+                        duration: pm.duration,
+                        instructions: pm.instructions,
+                      ));
+                    }
+                  });
+                  _saveDraft();
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Medicines copied from last visit')),
+                    );
+                  }
+                } else if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('No medicines found in last visit')),
+                  );
+                }
+              } else if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('No previous visits found')),
+                );
+              }
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.save_as),
+            tooltip: 'Save as Template',
+            onPressed: () async {
+              if (_diagnosisController.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Please enter a Diagnosis to save as template')),
+                );
+                return;
+              }
+              
+              final templateName = _diagnosisController.text.trim();
+              
+              // Simplistic save logic: create the template and dummy medicines if there are no relations setup yet
+              final newTemplate = DiagnosisTemplate(
+                diagnosisName: templateName,
+                defaultAdvice: _adviceController.text.trim(),
+                defaultInvestigation: _investigationController.text.trim(),
+              );
+              
+              // In a real scenario, we'd save this to `diagnosis_template` and then map `prescription_template`
+              // Note: The data model requires medicine_master_id for prescription templates, which we don't 
+              // strictly map back from free-text medicines. We will skip full deep saving of medicines to template for now,
+              // or just save the diagnosis template metadata.
+              
+              await DatabaseHelper.instance.insertDiagnosisTemplate(newTemplate);
+              await _loadTemplates();
+              
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text("Template '$templateName' saved successfully")),
+                );
+              }
+            },
+          ),
+        ],
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Form(
@@ -45,22 +210,44 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
                       color: Colors.teal,
                     ),
                   ),
-                  DropdownButton<DiseaseTemplate>(
-                    hint: const Text('Load Template'),
-                    onChanged: (template) {
-                      if (template != null) {
-                        setState(() {
-                          _symptomsController.text = template.symptoms;
-                          _diagnosisController.text = template.diagnosis;
-                          _medicines.clear();
-                          _medicines.addAll(template.medicines);
-                        });
-                      }
-                    },
-                    items: PrescriptionTemplates.templates.map((t) {
-                      return DropdownMenuItem(value: t, child: Text(t.name));
-                    }).toList(),
-                  ),
+                  if (_availableTemplates.isNotEmpty)
+                    DropdownButton<DiagnosisTemplate>(
+                      hint: const Text('Load Template'),
+                      onChanged: (template) async {
+                        if (template != null) {
+                          // Fetch medicines for this template dynamically from DB
+                          final presTemplates = await DatabaseHelper.instance.getPrescriptionTemplates(template.id!);
+                          final List<Medicine> newMedicines = [];
+                          
+                          for (var pt in presTemplates) {
+                            final masterMed = await DatabaseHelper.instance.getMedicineMasterById(pt.medicineMasterId);
+                            if (masterMed != null) {
+                              newMedicines.add(Medicine(
+                                visitId: 0,
+                                medicineName: masterMed.brandName,
+                                dosage: pt.dosage,
+                                frequency: pt.frequency,
+                                duration: pt.duration,
+                                instructions: pt.instructions,
+                              ));
+                            }
+                          }
+
+                          setState(() {
+                            // Pre-fill fields from template
+                            _diagnosisController.text = template.diagnosisName;
+                            _adviceController.text = template.defaultAdvice;
+                            _investigationController.text = template.defaultInvestigation;
+                            // Pre-fill medicines
+                            _medicines.clear();
+                            _medicines.addAll(newMedicines);
+                          });
+                        }
+                      },
+                      items: _availableTemplates.map((t) {
+                        return DropdownMenuItem(value: t, child: Text(t.diagnosisName));
+                      }).toList(),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -69,12 +256,16 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
                 'Symptoms',
                 Icons.sick,
                 maxLines: 2,
+                focusNode: _symptomsFocus,
+                nextFocus: _diagnosisFocus,
               ),
               const SizedBox(height: 12),
               _buildTextField(
                 _diagnosisController,
                 'Diagnosis',
                 Icons.local_hospital,
+                focusNode: _diagnosisFocus,
+                nextFocus: _notesFocus,
               ),
               const SizedBox(height: 12),
               _buildTextField(
@@ -83,6 +274,8 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
                 Icons.notes,
                 maxLines: 2,
                 required: false,
+                focusNode: _notesFocus,
+                nextFocus: _adviceFocus,
               ),
               const SizedBox(height: 12),
               _buildTextField(
@@ -91,6 +284,13 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
                 Icons.lightbulb_outline,
                 maxLines: 2,
                 required: false,
+                focusNode: _adviceFocus,
+                nextFocus: _investigationFocus,
+                trailing: IconButton(
+                  icon: const Icon(Icons.list),
+                  tooltip: 'Pick Advice',
+                  onPressed: _showAdvicePicker,
+                ),
               ),
               const SizedBox(height: 12),
               _buildTextField(
@@ -99,6 +299,12 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
                 Icons.search,
                 maxLines: 2,
                 required: false,
+                focusNode: _investigationFocus,
+                trailing: IconButton(
+                  icon: const Icon(Icons.list),
+                  tooltip: 'Pick Investigation',
+                  onPressed: _showInvestigationPicker,
+                ),
               ),
               const SizedBox(height: 24),
               Row(
@@ -182,13 +388,24 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
     IconData icon, {
     int maxLines = 1,
     bool required = true,
+    Widget? trailing,
+    FocusNode? focusNode,
+    FocusNode? nextFocus,
   }) {
     return TextFormField(
       controller: controller,
+      focusNode: focusNode,
       maxLines: maxLines,
+      textInputAction: nextFocus != null ? TextInputAction.next : TextInputAction.done,
+      onFieldSubmitted: (_) {
+        if (nextFocus != null) {
+          FocusScope.of(context).requestFocus(nextFocus);
+        }
+      },
       decoration: InputDecoration(
         labelText: label,
         prefixIcon: Icon(icon),
+        suffixIcon: trailing,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
       validator: required
@@ -202,46 +419,39 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
     );
   }
 
-  void _showAddMedicineDialog() {
-    final medNameCtrl = TextEditingController();
-    final dosageCtrl = TextEditingController();
-    final freqCtrl = TextEditingController();
-    final durationCtrl = TextEditingController();
+  Future<void> _showAdvicePicker() async {
+    final adviceList = await DatabaseHelper.instance.getAllAdvice();
+    if (adviceList.isEmpty) return;
 
+    if (!mounted) return;
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Add Medicine'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: medNameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Medicine Name (e.g. Paracetamol)',
-                  ),
-                ),
-                TextField(
-                  controller: dosageCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Dosage (e.g. 500mg)',
-                  ),
-                ),
-                TextField(
-                  controller: freqCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Frequency (e.g. OD, BD, 1-0-1)',
-                  ),
-                ),
-                TextField(
-                  controller: durationCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Duration (e.g. 5 days)',
-                  ),
-                ),
-              ],
+          title: const Text('Pick Advice'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: adviceList.length,
+              itemBuilder: (context, index) {
+                final advice = adviceList[index];
+                return ListTile(
+                  title: Text(advice.adviceText),
+                  subtitle: Text(advice.category),
+                  onTap: () {
+                    setState(() {
+                      final currentText = _adviceController.text;
+                      if (currentText.isEmpty) {
+                        _adviceController.text = advice.adviceText;
+                      } else {
+                        _adviceController.text = '$currentText\n${advice.adviceText}';
+                      }
+                    });
+                    Navigator.pop(context);
+                  },
+                );
+              },
             ),
           ),
           actions: [
@@ -249,26 +459,206 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel'),
             ),
-            ElevatedButton(
-              onPressed: () {
-                if (medNameCtrl.text.isNotEmpty && dosageCtrl.text.isNotEmpty) {
-                  setState(() {
-                    _medicines.add(
-                      Medicine(
-                        visitId: 0, // temporary
-                        medicineName: medNameCtrl.text.trim(),
-                        dosage: dosageCtrl.text.trim(),
-                        frequency: freqCtrl.text.trim(),
-                        duration: durationCtrl.text.trim(),
-                      ),
-                    );
-                  });
-                  Navigator.pop(context);
-                }
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _showInvestigationPicker() async {
+    final invList = await DatabaseHelper.instance.getAllInvestigations();
+    if (invList.isEmpty) return;
+
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Pick Investigation'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: invList.length,
+              itemBuilder: (context, index) {
+                final inv = invList[index];
+                return ListTile(
+                  title: Text(inv.name),
+                  subtitle: Text(inv.category),
+                  onTap: () {
+                    setState(() {
+                      final currentText = _investigationController.text;
+                      if (currentText.isEmpty) {
+                        _investigationController.text = inv.name;
+                      } else {
+                        _investigationController.text = '$currentText\n${inv.name}';
+                      }
+                    });
+                    Navigator.pop(context);
+                  },
+                );
               },
-              child: const Text('Add'),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
             ),
           ],
+        );
+      },
+    );
+  }
+
+  void _showAddMedicineDialog() {
+    final dosageCtrl = TextEditingController();
+    final freqCtrl = TextEditingController();
+    final durationCtrl = TextEditingController();
+    final routeCtrl = TextEditingController();
+    String currentMedName = '';
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Add Medicine'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Autocomplete<MedicineMaster>(
+                      optionsBuilder: (TextEditingValue textEditingValue) async {
+                        if (textEditingValue.text.length < 2) {
+                          return const Iterable<MedicineMaster>.empty();
+                        }
+                        return await DatabaseHelper.instance.searchMedicineMaster(textEditingValue.text);
+                      },
+                      displayStringForOption: (MedicineMaster option) => option.brandName,
+                      onSelected: (MedicineMaster selection) {
+                        setDialogState(() {
+                          currentMedName = selection.brandName;
+                          dosageCtrl.text = selection.strength;
+                          freqCtrl.text = selection.commonFrequency;
+                          durationCtrl.text = selection.commonDuration;
+                        });
+                      },
+                      fieldViewBuilder: (context, controller, focusNode, onEditingComplete) {
+                        controller.addListener(() {
+                          currentMedName = controller.text;
+                        });
+                        return TextField(
+                          controller: controller,
+                          focusNode: focusNode,
+                          onEditingComplete: onEditingComplete,
+                          decoration: const InputDecoration(
+                            labelText: 'Medicine Name (Search or type)',
+                          ),
+                        );
+                      },
+                      optionsViewBuilder: (context, onSelected, options) {
+                        return Align(
+                          alignment: Alignment.topLeft,
+                          child: Material(
+                            elevation: 4,
+                            child: SizedBox(
+                              width: 300,
+                              height: 200,
+                              child: ListView.builder(
+                                padding: EdgeInsets.zero,
+                                itemCount: options.length,
+                                itemBuilder: (context, index) {
+                                  final option = options.elementAt(index);
+                                  return ListTile(
+                                    title: Text(option.brandName),
+                                    subtitle: Text('${option.genericName} - ${option.strength}'),
+                                    onTap: () => onSelected(option),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: dosageCtrl,
+                      decoration: const InputDecoration(labelText: 'Dosage (e.g. 500mg)'),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 4,
+                      children: ['Oral', 'Topical', 'Eye drop', 'Ear drop', 'IV', 'IM', 'SC'].map((r) => ActionChip(
+                        label: Text(r, style: const TextStyle(fontSize: 12)),
+                        onPressed: () => setDialogState(() => routeCtrl.text = r),
+                      )).toList(),
+                    ),
+                    TextField(
+                      controller: routeCtrl,
+                      decoration: const InputDecoration(labelText: 'Route (e.g. Oral, IV)'),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 4,
+                      children: ['OD', 'BD', 'TDS', 'QID', 'SOS', 'HS', 'Stat'].map((f) => ActionChip(
+                        label: Text(f, style: const TextStyle(fontSize: 12)),
+                        onPressed: () => setDialogState(() => freqCtrl.text = f),
+                      )).toList(),
+                    ),
+                    TextField(
+                      controller: freqCtrl,
+                      decoration: const InputDecoration(labelText: 'Frequency (e.g. OD, BD)'),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 4,
+                      children: ['3 days', '5 days', '7 days', '10 days', '14 days', '1 month'].map((d) => ActionChip(
+                        label: Text(d, style: const TextStyle(fontSize: 12)),
+                        onPressed: () => setDialogState(() => durationCtrl.text = d),
+                      )).toList(),
+                    ),
+                    TextField(
+                      controller: durationCtrl,
+                      decoration: const InputDecoration(labelText: 'Duration (e.g. 5 days)'),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    final String name = currentMedName.trim();
+                    if (name.isNotEmpty && dosageCtrl.text.isNotEmpty) {
+                      setState(() {
+                        _medicines.add(
+                          Medicine(
+                            visitId: 0,
+                            medicineName: name,
+                            dosage: dosageCtrl.text.trim(),
+                            frequency: freqCtrl.text.trim(),
+                            duration: durationCtrl.text.trim(),
+                            instructions: routeCtrl.text.trim(),
+                          ),
+                        );
+                      });
+                      _saveDraft();
+                      Navigator.pop(context);
+                    }
+                  },
+                  child: const Text('Add'),
+                ),
+              ],
+            );
+          },
         );
       },
     );

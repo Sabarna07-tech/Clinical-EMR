@@ -6,6 +6,7 @@ import '../services/pdf_service.dart';
 import '../services/settings_service.dart';
 import 'add_visit_screen.dart';
 import 'reports_screen.dart';
+import 'add_appointment_screen.dart';
 
 class PatientDetailsScreen extends StatefulWidget {
   final Patient patient;
@@ -80,6 +81,48 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
       body: Column(
         children: [
           _buildPatientInfoCard(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => AddAppointmentScreen(
+                            patientId: widget.patient.patientId!,
+                            patientName: widget.patient.name,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.calendar_month),
+                    label: const Text('Book Appt.'),
+                    style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              AddVisitScreen(patientId: widget.patient.patientId!),
+                        ),
+                      ).then((_) => _loadVisits());
+                    },
+                    icon: const Icon(Icons.medical_services),
+                    label: const Text('Add Visit'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
             child: Align(
@@ -153,18 +196,6 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) =>
-                  AddVisitScreen(patientId: widget.patient.patientId!),
-            ),
-          ).then((_) => _loadVisits());
-        },
-        child: const Icon(Icons.medical_services),
-      ),
     );
   }
 
@@ -210,6 +241,34 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                 ),
               ],
             ),
+            if (widget.patient.allergies.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.red.shade200),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.warning_amber_rounded, color: Colors.red),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'ALLERGIES: ${widget.patient.allergies}',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),

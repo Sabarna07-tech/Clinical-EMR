@@ -17,6 +17,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
   String _selectedSex = 'Male';
   final _phoneController = TextEditingController();
   final _addressController = TextEditingController();
+  final _allergiesController = TextEditingController();
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +88,15 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                 TextInputType.streetAddress,
                 maxLines: 3,
               ),
+              const SizedBox(height: 16),
+              _buildTextField(
+                _allergiesController,
+                'Allergies (Leave blank if none)',
+                Icons.warning_amber_rounded,
+                TextInputType.text,
+                maxLines: 2,
+                isRequired: false,
+              ),
               const SizedBox(height: 32),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -114,6 +124,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
     IconData icon,
     TextInputType type, {
     int maxLines = 1,
+    bool isRequired = true,
   }) {
     return TextFormField(
       controller: controller,
@@ -124,12 +135,14 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
         prefixIcon: Icon(icon),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      validator: (value) {
-        if (value == null || value.trim().isEmpty) {
-          return 'Please enter $label';
-        }
-        return null;
-      },
+      validator: isRequired
+          ? (value) {
+              if (value == null || value.trim().isEmpty) {
+                return 'Please enter $label';
+              }
+              return null;
+            }
+          : null,
     );
   }
 
@@ -141,6 +154,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
         sex: _selectedSex,
         phone: _phoneController.text.trim(),
         address: _addressController.text.trim(),
+        allergies: _allergiesController.text.trim(),
         createdAt: DateTime.now().toIso8601String(),
       );
 

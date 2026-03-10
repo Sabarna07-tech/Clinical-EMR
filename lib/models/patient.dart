@@ -6,6 +6,7 @@ class Patient {
   final String phone;
   final String address;
   final String createdAt;
+  final String allergies;
 
   Patient({
     this.patientId,
@@ -15,6 +16,7 @@ class Patient {
     required this.phone,
     required this.address,
     required this.createdAt,
+    this.allergies = '',
   });
 
   Map<String, dynamic> toMap() {
@@ -26,6 +28,7 @@ class Patient {
       'phone': phone,
       'address': address,
       'created_at': createdAt,
+      'allergies': allergies,
     };
   }
 
@@ -38,6 +41,7 @@ class Patient {
       phone: map['phone'],
       address: map['address'],
       createdAt: map['created_at'],
+      allergies: map['allergies'] ?? '',
     );
   }
 }
