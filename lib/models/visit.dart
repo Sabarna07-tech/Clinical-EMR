@@ -1,0 +1,39 @@
+class Visit {
+  final int? visitId;
+  final int patientId;
+  final String date;
+  final String symptoms;
+  final String diagnosis;
+  final String notes;
+
+  Visit({
+    this.visitId,
+    required this.patientId,
+    required this.date,
+    required this.symptoms,
+    required this.diagnosis,
+    this.notes = '',
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'visit_id': visitId,
+      'patient_id': patientId,
+      'date': date,
+      'symptoms': symptoms,
+      'diagnosis': diagnosis,
+      'notes': notes,
+    };
+  }
+
+  factory Visit.fromMap(Map<String, dynamic> map) {
+    return Visit(
+      visitId: map['visit_id'],
+      patientId: map['patient_id'],
+      date: map['date'],
+      symptoms: map['symptoms'],
+      diagnosis: map['diagnosis'],
+      notes: map['notes'] ?? '',
+    );
+  }
+}

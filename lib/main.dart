@@ -1,0 +1,54 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'services/clinic_provider.dart';
+import 'services/security_service.dart';
+import 'screens/pin_lock_screen.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  }
+
+  final isPinSet = await SecurityService.isPinSet();
+  runApp(ClinicApp(isPinSet: isPinSet));
+}
+
+class ClinicApp extends StatelessWidget {
+  final bool isPinSet;
+
+  const ClinicApp({Key? key, required this.isPinSet}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
+      providers: [ChangeNotifierProvider(create: (_) => ClinicProvider())],
+      child: MaterialApp(
+        title: 'Clinic EMR',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          primarySwatch: Colors.teal,
+          primaryColor: Colors.teal,
+          scaffoldBackgroundColor: const Color(0xFFF5F7FA),
+          appBarTheme: const AppBarTheme(
+            elevation: 0,
+            backgroundColor: Colors.teal,
+            foregroundColor: Colors.white,
+            centerTitle: true,
+          ),
+          floatingActionButtonTheme: const FloatingActionButtonThemeData(
+            backgroundColor: Colors.teal,
+            foregroundColor: Colors.white,
+          ),
+        ),
+        home: isPinSet
+            ? const PinLockScreen()
+            : const PinLockScreen(isSettingPin: true),
+      ),
+    );
+  }
+}
