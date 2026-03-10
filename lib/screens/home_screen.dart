@@ -8,6 +8,8 @@ import 'clinic_settings_screen.dart';
 import 'appointments_screen.dart';
 import 'billing_history_screen.dart';
 import 'recycle_bin_screen.dart';
+import 'analytics_screen.dart';
+import 'about_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -53,6 +55,16 @@ class _HomeScreenState extends State<HomeScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const RecycleBinScreen()),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: 'About',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AboutScreen()),
               );
             },
           ),
@@ -126,6 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const AppointmentsScreen(),
           const BillingHistoryScreen(),
+          const AnalyticsScreen(),
         ],
       ),
       floatingActionButton: _selectedIndex == 0 
@@ -140,6 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
           )
         : null,
       bottomNavigationBar: BottomNavigationBar(
+        type: BottomNavigationBarType.fixed,
         currentIndex: _selectedIndex,
         onTap: (index) {
           setState(() {
@@ -158,6 +172,10 @@ class _HomeScreenState extends State<HomeScreen> {
           BottomNavigationBarItem(
             icon: Icon(Icons.receipt_long),
             label: 'Billing',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.analytics),
+            label: 'Analytics',
           ),
         ],
       ),

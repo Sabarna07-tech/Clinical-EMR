@@ -34,7 +34,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 9, // Incremented for Phase 13 Audit & Soft Delete
+      version: 10, // Incremented for Phase 15 Multi-Tenant Prep
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -116,6 +116,63 @@ class DatabaseHelper {
         )
       ''');
     }
+    if (oldVersion < 10) {
+      await _createMultiTenantTables(db);
+      // Add multi-tenant + sync columns to all major tables
+      final tables = ['patients', 'visits', 'medicines', 'reports', 'invoices', 'appointments'];
+      for (var table in tables) {
+        try { await db.execute('ALTER TABLE $table ADD COLUMN uuid TEXT'); } catch (_) {}
+        try { await db.execute('ALTER TABLE $table ADD COLUMN clinic_id TEXT DEFAULT \'default\''); } catch (_) {}
+        try { await db.execute('ALTER TABLE $table ADD COLUMN doctor_id TEXT DEFAULT \'default\''); } catch (_) {}
+        try { await db.execute('ALTER TABLE $table ADD COLUMN is_synced INTEGER DEFAULT 0'); } catch (_) {}
+        try { await db.execute('ALTER TABLE $table ADD COLUMN sync_status TEXT DEFAULT \'pending\''); } catch (_) {}
+      }
+    }
+  }
+
+  Future _createMultiTenantTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS clinics (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        address TEXT DEFAULT '',
+        phone TEXT DEFAULT '',
+        email TEXT DEFAULT '',
+        logo_path TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS doctors (
+        id TEXT PRIMARY KEY,
+        clinic_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        specialization TEXT DEFAULT '',
+        phone TEXT DEFAULT '',
+        role TEXT DEFAULT 'doctor',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (clinic_id) REFERENCES clinics (id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_outbox (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        payload TEXT,
+        created_at TEXT NOT NULL,
+        is_processed INTEGER DEFAULT 0
+      )
+    ''');
+    // Seed defaults
+    final now = DateTime.now().toIso8601String();
+    await db.insert('clinics', {
+      'id': 'default', 'name': 'My Clinic', 'created_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await db.insert('doctors', {
+      'id': 'default', 'clinic_id': 'default', 'name': 'Doctor', 'role': 'doctor', 'created_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
   Future _createMasterTables(Database db) async {

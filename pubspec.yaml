@@ -55,6 +55,8 @@ dependencies:
   timezone: ^0.11.0
   image_cropper: ^9.0.0
   image: ^4.5.3
+  uuid: ^4.5.1
+  package_info_plus: ^8.2.1
 
 dev_dependencies:
   flutter_test:
@@ -66,6 +68,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.3.4+4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
