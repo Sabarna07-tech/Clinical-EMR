@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'services/clinic_provider.dart';
 import 'services/security_service.dart';
+import 'services/backup_service.dart';
 import 'screens/pin_lock_screen.dart';
 
 void main() async {
@@ -15,6 +16,10 @@ void main() async {
   }
 
   final isPinSet = await SecurityService.isPinSet();
+  
+  // Trigger backup silently if enabled and hasn't run today
+  await BackupService.triggerDailyBackupIfNeeded();
+
   runApp(ClinicApp(isPinSet: isPinSet));
 }
 

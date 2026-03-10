@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../services/clinic_provider.dart';
 import 'add_patient_screen.dart';
 import 'patient_details_screen.dart';
+import 'backup_settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -17,7 +18,20 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Clinic Dashboard')),
+      appBar: AppBar(
+        title: const Text('Clinic Dashboard'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_backup_restore),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const BackupSettingsScreen()),
+              );
+            },
+          ),
+        ],
+      ),
       body: Column(
         children: [
           _buildSearchBar(),

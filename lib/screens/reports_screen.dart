@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
 import '../models/report.dart';
 import '../services/database_helper.dart';
 
@@ -70,15 +72,39 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
   }
 
-  Future<void> _saveReport(String path, String type) async {
-    final report = Report(
-      visitId: widget.visitId,
-      filePath: path,
-      reportType: type,
-      date: DateTime.now().toIso8601String(),
-    );
-    await DatabaseHelper.instance.insertReport(report);
-    _loadReports();
+  Future<void> _saveReport(String originalPath, String type) async {
+    try {
+      // Create reports directory if it doesn't exist
+      final appDocDir = await getApplicationDocumentsDirectory();
+      final reportsDir = Directory(p.join(appDocDir.path, 'clinic_reports'));
+      if (!await reportsDir.exists()) {
+        await reportsDir.create(recursive: true);
+      }
+
+      // Generate a unique filename and copy the file
+      final extension = p.extension(originalPath);
+      final uniqueFilename = '${DateTime.now().millisecondsSinceEpoch}$extension';
+      final newFilePath = p.join(reportsDir.path, uniqueFilename);
+      
+      final originalFile = File(originalPath);
+      await originalFile.copy(newFilePath);
+
+      // Save the new internal path to the database
+      final report = Report(
+        visitId: widget.visitId,
+        filePath: newFilePath,
+        reportType: type,
+        date: DateTime.now().toIso8601String(),
+      );
+      await DatabaseHelper.instance.insertReport(report);
+      _loadReports();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to save file internally: $e'))
+        );
+      }
+    }
   }
 
   @override

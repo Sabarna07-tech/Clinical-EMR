@@ -21,7 +21,20 @@ class DatabaseHelper {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
 
-    return await openDatabase(path, version: 1, onCreate: _createDB);
+    return await openDatabase(
+      path,
+      version: 2, // Incremented for production safety
+      onCreate: _createDB,
+      onUpgrade: _upgradeDB,
+    );
+  }
+
+  Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
+    // Handle database migrations here
+    // Example:
+    // if (oldVersion < 2) {
+    //   await db.execute('ALTER TABLE patients ADD COLUMN new_field TEXT');
+    // }
   }
 
   Future _createDB(Database db, int version) async {
@@ -158,5 +171,16 @@ class DatabaseHelper {
       whereArgs: [visitId],
     );
     return result.map((map) => Report.fromMap(map)).toList();
+  }
+
+  // Backup / Export function
+  Future<Map<String, dynamic>> exportDatabaseJson() async {
+    final db = await instance.database;
+    return {
+      'patients': await db.query('patients'),
+      'visits': await db.query('visits'),
+      'medicines': await db.query('medicines'),
+      'reports': await db.query('reports'),
+    };
   }
 }
