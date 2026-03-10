@@ -4,9 +4,11 @@ import '../models/visit.dart';
 import '../services/database_helper.dart';
 import '../services/pdf_service.dart';
 import '../services/settings_service.dart';
+import '../services/audit_service.dart';
 import 'add_visit_screen.dart';
 import 'reports_screen.dart';
 import 'add_appointment_screen.dart';
+import 'create_invoice_screen.dart';
 
 class PatientDetailsScreen extends StatefulWidget {
   final Patient patient;
@@ -64,6 +66,67 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     }
   }
 
+  Future<void> _archivePatient() async {
+    final hasActive = await DatabaseHelper.instance.hasActiveRecords(widget.patient.patientId!);
+    if (hasActive) {
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Cannot Delete'),
+            content: const Text(
+              'This patient has active visits, invoices, or appointments. '
+              'You can archive this patient instead, which will hide them from the main list. '
+              'Archived patients can be restored from the Recycle Bin.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              ElevatedButton(
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  await DatabaseHelper.instance.softDelete('patients', 'patient_id', widget.patient.patientId!);
+                  await AuditService.logDelete('patient', widget.patient.patientId!, 'Archived ${widget.patient.name}');
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Patient archived')),
+                    );
+                    Navigator.pop(context);
+                  }
+                },
+                child: const Text('Archive'),
+              ),
+            ],
+          ),
+        );
+      }
+    } else {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Archive Patient?'),
+          content: Text('Archive "${widget.patient.name}"? They will be moved to the Recycle Bin.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+              child: const Text('Archive'),
+            ),
+          ],
+        ),
+      ) ?? false;
+
+      if (confirmed) {
+        await DatabaseHelper.instance.softDelete('patients', 'patient_id', widget.patient.patientId!);
+        await AuditService.logDelete('patient', widget.patient.patientId!, 'Archived ${widget.patient.name}');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Patient archived')));
+          Navigator.pop(context);
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -75,6 +138,11 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
             onPressed: () {
               // Edit patient logic to be implemented
             },
+          ),
+          IconButton(
+            icon: const Icon(Icons.archive_outlined),
+            tooltip: 'Archive Patient',
+            onPressed: () => _archivePatient(),
           ),
         ],
       ),
@@ -120,6 +188,49 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => CreateInvoiceScreen(
+                        patientId: widget.patient.patientId!,
+                        patientName: widget.patient.name,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.receipt_long),
+                label: const Text('Create Invoice'),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ReportsScreen(
+                        patientId: widget.patient.patientId!,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.attach_file),
+                label: const Text('Attach Report'),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.teal.shade300),
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -173,6 +284,7 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                                     context,
                                     MaterialPageRoute(
                                       builder: (_) => ReportsScreen(
+                                        patientId: widget.patient.patientId!,
                                         visitId: visit.visitId!,
                                       ),
                                     ),

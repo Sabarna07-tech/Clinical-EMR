@@ -109,4 +109,17 @@ class SettingsService {
       _keyPrintTemplate: prefs.getInt(_keyPrintTemplate) ?? 1, // Default to Detailed
     };
   }
+
+  // --- Billing Settings ---
+  static const String _keyDefaultConsultationFee = 'default_consultation_fee';
+
+  static Future<void> setDefaultConsultationFee(double fee) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_keyDefaultConsultationFee, fee);
+  }
+
+  static Future<double> getDefaultConsultationFee() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getDouble(_keyDefaultConsultationFee) ?? 500.0;
+  }
 }

@@ -10,6 +10,10 @@ import '../models/advice_master.dart';
 import '../models/diagnosis_template.dart';
 import '../models/prescription_template.dart';
 import '../models/appointment.dart';
+import '../models/invoice.dart';
+import '../models/invoice_item.dart';
+import '../models/payment.dart';
+import '../models/audit_log.dart';
 import '../utils/master_data_seeder.dart';
 
 class DatabaseHelper {
@@ -30,7 +34,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 6, // Incremented for Phase 10 Appointments
+      version: 9, // Incremented for Phase 13 Audit & Soft Delete
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -60,6 +64,55 @@ class DatabaseHelper {
           notes TEXT,
           follow_up_from_visit_id INTEGER,
           FOREIGN KEY (patient_id) REFERENCES patients (patient_id) ON DELETE CASCADE
+        )
+      ''');
+    }
+    if (oldVersion < 7) {
+      await _createBillingTables(db);
+    }
+    if (oldVersion < 8) {
+      // Recreate reports table with nullable visit_id and new columns
+      await db.execute('ALTER TABLE reports RENAME TO reports_old');
+      await db.execute('''
+        CREATE TABLE reports (
+          report_id INTEGER PRIMARY KEY AUTOINCREMENT,
+          patient_id INTEGER NOT NULL DEFAULT 0,
+          visit_id INTEGER,
+          file_path TEXT NOT NULL,
+          report_type TEXT NOT NULL,
+          date TEXT NOT NULL,
+          category TEXT DEFAULT 'other',
+          notes TEXT DEFAULT '',
+          FOREIGN KEY (patient_id) REFERENCES patients (patient_id) ON DELETE CASCADE,
+          FOREIGN KEY (visit_id) REFERENCES visits (visit_id) ON DELETE SET NULL
+        )
+      ''');
+      // Migrate old data, inferring patient_id from the visit
+      await db.execute('''
+        INSERT INTO reports (report_id, patient_id, visit_id, file_path, report_type, date, category, notes)
+        SELECT r.report_id, COALESCE(v.patient_id, 0), r.visit_id, r.file_path, r.report_type, r.date, 'other', ''
+        FROM reports_old r
+        LEFT JOIN visits v ON r.visit_id = v.visit_id
+      ''');
+      await db.execute('DROP TABLE reports_old');
+    }
+    if (oldVersion < 9) {
+      // Add soft delete + timestamps to all major tables
+      final tables = ['patients', 'visits', 'medicines', 'reports', 'invoices', 'appointments'];
+      for (var table in tables) {
+        try { await db.execute('ALTER TABLE $table ADD COLUMN is_deleted INTEGER DEFAULT 0'); } catch (_) {}
+        try { await db.execute('ALTER TABLE $table ADD COLUMN deleted_at TEXT'); } catch (_) {}
+        try { await db.execute('ALTER TABLE $table ADD COLUMN updated_at TEXT'); } catch (_) {}
+      }
+      // Create audit_log table
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS audit_log (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          entity_type TEXT NOT NULL,
+          entity_id INTEGER NOT NULL,
+          action TEXT NOT NULL,
+          timestamp TEXT NOT NULL,
+          summary TEXT DEFAULT ''
         )
       ''');
     }
@@ -188,11 +241,15 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE reports (
         report_id $idType,
-        visit_id $integerType,
+        patient_id $integerType,
+        visit_id INTEGER,
         file_path $textType,
         report_type $textType,
         date $textType,
-        FOREIGN KEY (visit_id) REFERENCES visits (visit_id) ON DELETE CASCADE
+        category TEXT DEFAULT 'other',
+        notes TEXT DEFAULT '',
+        FOREIGN KEY (patient_id) REFERENCES patients (patient_id) ON DELETE CASCADE,
+        FOREIGN KEY (visit_id) REFERENCES visits (visit_id) ON DELETE SET NULL
       )
     ''');
 
@@ -212,6 +269,46 @@ class DatabaseHelper {
 
     await _createMasterTables(db);
     await _seedMasterData(db);
+    await _createBillingTables(db);
+  }
+
+  Future _createBillingTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS invoices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        patient_id INTEGER NOT NULL,
+        visit_id INTEGER,
+        invoice_date TEXT NOT NULL,
+        subtotal REAL NOT NULL,
+        discount_amount REAL DEFAULT 0,
+        discount_reason TEXT,
+        total_amount REAL NOT NULL,
+        status TEXT NOT NULL DEFAULT 'unpaid',
+        FOREIGN KEY (patient_id) REFERENCES patients (patient_id) ON DELETE CASCADE,
+        FOREIGN KEY (visit_id) REFERENCES visits (visit_id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS invoice_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoice_id INTEGER NOT NULL,
+        description TEXT NOT NULL,
+        item_type TEXT NOT NULL,
+        amount REAL NOT NULL,
+        FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoice_id INTEGER NOT NULL,
+        amount REAL NOT NULL,
+        payment_mode TEXT NOT NULL,
+        payment_date TEXT NOT NULL,
+        notes TEXT,
+        FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE
+      )
+    ''');
   }
 
   // Patients CRUD
@@ -222,7 +319,7 @@ class DatabaseHelper {
 
   Future<List<Patient>> getAllPatients() async {
     final db = await instance.database;
-    final result = await db.query('patients', orderBy: 'name ASC');
+    final result = await db.query('patients', where: 'is_deleted = 0', orderBy: 'name ASC');
     return result.map((map) => Patient.fromMap(map)).toList();
   }
 
@@ -240,7 +337,7 @@ class DatabaseHelper {
     final db = await instance.database;
     final result = await db.query(
       'patients',
-      where: 'name LIKE ? OR phone LIKE ?',
+      where: 'is_deleted = 0 AND (name LIKE ? OR phone LIKE ?)',
       whereArgs: ['%$query%', '%$query%'],
       orderBy: 'name ASC',
     );
@@ -257,7 +354,7 @@ class DatabaseHelper {
     final db = await instance.database;
     final result = await db.query(
       'visits',
-      where: 'patient_id = ?',
+      where: 'patient_id = ? AND is_deleted = 0',
       whereArgs: [patientId],
       orderBy: 'date DESC',
     );
@@ -290,8 +387,37 @@ class DatabaseHelper {
     final db = await instance.database;
     final result = await db.query(
       'reports',
-      where: 'visit_id = ?',
+      where: 'visit_id = ? AND is_deleted = 0',
       whereArgs: [visitId],
+      orderBy: 'date DESC',
+    );
+    return result.map((map) => Report.fromMap(map)).toList();
+  }
+
+  Future<List<Report>> getReportsForPatient(int patientId) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'reports',
+      where: 'patient_id = ? AND is_deleted = 0',
+      whereArgs: [patientId],
+      orderBy: 'date DESC',
+    );
+    return result.map((map) => Report.fromMap(map)).toList();
+  }
+
+  Future<List<Report>> getReportsFiltered({required int patientId, String? category}) async {
+    final db = await instance.database;
+    String where = 'patient_id = ? AND is_deleted = 0';
+    List<dynamic> args = [patientId];
+    if (category != null && category != 'all') {
+      where += ' AND category = ?';
+      args.add(category);
+    }
+    final result = await db.query(
+      'reports',
+      where: where,
+      whereArgs: args,
+      orderBy: 'date DESC',
     );
     return result.map((map) => Report.fromMap(map)).toList();
   }
@@ -376,7 +502,7 @@ class DatabaseHelper {
     final db = await instance.database;
     final result = await db.query(
       'appointments',
-      where: 'appointment_date = ?',
+      where: 'appointment_date = ? AND is_deleted = 0',
       whereArgs: [date],
       orderBy: 'appointment_time ASC',
     );
@@ -387,7 +513,7 @@ class DatabaseHelper {
     final db = await instance.database;
     final result = await db.query(
       'appointments',
-      where: 'patient_id = ?',
+      where: 'patient_id = ? AND is_deleted = 0',
       whereArgs: [patientId],
       orderBy: 'appointment_date DESC, appointment_time DESC',
     );
@@ -401,10 +527,221 @@ class DatabaseHelper {
     final result = await db.rawQuery('''
       SELECT a.* FROM appointments a
       INNER JOIN patients p ON a.patient_id = p.patient_id
-      WHERE a.appointment_date = ? AND (p.name LIKE ? OR p.phone LIKE ?)
+      WHERE a.appointment_date = ? AND a.is_deleted = 0 AND (p.name LIKE ? OR p.phone LIKE ?)
       ORDER BY a.appointment_time ASC
     ''', [date, searchParam, searchParam]);
     return result.map((map) => Appointment.fromMap(map)).toList();
+  }
+
+  // ---- Billing CRUD ----
+
+  Future<int> insertInvoice(Invoice invoice) async {
+    final db = await instance.database;
+    return await db.insert('invoices', invoice.toMap());
+  }
+
+  Future<Invoice?> getInvoice(int id) async {
+    final db = await instance.database;
+    final result = await db.query('invoices', where: 'id = ?', whereArgs: [id]);
+    if (result.isNotEmpty) return Invoice.fromMap(result.first);
+    return null;
+  }
+
+  Future<List<Invoice>> getInvoicesForPatient(int patientId) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'invoices',
+      where: 'patient_id = ?',
+      whereArgs: [patientId],
+      orderBy: 'invoice_date DESC',
+    );
+    return result.map((m) => Invoice.fromMap(m)).toList();
+  }
+
+  Future<List<Invoice>> getInvoicesByStatus(String status) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'invoices',
+      where: 'status = ? AND is_deleted = 0',
+      whereArgs: [status],
+      orderBy: 'invoice_date DESC',
+    );
+    return result.map((m) => Invoice.fromMap(m)).toList();
+  }
+
+  Future<List<Invoice>> getAllInvoices() async {
+    final db = await instance.database;
+    final result = await db.query('invoices', where: 'is_deleted = 0', orderBy: 'invoice_date DESC');
+    return result.map((m) => Invoice.fromMap(m)).toList();
+  }
+
+  Future<int> updateInvoice(Invoice invoice) async {
+    final db = await instance.database;
+    return await db.update(
+      'invoices',
+      invoice.toMap(),
+      where: 'id = ?',
+      whereArgs: [invoice.id],
+    );
+  }
+
+  Future<int> insertInvoiceItem(InvoiceItem item) async {
+    final db = await instance.database;
+    return await db.insert('invoice_items', item.toMap());
+  }
+
+  Future<List<InvoiceItem>> getItemsForInvoice(int invoiceId) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'invoice_items',
+      where: 'invoice_id = ?',
+      whereArgs: [invoiceId],
+    );
+    return result.map((m) => InvoiceItem.fromMap(m)).toList();
+  }
+
+  Future<int> insertPayment(Payment payment) async {
+    final db = await instance.database;
+    return await db.insert('payments', payment.toMap());
+  }
+
+  Future<List<Payment>> getPaymentsForInvoice(int invoiceId) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'payments',
+      where: 'invoice_id = ?',
+      whereArgs: [invoiceId],
+      orderBy: 'payment_date DESC',
+    );
+    return result.map((m) => Payment.fromMap(m)).toList();
+  }
+
+  Future<Map<String, dynamic>> getDailySummary(String date) async {
+    final db = await instance.database;
+    // Total revenue for the day
+    final invoices = await db.query(
+      'invoices',
+      where: 'invoice_date = ? AND is_deleted = 0',
+      whereArgs: [date],
+    );
+    final invoiceList = invoices.map((m) => Invoice.fromMap(m)).toList();
+
+    // Get all payments for today's invoices
+    double totalCash = 0, totalCard = 0, totalUpi = 0, totalOther = 0;
+    int unpaidCount = 0;
+    double totalRevenue = 0;
+
+    for (var inv in invoiceList) {
+      totalRevenue += inv.totalAmount;
+      if (inv.status == 'unpaid') unpaidCount++;
+
+      final payments = await getPaymentsForInvoice(inv.id!);
+      for (var p in payments) {
+        if (p.paymentDate == date) {
+          switch (p.paymentMode) {
+            case 'cash': totalCash += p.amount; break;
+            case 'card': totalCard += p.amount; break;
+            case 'upi': totalUpi += p.amount; break;
+            default: totalOther += p.amount;
+          }
+        }
+      }
+    }
+
+    return {
+      'totalRevenue': totalRevenue,
+      'totalCash': totalCash,
+      'totalCard': totalCard,
+      'totalUpi': totalUpi,
+      'totalOther': totalOther,
+      'unpaidCount': unpaidCount,
+      'invoiceCount': invoiceList.length,
+      'invoices': invoiceList,
+    };
+  }
+
+  Future<Invoice?> getInvoiceForVisit(int visitId) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'invoices',
+      where: 'visit_id = ?',
+      whereArgs: [visitId],
+    );
+    if (result.isNotEmpty) return Invoice.fromMap(result.first);
+    return null;
+  }
+
+  // ---- Soft Delete & Restore ----
+
+  Future<void> softDelete(String table, String idColumn, int id) async {
+    final db = await instance.database;
+    final now = DateTime.now().toIso8601String();
+    await db.update(
+      table,
+      {'is_deleted': 1, 'deleted_at': now, 'updated_at': now},
+      where: '$idColumn = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> restoreRecord(String table, String idColumn, int id) async {
+    final db = await instance.database;
+    final now = DateTime.now().toIso8601String();
+    await db.update(
+      table,
+      {'is_deleted': 0, 'deleted_at': null, 'updated_at': now},
+      where: '$idColumn = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> permanentDelete(String table, String idColumn, int id) async {
+    final db = await instance.database;
+    await db.delete(table, where: '$idColumn = ?', whereArgs: [id]);
+  }
+
+  Future<List<Map<String, dynamic>>> getDeletedRecords(String table) async {
+    final db = await instance.database;
+    return await db.query(table, where: 'is_deleted = 1', orderBy: 'deleted_at DESC');
+  }
+
+  // ---- Guard: check active records ----
+
+  Future<bool> hasActiveRecords(int patientId) async {
+    final db = await instance.database;
+    final visits = await db.query('visits',
+      where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], limit: 1);
+    if (visits.isNotEmpty) return true;
+    final invoices = await db.query('invoices',
+      where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], limit: 1);
+    if (invoices.isNotEmpty) return true;
+    final appts = await db.query('appointments',
+      where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], limit: 1);
+    return appts.isNotEmpty;
+  }
+
+  // ---- Audit Log ----
+
+  Future<int> insertAuditLog({
+    required String entityType,
+    required int entityId,
+    required String action,
+    required String summary,
+  }) async {
+    final db = await instance.database;
+    return await db.insert('audit_log', {
+      'entity_type': entityType,
+      'entity_id': entityId,
+      'action': action,
+      'timestamp': DateTime.now().toIso8601String(),
+      'summary': summary,
+    });
+  }
+
+  Future<List<AuditLog>> getAuditLogs({int limit = 100}) async {
+    final db = await instance.database;
+    final result = await db.query('audit_log', orderBy: 'timestamp DESC', limit: limit);
+    return result.map((m) => AuditLog.fromMap(m)).toList();
   }
 
   // Backup / Export function
@@ -415,6 +752,10 @@ class DatabaseHelper {
       'visits': await db.query('visits'),
       'medicines': await db.query('medicines'),
       'reports': await db.query('reports'),
+      'invoices': await db.query('invoices'),
+      'invoice_items': await db.query('invoice_items'),
+      'payments': await db.query('payments'),
+      'audit_log': await db.query('audit_log'),
     };
   }
 }

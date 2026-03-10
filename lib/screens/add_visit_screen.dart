@@ -6,6 +6,7 @@ import '../models/medicine.dart';
 import '../models/medicine_master.dart';
 import '../models/diagnosis_template.dart';
 import '../services/database_helper.dart';
+import 'create_invoice_screen.dart';
 
 class AddVisitScreen extends StatefulWidget {
   final int patientId;
@@ -691,7 +692,46 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
       }
 
       if (mounted) {
-        Navigator.pop(context);
+        // Ask to create invoice
+        final createInvoice = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Visit Saved'),
+            content: const Text('Create an invoice for this visit?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Skip'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Create Invoice'),
+              ),
+            ],
+          ),
+        );
+
+        if (createInvoice == true && mounted) {
+          // Fetch patient name
+          final patients = await DatabaseHelper.instance.getAllPatients();
+          final match = patients.where((p) => p.patientId == widget.patientId);
+          final patientName = match.isNotEmpty ? match.first.name : 'Patient';
+
+          if (mounted) {
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => CreateInvoiceScreen(
+                  patientId: widget.patientId,
+                  patientName: patientName,
+                  visitId: visitId,
+                ),
+              ),
+            );
+          }
+        }
+
+        if (mounted) Navigator.pop(context);
       }
     }
   }

@@ -6,6 +6,8 @@ import 'patient_details_screen.dart';
 import 'backup_settings_screen.dart';
 import 'clinic_settings_screen.dart';
 import 'appointments_screen.dart';
+import 'billing_history_screen.dart';
+import 'recycle_bin_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -41,6 +43,16 @@ class _HomeScreenState extends State<HomeScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const BackupSettingsScreen()),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline),
+            tooltip: 'Recycle Bin',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const RecycleBinScreen()),
               );
             },
           ),
@@ -112,7 +124,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          const AppointmentsScreen(), // Wrapped in IndexedStack so state is maintained, though AppointmentsScreen manages its own state
+          const AppointmentsScreen(),
+          const BillingHistoryScreen(),
         ],
       ),
       floatingActionButton: _selectedIndex == 0 
@@ -141,6 +154,10 @@ class _HomeScreenState extends State<HomeScreen> {
           BottomNavigationBarItem(
             icon: Icon(Icons.calendar_month),
             label: 'Appointments',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.receipt_long),
+            label: 'Billing',
           ),
         ],
       ),
