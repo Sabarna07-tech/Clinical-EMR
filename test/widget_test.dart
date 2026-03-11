@@ -13,7 +13,7 @@ import 'package:clinic_emr/main.dart';
 void main() {
   testWidgets('Counter increments smoke test', (WidgetTester tester) async {
     // Build our app and trigger a frame.
-    await tester.pumpWidget(const ClinicApp(isPinSet: false));
+    await tester.pumpWidget(const ClinicApp(isPinSet: false, initialLanguage: 'en'));
 
     // Verify that our app renders the PinLockScreen since isPinSet is false
     expect(find.text('Set Your App PIN'), findsOneWidget);

@@ -6,6 +6,7 @@ import 'package:printing/printing.dart';
 import '../models/invoice.dart';
 import '../models/invoice_item.dart';
 import '../services/settings_service.dart';
+import '../services/database_helper.dart';
 
 class ReceiptPdfService {
   static Future<Uint8List> generateReceipt({
@@ -15,7 +16,17 @@ class ReceiptPdfService {
     required String paymentMode,
   }) async {
     final pdf = pw.Document();
-    final profile = await SettingsService.getClinicProfile();
+    final db = DatabaseHelper.instance;
+    final clinic = await db.getClinicProfile();
+    final legacyProfile = await SettingsService.getClinicProfile();
+
+    final profile = {
+      'logo_path': clinic?.logoPath ?? '',
+      'clinic_name': clinic?.clinicName ?? '',
+      'clinic_address': clinic?.clinicAddress ?? '',
+      'clinic_phone': clinic?.clinicPhone ?? '',
+      'footer_text': legacyProfile['footer_text'] ?? '',
+    };
 
     // Load logo if available
     pw.MemoryImage? logoImage;

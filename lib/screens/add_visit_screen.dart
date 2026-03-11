@@ -6,6 +6,7 @@ import '../models/medicine.dart';
 import '../models/medicine_master.dart';
 import '../models/diagnosis_template.dart';
 import '../services/database_helper.dart';
+import '../services/ai_assist_service.dart';
 import 'create_invoice_screen.dart';
 
 class AddVisitScreen extends StatefulWidget {
@@ -29,6 +30,9 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
   final _adviceFocus = FocusNode();
   final _investigationController = TextEditingController();
   final _investigationFocus = FocusNode();
+
+  final _dictationController = TextEditingController();
+  bool _isParsing = false;
 
   final List<Medicine> _medicines = [];
   List<DiagnosisTemplate> _availableTemplates = [];
@@ -107,7 +111,82 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
     _notesFocus.dispose();
     _adviceFocus.dispose();
     _investigationFocus.dispose();
+    _dictationController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleSmartParse() async {
+    final text = _dictationController.text.trim();
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter dictation text')));
+      return;
+    }
+
+    final aiService = AiAssistService();
+    if (!await aiService.isAiAvailable()) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please configure Gemini API Key in Settings to use Smart Parse.')),
+      );
+      return;
+    }
+
+    setState(() => _isParsing = true);
+
+    try {
+      final draft = await aiService.smartParseVisit(text);
+      setState(() => _isParsing = false);
+
+      if (draft == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to parse text. Please try again.')));
+        }
+        return;
+      }
+
+      setState(() {
+        if (draft.symptoms.isNotEmpty) _symptomsController.text = draft.symptoms;
+        if (draft.diagnosisSummary.isNotEmpty) _diagnosisController.text = draft.diagnosisSummary;
+        
+        if (draft.adviceLines.isNotEmpty) {
+          final existingAdvice = _adviceController.text;
+          _adviceController.text = existingAdvice.isEmpty ? draft.adviceLines.join('\n') : '$existingAdvice\n${draft.adviceLines.join('\n')}';
+        }
+        
+        if (draft.investigationCandidates.isNotEmpty) {
+          final existingInv = _investigationController.text;
+          _investigationController.text = existingInv.isEmpty ? draft.investigationCandidates.join(', ') : '$existingInv, ${draft.investigationCandidates.join(', ')}';
+        }
+
+        if (draft.followUpNote.isNotEmpty) {
+          final existingNotes = _notesController.text;
+          _notesController.text = existingNotes.isEmpty ? 'Follow Up: ${draft.followUpNote}' : '$existingNotes\nFollow Up: ${draft.followUpNote}';
+        }
+
+        for (var med in draft.medicines) {
+          _medicines.add(Medicine(
+            visitId: 0,
+            medicineName: med.medicineName,
+            dosage: med.dosage,
+            frequency: med.frequency,
+            duration: med.duration,
+            instructions: med.instructions,
+          ));
+        }
+      });
+
+      _saveDraft();
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Form populated from dictation. Please review.')));
+      }
+
+    } catch (e) {
+      setState(() => _isParsing = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      }
+    }
   }
 
   @override
@@ -200,6 +279,53 @@ class _AddVisitScreenState extends State<AddVisitScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // --- AI DICTATION ---
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.purple.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.purple.shade200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.auto_awesome, color: Colors.purple),
+                        SizedBox(width: 8),
+                        Text('AI Smart Parse (Optional)', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.purple)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _dictationController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        hintText: 'Type or dictate rough clinical notes here (e.g. "Fever 3 days, rx paracetamol 500mg tid 3 days, lab cbc, advice drink water").',
+                        border: OutlineInputBorder(),
+                        filled: true,
+                        fillColor: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: _isParsing 
+                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                        : ElevatedButton.icon(
+                            onPressed: _handleSmartParse,
+                            style: ElevatedButton.styleFrom(backgroundColor: Colors.purple, foregroundColor: Colors.white),
+                            icon: const Icon(Icons.flash_on, size: 18),
+                            label: const Text('Parse into Form'),
+                          ),
+                    )
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // --- MANUAL VISIT DETAILS ---
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [

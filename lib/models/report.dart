@@ -8,6 +8,14 @@ class Report {
   final String category; // lab_report, xray, prescription_copy, discharge_paper, other
   final String notes;
 
+  // Source-Aware Fields
+  final String sourceType;
+  final String? sourceReferenceId;
+  final String syncStatus;
+  final String? createdByRole;
+  final String? lastReviewedAt;
+  final String? reviewStatus;
+
   Report({
     this.reportId,
     required this.patientId,
@@ -17,6 +25,12 @@ class Report {
     required this.date,
     this.category = 'other',
     this.notes = '',
+    this.sourceType = 'doctor_app',
+    this.sourceReferenceId,
+    this.syncStatus = 'local_only',
+    this.createdByRole,
+    this.lastReviewedAt,
+    this.reviewStatus,
   });
 
   Map<String, dynamic> toMap() {
@@ -29,6 +43,12 @@ class Report {
       'date': date,
       'category': category,
       'notes': notes,
+      'source_type': sourceType,
+      'source_reference_id': sourceReferenceId,
+      'sync_status': syncStatus,
+      'created_by_role': createdByRole,
+      'last_reviewed_at': lastReviewedAt,
+      'review_status': reviewStatus,
     };
   }
 
@@ -42,6 +62,12 @@ class Report {
       date: map['date'],
       category: map['category'] ?? 'other',
       notes: map['notes'] ?? '',
+      sourceType: map['source_type'] ?? 'doctor_app',
+      sourceReferenceId: map['source_reference_id'],
+      syncStatus: map['sync_status'] ?? 'local_only',
+      createdByRole: map['created_by_role'],
+      lastReviewedAt: map['last_reviewed_at'],
+      reviewStatus: map['review_status'],
     );
   }
 

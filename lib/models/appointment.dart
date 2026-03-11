@@ -8,6 +8,14 @@ class Appointment {
   String? notes;
   int? followUpFromVisitId;
 
+  // Source-Aware Fields
+  String sourceType; // doctor_app, clinic_staff, patient_app, imported, ai_generated, system
+  String? sourceReferenceId;
+  String syncStatus; // local_only, pending_review, accepted, rejected, synced_future
+  String? createdByRole;
+  String? lastReviewedAt;
+  String? reviewStatus;
+
   Appointment({
     this.id,
     required this.patientId,
@@ -17,6 +25,12 @@ class Appointment {
     this.reason,
     this.notes,
     this.followUpFromVisitId,
+    this.sourceType = 'doctor_app',
+    this.sourceReferenceId,
+    this.syncStatus = 'local_only',
+    this.createdByRole,
+    this.lastReviewedAt,
+    this.reviewStatus,
   });
 
   Map<String, dynamic> toMap() {
@@ -29,6 +43,12 @@ class Appointment {
       'reason': reason,
       'notes': notes,
       'follow_up_from_visit_id': followUpFromVisitId,
+      'source_type': sourceType,
+      'source_reference_id': sourceReferenceId,
+      'sync_status': syncStatus,
+      'created_by_role': createdByRole,
+      'last_reviewed_at': lastReviewedAt,
+      'review_status': reviewStatus,
     };
   }
 
@@ -42,6 +62,12 @@ class Appointment {
       reason: map['reason'],
       notes: map['notes'],
       followUpFromVisitId: map['follow_up_from_visit_id'],
+      sourceType: map['source_type'] ?? 'doctor_app',
+      sourceReferenceId: map['source_reference_id'],
+      syncStatus: map['sync_status'] ?? 'local_only',
+      createdByRole: map['created_by_role'],
+      lastReviewedAt: map['last_reviewed_at'],
+      reviewStatus: map['review_status'],
     );
   }
 }

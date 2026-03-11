@@ -8,31 +8,105 @@ import '../models/visit.dart';
 import '../models/medicine.dart';
 import '../utils/short_forms.dart';
 import '../services/settings_service.dart';
+import '../services/database_helper.dart';
+import '../models/prescription_print_payload.dart';
+import '../services/translation_service.dart';
+import '../services/gemini_translation_service.dart';
 
 class PdfService {
+  static TranslationService _translationService = GeminiTranslationService();
+
+  /// Allow overriding the service for testing or future DI
+  static void setTranslationService(TranslationService service) {
+    _translationService = service;
+  }
+
+  static Future<bool> isTranslationAvailable() async {
+    return await _translationService.isTranslationAvailable();
+  }
+
+  static Future<PrescriptionPrintPayload> buildPrintPayload(
+    Patient patient,
+    Visit visit,
+    List<Medicine> medicines, {
+    String? targetLanguage,
+  }) async {
+    final db = DatabaseHelper.instance;
+    final doctor = await db.getActiveDoctor();
+    final clinic = await db.getClinicProfile();
+    final legacyProfile = await SettingsService.getClinicProfile();
+    final lang = targetLanguage ?? await SettingsService.getDefaultPrintLanguage();
+
+    return PrescriptionPrintPayload(
+      doctor: DoctorDisplay(
+        name: doctor?.fullName ?? '',
+        qualification: doctor?.qualification ?? '',
+        specialization: doctor?.specializationLabel ?? '',
+        registrationNumber: doctor?.registrationNumber ?? '',
+        signaturePath: doctor?.signaturePath ?? '',
+      ),
+      clinic: ClinicDisplay(
+        name: clinic?.clinicName ?? legacyProfile['clinic_name'] ?? 'CLINIC NAME',
+        address: clinic?.clinicAddress ?? legacyProfile['clinic_address'] ?? '',
+        phone: clinic?.clinicPhone ?? legacyProfile['clinic_phone'] ?? '',
+        logoPath: clinic?.logoPath ?? legacyProfile['logo_path'] ?? '',
+      ),
+      patient: PatientDisplay(
+        patientId: patient.patientId?.toString() ?? 'PRN-000',
+        name: patient.name,
+        ageAndSex: '${patient.age} Yrs / ${patient.sex}',
+        phone: patient.phone,
+        date: visit.date.split('T').first,
+      ),
+      content: TranslatableContent(
+        medicines: medicines.map((med) => TranslatableMedicine(
+          originalName: med.medicineName,
+          dosage: med.dosage,
+          frequency: med.frequency,
+          duration: med.duration,
+          originalInstruction: med.instructions,
+        )).toList(),
+        adviceLines: visit.advice.isNotEmpty ? visit.advice.split('\n') : [],
+        diagnosisSummary: visit.diagnosis,
+        followUpNote: legacyProfile['follow_up_note'] ?? '',
+      ),
+      printLanguageCode: lang,
+    );
+  }
+
   static Future<Uint8List> generatePrescription(
     Patient patient,
     Visit visit,
-    List<Medicine> medicines,
+    List<Medicine> medicines, {
+    String? targetLanguage,
+  }) async {
+    final initialPayload = await buildPrintPayload(patient, visit, medicines, targetLanguage: targetLanguage);
+    final finalPayload = await _translationService.translatePrescriptionPayload(initialPayload, initialPayload.printLanguageCode);
+    final config = await SettingsService.getPrintConfig();
+    return _generateFromPayload(finalPayload, config, visit.symptoms, visit.investigation);
+  }
+
+  static Future<Uint8List> _generateFromPayload(
+    PrescriptionPrintPayload payload,
+    Map<String, dynamic> config,
+    String untranslatedSymptoms,
+    String untranslatedInvestigation,
   ) async {
     final pdf = pw.Document();
-
-    final profile = await SettingsService.getClinicProfile();
-    final config = await SettingsService.getPrintConfig();
 
     // 0 = Minimal, 1 = Detailed, 2 = Letterhead
     final templateType = config['print_template'] as int;
 
     // Load Images if available
     pw.MemoryImage? logoImage;
-    if (profile['logo_path']!.isNotEmpty) {
-      final file = File(profile['logo_path']!);
+    if (payload.clinic.logoPath.isNotEmpty) {
+      final file = File(payload.clinic.logoPath);
       if (file.existsSync()) logoImage = pw.MemoryImage(file.readAsBytesSync());
     }
 
     pw.MemoryImage? signatureImage;
-    if (profile['signature_path']!.isNotEmpty) {
-      final file = File(profile['signature_path']!);
+    if (payload.doctor.signaturePath.isNotEmpty) {
+      final file = File(payload.doctor.signaturePath);
       if (file.existsSync()) signatureImage = pw.MemoryImage(file.readAsBytesSync());
     }
 
@@ -40,6 +114,14 @@ class PdfService {
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
+        theme: pw.ThemeData.withFont(
+          base: await PdfGoogleFonts.notoSansRegular(),
+          bold: await PdfGoogleFonts.notoSansBold(),
+          fontFallback: [
+            await PdfGoogleFonts.notoSansBengaliRegular(),
+            await PdfGoogleFonts.notoSansDevanagariRegular(),
+          ],
+        ),
         build: (context) {
           return [
             // --- HEADER ---
@@ -58,23 +140,23 @@ class PdfService {
                       crossAxisAlignment: templateType == 0 ? pw.CrossAxisAlignment.center : pw.CrossAxisAlignment.start,
                       children: [
                         pw.Text(
-                          profile['clinic_name']!.isNotEmpty ? profile['clinic_name']! : 'CLINIC NAME',
+                          payload.clinic.name.isNotEmpty ? payload.clinic.name : 'CLINIC NAME',
                           style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold, color: PdfColors.teal800),
                         ),
                         pw.SizedBox(height: 4),
                         pw.Text(
-                          profile['doctor_name']!.isNotEmpty ? 'Dr. ${profile['doctor_name']}' : 'DOCTOR NAME',
+                          payload.doctor.name.isNotEmpty ? 'Dr. ${payload.doctor.name}' : 'DOCTOR NAME',
                           style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
                         ),
-                        if (profile['qualification']!.isNotEmpty)
-                          pw.Text(profile['qualification']!, style: const pw.TextStyle(fontSize: 12)),
-                        if (profile['reg_number']!.isNotEmpty)
-                          pw.Text('Reg No: ${profile['reg_number']}', style: const pw.TextStyle(fontSize: 10)),
+                        if (payload.doctor.qualification.isNotEmpty)
+                          pw.Text(payload.doctor.qualification, style: const pw.TextStyle(fontSize: 12)),
+                        if (payload.doctor.registrationNumber.isNotEmpty)
+                          pw.Text('Reg No: ${payload.doctor.registrationNumber}', style: const pw.TextStyle(fontSize: 10)),
                         pw.SizedBox(height: 4),
-                        if (profile['clinic_address']!.isNotEmpty)
-                          pw.Text(profile['clinic_address']!, style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
-                        if (profile['clinic_phone']!.isNotEmpty)
-                          pw.Text('Phone: ${profile['clinic_phone']}', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+                        if (payload.clinic.address.isNotEmpty)
+                          pw.Text(payload.clinic.address, style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+                        if (payload.clinic.phone.isNotEmpty)
+                          pw.Text('Phone: ${payload.clinic.phone}', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
                       ],
                     ),
                   ),
@@ -94,11 +176,11 @@ class PdfService {
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
-                        pw.Text('Patient: ${patient.name}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+                        pw.Text('Patient: ${payload.patient.name}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
                         if (config['show_age'] || config['show_sex'])
-                          pw.Text('${config['show_age'] ? '${patient.age} Yrs' : ''} ${config['show_sex'] ? '/ ${patient.sex}' : ''}', style: const pw.TextStyle(fontSize: 11)),
+                          pw.Text(payload.patient.ageAndSex, style: const pw.TextStyle(fontSize: 11)),
                         if (config['show_contact'])
-                          pw.Text('Contact: ${patient.phone}', style: const pw.TextStyle(fontSize: 11)),
+                          pw.Text('Contact: ${payload.patient.phone}', style: const pw.TextStyle(fontSize: 11)),
                       ],
                     ),
                   ),
@@ -106,9 +188,9 @@ class PdfService {
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       if (config['show_date'])
-                        pw.Text('Date: ${visit.date.split('T').first}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+                        pw.Text('Date: ${payload.patient.date}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
                       if (config['show_patient_id'])
-                        pw.Text('ID: PRN-${patient.patientId}', style: const pw.TextStyle(fontSize: 11)),
+                        pw.Text('ID: ${payload.patient.patientId}', style: const pw.TextStyle(fontSize: 11)),
                     ],
                   ),
                 ],
@@ -119,27 +201,27 @@ class PdfService {
             ],
 
             // --- VISIT DETAILS (Diagnosis, Symptoms, Investigation) ---
-            if (visit.symptoms.isNotEmpty || visit.diagnosis.isNotEmpty) ...[
+            if (untranslatedSymptoms.isNotEmpty || payload.content.diagnosisSummary.isNotEmpty) ...[
               pw.Row(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  if (visit.symptoms.isNotEmpty)
+                  if (untranslatedSymptoms.isNotEmpty)
                     pw.Expanded(
                       child: pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
                           pw.Text('Symptoms/Complaints:', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700)),
-                          pw.Text(visit.symptoms, style: const pw.TextStyle(fontSize: 11)),
+                          pw.Text(untranslatedSymptoms, style: const pw.TextStyle(fontSize: 11)),
                         ],
                       ),
                     ),
-                  if (visit.diagnosis.isNotEmpty)
+                  if (payload.content.diagnosisSummary.isNotEmpty)
                     pw.Expanded(
                       child: pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
                           pw.Text('Diagnosis:', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700)),
-                          pw.Text(visit.diagnosis, style: const pw.TextStyle(fontSize: 11)),
+                          pw.Text(payload.content.diagnosisSummary, style: const pw.TextStyle(fontSize: 11)),
                         ],
                       ),
                     ),
@@ -148,9 +230,9 @@ class PdfService {
               pw.SizedBox(height: 15),
             ],
 
-            if (visit.investigation.isNotEmpty) ...[
+            if (untranslatedInvestigation.isNotEmpty) ...[
               pw.Text('Investigations:', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700)),
-              pw.Text(visit.investigation, style: const pw.TextStyle(fontSize: 11)),
+              pw.Text(untranslatedInvestigation, style: const pw.TextStyle(fontSize: 11)),
               pw.SizedBox(height: 15),
             ],
 
@@ -158,10 +240,10 @@ class PdfService {
             pw.Text('Rx', style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold, fontStyle: pw.FontStyle.italic, color: PdfColors.teal)),
             pw.SizedBox(height: 15),
 
-            if (medicines.isEmpty)
+            if (payload.content.medicines.isEmpty)
               pw.Padding(padding: const pw.EdgeInsets.only(left: 10), child: pw.Text('No medicines prescribed.'))
             else
-              ...medicines.map((med) {
+              ...payload.content.medicines.map((med) {
                 final freq = ShortForms.expand(med.frequency);
                 return pw.Padding(
                   padding: const pw.EdgeInsets.only(bottom: 12, left: 10),
@@ -169,7 +251,7 @@ class PdfService {
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       pw.Text(
-                        '${med.medicineName} - ${med.dosage}',
+                        '${med.originalName} - ${med.dosage}',
                         style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
                       ),
                       pw.SizedBox(height: 2),
@@ -177,9 +259,9 @@ class PdfService {
                         'Sig: $freq for ${med.duration}',
                         style: const pw.TextStyle(fontSize: 12),
                       ),
-                      if (config['show_instructions'] && med.instructions.isNotEmpty)
+                      if (config['show_instructions'] && med.originalInstruction.isNotEmpty)
                         pw.Text(
-                          'Note: ${med.instructions}',
+                          'Note: ${med.originalInstruction}',
                           style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700),
                         ),
                     ],
@@ -190,16 +272,16 @@ class PdfService {
             pw.SizedBox(height: 20),
 
             // --- ADVICE ---
-            if (visit.advice.isNotEmpty) ...[
+            if (payload.content.adviceLines.isNotEmpty) ...[
               pw.Text('Advice:', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700)),
-              pw.Text(visit.advice, style: const pw.TextStyle(fontSize: 11)),
+              ...payload.content.adviceLines.map((advice) => pw.Text(advice, style: const pw.TextStyle(fontSize: 11))),
               pw.SizedBox(height: 20),
             ],
 
             // --- FOLLOW UP ---
-            if (profile['follow_up_note']!.isNotEmpty) ...[
+            if (payload.content.followUpNote.isNotEmpty) ...[
               pw.Text('Follow Up:', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700)),
-              pw.Text(profile['follow_up_note']!, style: const pw.TextStyle(fontSize: 11)),
+              pw.Text(payload.content.followUpNote, style: const pw.TextStyle(fontSize: 11)),
             ],
           ];
         },
@@ -213,7 +295,7 @@ class PdfService {
                 children: [
                   pw.Expanded(
                     child: pw.Text(
-                      profile['footer_text']!,
+                      'Thank you for your visit!',
                       style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600),
                     ),
                   ),
@@ -228,7 +310,7 @@ class PdfService {
                         pw.Container(width: 100, height: 1, color: PdfColors.black),
                         pw.SizedBox(height: 4),
                         pw.Text(
-                          profile['doctor_name']!.isNotEmpty ? 'Dr. ${profile['doctor_name']}' : 'Doctor Signature',
+                          payload.doctor.name.isNotEmpty ? 'Dr. ${payload.doctor.name}' : 'Doctor Signature',
                           style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
                         ),
                       ],
@@ -254,9 +336,10 @@ class PdfService {
   static Future<void> printPrescription(
     Patient patient,
     Visit visit,
-    List<Medicine> medicines,
-  ) async {
-    final pdfBytes = await generatePrescription(patient, visit, medicines);
+    List<Medicine> medicines, {
+    String? targetLanguage,
+  }) async {
+    final pdfBytes = await generatePrescription(patient, visit, medicines, targetLanguage: targetLanguage);
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdfBytes,
       name: 'prescription_${patient.name.replaceAll(' ', '_')}_${visit.date.split('T').first}',

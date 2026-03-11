@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../services/security_service.dart';
+import '../services/database_helper.dart';
 import 'home_screen.dart';
+import 'doctor_onboarding_screen.dart';
 
 class PinLockScreen extends StatefulWidget {
   final bool isSettingPin;
@@ -32,16 +34,30 @@ class _PinLockScreenState extends State<PinLockScreen> {
     final authenticated = await SecurityService.verifyBiometrics();
     
     if (authenticated && mounted) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
-      );
+      await _navigateNext();
     } else {
       if (mounted) {
         setState(() {
           _isCheckingBiometrics = false;
         });
       }
+    }
+  }
+
+  Future<void> _navigateNext() async {
+    final doctor = await DatabaseHelper.instance.getActiveDoctor();
+    if (!mounted) return;
+    
+    if (doctor == null) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const DoctorOnboardingScreen()),
+      );
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+      );
     }
   }
 
@@ -69,19 +85,13 @@ class _PinLockScreenState extends State<PinLockScreen> {
     if (widget.isSettingPin) {
       await SecurityService.setPin(_pin);
       if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const HomeScreen()),
-        );
+        await _navigateNext();
       }
     } else {
       final isValid = await SecurityService.verifyPin(_pin);
       if (isValid) {
         if (mounted) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const HomeScreen()),
-          );
+          await _navigateNext();
         }
       } else {
         setState(() {

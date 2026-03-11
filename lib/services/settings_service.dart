@@ -12,6 +12,7 @@ class SettingsService {
   static const String _keyLogoPath = 'logo_path';
   static const String _keyFooterText = 'footer_text';
   static const String _keyFollowUpNote = 'follow_up_note';
+  static const String _keyLocale = 'app_locale';
 
   // Print Config Keys
   static const String _keyShowPatientId = 'show_patient_id';
@@ -25,6 +26,40 @@ class SettingsService {
   
   // Template type (0 = Minimal, 1 = Detailed, 2 = Letterhead)
   static const String _keyPrintTemplate = 'print_template';
+  static const String _keyDefaultPrintLanguage = 'default_print_language';
+  static const String _keyGeminiApiKey = 'gemini_api_key';
+
+  // --- Locale Settings ---
+
+  static Future<String> getLocale() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyLocale) ?? 'en';
+  }
+
+  static Future<void> setLocale(String languageCode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyLocale, languageCode);
+  }
+
+  static Future<String> getDefaultPrintLanguage() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyDefaultPrintLanguage) ?? 'en';
+  }
+
+  static Future<void> setDefaultPrintLanguage(String languageCode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyDefaultPrintLanguage, languageCode);
+  }
+
+  static Future<String?> getGeminiApiKey() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyGeminiApiKey);
+  }
+
+  static Future<void> setGeminiApiKey(String apiKey) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyGeminiApiKey, apiKey);
+  }
 
   // --- Profile Setters / Getters ---
 

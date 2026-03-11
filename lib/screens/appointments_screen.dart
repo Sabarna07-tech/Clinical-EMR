@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/appointment.dart';
 import '../services/database_helper.dart';
 import 'add_visit_screen.dart';
+import 'appointment_request_inbox_screen.dart';
 
 class AppointmentsScreen extends StatefulWidget {
   const AppointmentsScreen({Key? key}) : super(key: key);
@@ -229,10 +230,9 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
               future: DatabaseHelper.instance.getAllPatients(), // For simplicity, we fetch all and find
               builder: (context, AsyncSnapshot<List<dynamic>> snapshot) {
                 if (snapshot.hasData) {
-                  final patient = snapshot.data!.firstWhere(
-                    (p) => p.patientId == appointment.patientId, 
-                    orElse: () => null
-                  );
+                  final patient = snapshot.data!.cast<dynamic>().where(
+                    (p) => p.patientId == appointment.patientId,
+                  ).firstOrNull;
                   return Text(
                     patient != null ? patient.name : 'Unknown Patient',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -321,18 +321,47 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
       return aOrd.compareTo(bOrd);
     });
 
-    return Column(
+    return Scaffold(
+      appBar: AppBar(title: const Text('Appointments')),
+      body: Column(
       children: [
         Material(
           color: Colors.teal,
-          child: TabBar(
-            controller: _tabController,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
-            indicatorColor: Colors.white,
-            tabs: const [
-              Tab(text: "Today's Queue", icon: Icon(Icons.people)),
-              Tab(text: 'Calendar', icon: Icon(Icons.calendar_month)),
+          child: Column(
+            children: [
+              TabBar(
+                controller: _tabController,
+                labelColor: Colors.white,
+                unselectedLabelColor: Colors.white70,
+                indicatorColor: Colors.white,
+                tabs: const [
+                  Tab(text: "Today's Queue", icon: Icon(Icons.people)),
+                  Tab(text: 'Calendar', icon: Icon(Icons.calendar_month)),
+                ],
+              ),
+              GestureDetector(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AppointmentRequestInboxScreen()),
+                  ).then((_) => _loadAppointments());
+                },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  color: Colors.orange.shade600,
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.inbox, color: Colors.white, size: 18),
+                      SizedBox(width: 8),
+                      Text('View Appointment Requests', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 13)),
+                      SizedBox(width: 4),
+                      Icon(Icons.chevron_right, color: Colors.white, size: 18),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -417,6 +446,6 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
           ),
         ),
       ],
-    );
+    ));
   }
 }

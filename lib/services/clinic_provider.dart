@@ -1,18 +1,28 @@
 import 'package:flutter/material.dart';
 import '../models/patient.dart';
 import '../services/database_helper.dart';
+import '../services/settings_service.dart';
 
 class ClinicProvider with ChangeNotifier {
   List<Patient> _patients = [];
   List<Patient> _searchResults = [];
   bool _isLoading = false;
+  Locale _locale = const Locale('en');
 
   List<Patient> get patients => _patients;
   List<Patient> get searchResults => _searchResults;
   bool get isLoading => _isLoading;
+  Locale get locale => _locale;
 
-  ClinicProvider() {
+  ClinicProvider({String initialLanguageCode = 'en'}) {
+    _locale = Locale(initialLanguageCode);
     loadPatients();
+  }
+
+  Future<void> changeLocale(String languageCode) async {
+    _locale = Locale(languageCode);
+    await SettingsService.setLocale(languageCode);
+    notifyListeners();
   }
 
   Future<void> loadPatients() async {
