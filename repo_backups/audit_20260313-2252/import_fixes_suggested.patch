@@ -1,0 +1,4 @@
+# Proposed import normalization patch (NOT APPLIED)
+# package:clinic_emr/models/ -> package:clinic_domain/models/
+# package:clinic_emr/services/ -> package:clinic_local_cache/
+# package:clinic_emr/widgets/ -> package:clinic_ui_widgets/

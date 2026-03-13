@@ -1,0 +1,164 @@
+HASH 012511c70c66d2a96256288236f152131d484669106bc08a9c13991e5410b74b COUNT 2
+  ./apps/doctor_app/lib/widgets/common/buttons.dart
+  ./packages/ui_widgets/lib/widgets/common/buttons.dart
+
+HASH 0e9e74c3638fe87d55901a03088197e979550a513178d701e8ba42480212d9b9 COUNT 2
+  ./apps/doctor_app/lib/widgets/common/chips.dart
+  ./packages/ui_widgets/lib/widgets/common/chips.dart
+
+HASH 1224d6ba5dfe2626f898682f513c5a2fd460558e3e0c5007b835ab9e7a16999c COUNT 2
+  ./apps/doctor_app/lib/models/appointment.dart
+  ./packages/domain/lib/models/appointment.dart
+
+HASH 1c69617e8e63be7a36eef6af383196bde50b8feab2b83c941a8dd978693a9976 COUNT 2
+  ./apps/doctor_app/lib/models/payment.dart
+  ./packages/domain/lib/models/payment.dart
+
+HASH 239461571a17b0dea85dde483657a5d1320f0a7d6d725994452a298d6ae0043d COUNT 2
+  ./apps/doctor_app/lib/models/diagnosis_template.dart
+  ./packages/domain/lib/models/diagnosis_template.dart
+
+HASH 24bde1045bb6db87800d33b98cb67b9cadad0b75e010427a0eb3a6f434ebb24b COUNT 2
+  ./apps/doctor_app/lib/widgets/doctor_public_card.dart
+  ./packages/ui_widgets/lib/widgets/doctor_public_card.dart
+
+HASH 344a73960002dd7cf5420d9b8003a66d18edbe90d0d0d88439a8138f56a52e0f COUNT 2
+  ./apps/doctor_app/lib/models/specialization_master.dart
+  ./packages/domain/lib/models/specialization_master.dart
+
+HASH 3530f53d5c1035643ec9d151e18535a8dfb8ca245a9a001e36eb461b195f3000 COUNT 2
+  ./apps/doctor_app/lib/models/audit_log.dart
+  ./packages/domain/lib/models/audit_log.dart
+
+HASH 3cda1bd393fbc12ebd97fc190b11f507a97b437f59b344a84b85aaf9258f8c94 COUNT 2
+  ./apps/doctor_app/lib/models/medicine.dart
+  ./packages/domain/lib/models/medicine.dart
+
+HASH 3d3670524214170c88cc764b381fd2b8ce5d68e3c21896f301bc07dc8cab8565 COUNT 2
+  ./apps/doctor_app/lib/widgets/common/cards.dart
+  ./packages/ui_widgets/lib/widgets/common/cards.dart
+
+HASH 3eebbd57084f7d77f37f324a6f5ff6843c0f0c2a30ecf29f86d9b6b6389a2114 COUNT 2
+  ./apps/doctor_app/lib/models/prescription_template.dart
+  ./packages/domain/lib/models/prescription_template.dart
+
+HASH 45b0ba1e499be24b2c10b269a90459ba7e03efa81d8b99d23d41024a83f8f88d COUNT 2
+  ./apps/doctor_app/lib/models/prescription_print_payload.dart
+  ./packages/domain/lib/models/prescription_print_payload.dart
+
+HASH 49a20e8e456bb96fe5bd26e8d4ac70dc46ad7561ff9e3e9793e9585064d386ae COUNT 2
+  ./apps/doctor_app/lib/models/patient_communication.dart
+  ./packages/domain/lib/models/patient_communication.dart
+
+HASH 4c3982da33c0ba792232fba7a64a1ddcd1728b7edb0422e98f55bbb0c2ee0e93 COUNT 2
+  ./apps/doctor_app/lib/models/blood_glucose_log.dart
+  ./packages/domain/lib/models/blood_glucose_log.dart
+
+HASH 4cf36015d082684f32686d9651be343091f3b4910276d1da65217cebf4264abf COUNT 2
+  ./apps/doctor_app/lib/models/clinic.dart
+  ./packages/domain/lib/models/clinic.dart
+
+HASH 59f8dae77d79d2767fba68cbfb3cb9890853ceb0419b46e9c311fb859f82363d COUNT 2
+  ./apps/doctor_app/lib/models/investigation_master.dart
+  ./packages/domain/lib/models/investigation_master.dart
+
+HASH 5c369192fd0a8772763e5d68ec90217100241f46022dedd8bb1f1a19d23ec2ab COUNT 2
+  ./apps/doctor_app/lib/models/invoice_item.dart
+  ./packages/domain/lib/models/invoice_item.dart
+
+HASH 71338388a8b8cad6c88790cffd9f3a6016d20903b998e668c9211cdf0e9edcf1 COUNT 2
+  ./apps/doctor_app/lib/widgets/common/shimmer_loading.dart
+  ./packages/ui_widgets/lib/widgets/common/shimmer_loading.dart
+
+HASH 7b64fa8df7dabb6223eca5c0d6283874a7fa0549aa89be8146adc4f2ae78c538 COUNT 2
+  ./apps/doctor_app/lib/models/doctor_availability.dart
+  ./packages/domain/lib/models/doctor_availability.dart
+
+HASH 7c8747057defe3cba5ce4b6e786d98f8d30351fbe104fabdab1c083cac50ad04 COUNT 2
+  ./apps/doctor_app/lib/models/patient.dart
+  ./packages/domain/lib/models/patient.dart
+
+HASH 8ddae3d29803876042c8e19d647bcd01638208a3f9607c121b5ceed4a3af76a7 COUNT 2
+  ./apps/doctor_app/lib/services/database_helper.dart
+  ./packages/local_cache/lib/database_helper.dart
+
+HASH 94f9923a6d608dccd757993f98dc2853a107f031ec50f4feb58ca0f8bdcb3706 COUNT 2
+  ./apps/doctor_app/lib/widgets/common/inputs.dart
+  ./packages/ui_widgets/lib/widgets/common/inputs.dart
+
+HASH 9a7f64b4e7e453b2cffb3b47cee17291a3f4aea4d01a7add9bffeb107417bd12 COUNT 2
+  ./apps/doctor_app/lib/models/bmi_log.dart
+  ./packages/domain/lib/models/bmi_log.dart
+
+HASH a25dd42133fac0888a1e38ebfec2582496633a7c7467d45206ae6d2cd437b94c COUNT 2
+  ./apps/doctor_app/lib/widgets/common/animated_entrance.dart
+  ./packages/ui_widgets/lib/widgets/common/animated_entrance.dart
+
+HASH a3bdf63452e3439f464a00ad2a2e97ba597cf53c7ff4fcd81e7affaf46c9a8c3 COUNT 2
+  ./apps/doctor_app/lib/models/doctor.dart
+  ./packages/domain/lib/models/doctor.dart
+
+HASH a666246e22890d9eaf0c6b2245f52f5a9df6c692d7257ec8f99385decda87223 COUNT 2
+  ./apps/doctor_app/lib/models/insulin_log.dart
+  ./packages/domain/lib/models/insulin_log.dart
+
+HASH b4ce60888bc4e05fb11dcd31c9a3d7fec8fc0ebba9f8097db93f0da344722321 COUNT 2
+  ./apps/doctor_app/lib/models/inbound_record.dart
+  ./packages/domain/lib/models/inbound_record.dart
+
+HASH b6177823faf870b1b96ec8380f1a6f15bddd699ccfad2cf951321efae9afa45e COUNT 2
+  ./apps/doctor_app/lib/models/ai_assist_models.dart
+  ./packages/domain/lib/models/ai_assist_models.dart
+
+HASH b82d93726b1be6b0396c71cf5b0d157d6572c1b0a2b093da763204e5619deb4a COUNT 2
+  ./apps/doctor_app/lib/models/visit.dart
+  ./packages/domain/lib/models/visit.dart
+
+HASH bf87c34e161496ee622e4449d51a798666b04d3d0f010a291359fe2608c52771 COUNT 2
+  ./apps/doctor_app/lib/models/patient_vital.dart
+  ./packages/domain/lib/models/patient_vital.dart
+
+HASH c4727264d0b6859f8fbaf7d9bfd5c4ab384fb428279be67aa30724d0b80f4c91 COUNT 2
+  ./apps/doctor_app/lib/models/health_reminder.dart
+  ./packages/domain/lib/models/health_reminder.dart
+
+HASH cc8c63ccda2a1e2add6260c8f6273e8cd34bad2c14c3f6e3002ce472624905c8 COUNT 2
+  ./apps/doctor_app/lib/widgets/common/typography.dart
+  ./packages/ui_widgets/lib/widgets/common/typography.dart
+
+HASH cd4e46b4edd4f8a80f49f9ea2b2104e4b6c2ce66a7bb93f27e5b75ed9cfb748f COUNT 2
+  ./apps/doctor_app/lib/models/reminder_template.dart
+  ./packages/domain/lib/models/reminder_template.dart
+
+HASH ce1ede82a18da1b3f15fa0ddee3600d5a01304a192dfcbc1985f1fb98d3672b7 COUNT 2
+  ./apps/doctor_app/lib/models/advice_master.dart
+  ./packages/domain/lib/models/advice_master.dart
+
+HASH d0bb7eab0a0f3c582942a1c7fefebfd820ac3041168c4761163d6da9c1b702a9 COUNT 2
+  ./apps/doctor_app/lib/models/report.dart
+  ./packages/domain/lib/models/report.dart
+
+HASH df082c81bfa6a62d09abb53dee0b757781dc5116a5bab8f55112d6470350d17b COUNT 2
+  ./apps/doctor_app/lib/models/patient_preferences.dart
+  ./packages/domain/lib/models/patient_preferences.dart
+
+HASH e01eb0c6e25ff4b55e398dd27fce675db3b33982521fa60107cc1cecc4672b3e COUNT 2
+  ./apps/doctor_app/lib/models/medicine_master.dart
+  ./packages/domain/lib/models/medicine_master.dart
+
+HASH e552eaae447b785444703660e873fa49a9a1cdeccfcc3644c4804b47ef73abb8 COUNT 2
+  ./apps/doctor_app/lib/models/appointment_request.dart
+  ./packages/domain/lib/models/appointment_request.dart
+
+HASH e93322705ca0b5027fd847fe95c1807e68f9a4a962e489caf05b4da33e9fee03 COUNT 2
+  ./apps/doctor_app/lib/models/contract_models.dart
+  ./packages/domain/lib/models/contract_models.dart
+
+HASH ecce09cef82d717b66a2ff48a6d561c1c952ce017efd052dd099fdcb0b47b6d8 COUNT 2
+  ./apps/doctor_app/lib/models/invoice.dart
+  ./packages/domain/lib/models/invoice.dart
+
+HASH f95f3bbb3e4f21965e41dd7df6b7ed70f4120a6044a850176117fef1b0d582c3 COUNT 2
+  ./apps/doctor_app/lib/models/inbound_models.dart
+  ./packages/domain/lib/models/inbound_models.dart
+
