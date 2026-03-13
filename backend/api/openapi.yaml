@@ -1,0 +1,478 @@
+openapi: "3.1.0"
+info:
+  title: Clinical EMR API
+  description: |
+    REST API contract for the Clinical EMR (PulseDesk) backend.
+    All endpoints are versioned under /v1.
+    Authentication uses Bearer JWT tokens issued at /v1/auth/token.
+  version: "0.1.0"
+  license:
+    name: Proprietary
+
+servers:
+  - url: http://localhost:8000
+    description: Local development
+  - url: https://api.pulsedesk.example.com
+    description: Production (placeholder)
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    # ── Auth ──────────────────────────────────────────────────────────────────
+    TokenRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+
+    TokenResponse:
+      type: object
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, example: bearer }
+        expires_in: { type: integer, description: seconds }
+
+    # ── Patient ───────────────────────────────────────────────────────────────
+    Patient:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        age: { type: integer }
+        gender: { type: string }
+        phone: { type: string }
+        address: { type: string }
+        blood_group: { type: string }
+        allergies: { type: string }
+        created_at: { type: string, format: date-time }
+
+    # ── Visit ─────────────────────────────────────────────────────────────────
+    Visit:
+      type: object
+      properties:
+        id: { type: integer }
+        patient_id: { type: integer }
+        date: { type: string, format: date-time }
+        chief_complaint: { type: string }
+        diagnosis: { type: string }
+        notes: { type: string }
+        follow_up_date: { type: string, format: date }
+
+    # ── Appointment ───────────────────────────────────────────────────────────
+    Appointment:
+      type: object
+      properties:
+        id: { type: integer }
+        patient_id: { type: integer }
+        doctor_id: { type: integer }
+        scheduled_at: { type: string, format: date-time }
+        status: { type: string, enum: [pending, confirmed, cancelled, completed] }
+        type: { type: string }
+
+    # ── Prescription ──────────────────────────────────────────────────────────
+    Prescription:
+      type: object
+      properties:
+        id: { type: integer }
+        visit_id: { type: integer }
+        patient_id: { type: integer }
+        medicines: { type: array, items: { $ref: '#/components/schemas/MedicineItem' } }
+        instructions: { type: string }
+        created_at: { type: string, format: date-time }
+
+    MedicineItem:
+      type: object
+      properties:
+        name: { type: string }
+        dosage: { type: string }
+        frequency: { type: string }
+        duration: { type: string }
+        route: { type: string }
+
+    # ── Billing ───────────────────────────────────────────────────────────────
+    Invoice:
+      type: object
+      properties:
+        id: { type: integer }
+        patient_id: { type: integer }
+        visit_id: { type: integer }
+        total_amount: { type: number, format: double }
+        paid_amount: { type: number, format: double }
+        status: { type: string, enum: [draft, issued, paid, cancelled] }
+        line_items: { type: array, items: { $ref: '#/components/schemas/InvoiceItem' } }
+
+    InvoiceItem:
+      type: object
+      properties:
+        description: { type: string }
+        quantity: { type: integer }
+        unit_price: { type: number, format: double }
+
+    # ── Report ────────────────────────────────────────────────────────────────
+    Report:
+      type: object
+      properties:
+        id: { type: integer }
+        patient_id: { type: integer }
+        visit_id: { type: integer }
+        report_type: { type: string }
+        file_url: { type: string }
+        uploaded_at: { type: string, format: date-time }
+
+    # ── AI ────────────────────────────────────────────────────────────────────
+    AiReportInterpretRequest:
+      type: object
+      required: [report_text, report_type]
+      properties:
+        report_text: { type: string }
+        report_type: { type: string, description: "e.g. CBC, LFT, RFT, lipid_panel" }
+        patient_age: { type: integer }
+        patient_gender: { type: string }
+
+    AiReportInterpretResponse:
+      type: object
+      properties:
+        report_type: { type: string }
+        findings: { type: array, items: { type: string } }
+        impression: { type: string }
+        critical_values: { type: array, items: { type: string } }
+        recommended_actions: { type: array, items: { type: string } }
+        confidence: { type: number, format: float, minimum: 0, maximum: 1 }
+        references: { type: array, items: { type: string } }
+        disclaimer: { type: string }
+
+    Error:
+      type: object
+      properties:
+        detail: { type: string }
+
+paths:
+  # ── Health ────────────────────────────────────────────────────────────────
+  /health:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+
+  # ── Auth ──────────────────────────────────────────────────────────────────
+  /v1/auth/token:
+    post:
+      summary: Obtain access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenRequest' }
+      responses:
+        "200":
+          description: Access token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  # ── Patients ──────────────────────────────────────────────────────────────
+  /v1/patients:
+    get:
+      summary: List patients
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        "200":
+          description: Patient list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Patient' } }
+                  total: { type: integer }
+    post:
+      summary: Create patient
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Patient' }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Patient' }
+
+  /v1/patients/{id}:
+    get:
+      summary: Get patient by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Patient
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Patient' }
+        "404":
+          description: Not found
+
+  # ── Visits ────────────────────────────────────────────────────────────────
+  /v1/visits:
+    post:
+      summary: Create visit
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Visit' }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Visit' }
+
+  /v1/patients/{patientId}/visits:
+    get:
+      summary: List visits for patient
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Visit list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Visit' }
+
+  # ── Appointments ──────────────────────────────────────────────────────────
+  /v1/appointments:
+    get:
+      summary: List appointments
+      parameters:
+        - name: date
+          in: query
+          schema: { type: string, format: date }
+        - name: status
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Appointments
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Appointment' }
+    post:
+      summary: Create appointment
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Appointment' }
+      responses:
+        "201":
+          description: Appointment created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appointment' }
+
+  # ── Prescriptions ─────────────────────────────────────────────────────────
+  /v1/prescriptions:
+    post:
+      summary: Create prescription
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Prescription' }
+      responses:
+        "201":
+          description: Prescription created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Prescription' }
+
+  /v1/patients/{patientId}/prescriptions:
+    get:
+      summary: List prescriptions for patient
+      parameters:
+        - name: patientId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Prescriptions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Prescription' }
+
+  # ── Reports ───────────────────────────────────────────────────────────────
+  /v1/reports:
+    get:
+      summary: List medical reports
+      responses:
+        "200":
+          description: Reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Report' }
+    post:
+      summary: Upload report
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+                patient_id: { type: integer }
+                visit_id: { type: integer }
+                report_type: { type: string }
+      responses:
+        "201":
+          description: Report uploaded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+
+  # ── Billing ───────────────────────────────────────────────────────────────
+  /v1/invoices:
+    get:
+      summary: List invoices
+      responses:
+        "200":
+          description: Invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Invoice' }
+    post:
+      summary: Create invoice
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Invoice' }
+      responses:
+        "201":
+          description: Invoice created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+
+  # ── AI ────────────────────────────────────────────────────────────────────
+  /v1/ai/interpret-report:
+    post:
+      summary: AI interpretation of a medical report
+      description: |
+        Proxies the request to the configured AI backend (Gemini or OpenAI).
+        Returns a structured clinical interpretation. This endpoint is a proxy
+        so no model keys need to be embedded in the mobile app.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiReportInterpretRequest' }
+      responses:
+        "200":
+          description: AI interpretation result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiReportInterpretResponse' }
+        "503":
+          description: AI service unavailable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/ai/prescription-assist:
+    post:
+      summary: AI prescription assistance (drug check, dosage suggestion)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [diagnosis, patient_age, patient_weight]
+              properties:
+                diagnosis: { type: string }
+                patient_age: { type: integer }
+                patient_weight: { type: number }
+                allergies: { type: string }
+                existing_medications: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Prescription suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  suggestions: { type: array, items: { $ref: '#/components/schemas/MedicineItem' } }
+                  warnings: { type: array, items: { type: string } }
+                  disclaimer: { type: string }
+
+  /v1/ai/summarize-notes:
+    post:
+      summary: AI clinical notes summarization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [notes]
+              properties:
+                notes: { type: string }
+                language: { type: string, default: en }
+      responses:
+        "200":
+          description: Summarized notes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  summary: { type: string }
+                  key_points: { type: array, items: { type: string } }
+                  follow_up_flags: { type: array, items: { type: string } }

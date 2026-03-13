@@ -61,6 +61,7 @@ dependencies:
   package_info_plus: ^8.2.1
   google_generative_ai: ^0.4.7
   google_fonts: ^8.0.2
+  http: ^1.2.2
 
   # Monorepo local packages
   clinic_domain:
