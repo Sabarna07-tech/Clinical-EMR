@@ -1,0 +1,7 @@
+git checkout/rename branch -> maintenance/cleanup-20260313-2252
+tar backup -> ..\\clinic_emr_backup_20260313-2252.zip
+git status --porcelain -uall -> repo_backups/status_pre_cleanup_20260313-2252.txt
+git config core.longpaths true
+git stash push -u -m pre-cleanup-dedupe-20260313-2252-longpaths
+scan generation -> all_files_sha256, duplicates_by_hash, case_duplicates, secrets_grep, dup_candidates
+flutter pub get/analyze/test/build logs generated in audit folder
