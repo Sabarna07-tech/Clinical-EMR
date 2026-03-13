@@ -40,6 +40,7 @@ class AiProxyClient {
       final response = await http.post(
         Uri.parse('$baseUrl/v1/ai/interpret-report'),
         headers: {'Content-Type': 'application/json'},
+        // ignore: use_null_aware_elements
         body: jsonEncode({
           'report_text': reportText,
           'report_type': reportType,

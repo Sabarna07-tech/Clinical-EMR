@@ -1,0 +1,184 @@
+00:00 +0: loading E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart
+00:00 +0: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: (setUpAll)
+00:00 +0: E:/clinic_emr/apps/doctor_app/test/backup_test.dart: Database Migration Logic (setUpAll)
+00:00 +0: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:00 +1: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:00 +2: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:00 +3: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:00 +4: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:00 +5: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:00 +6: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:00 +7: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:00 +8: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:01 +9: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:01 +10: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:01 +11: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:01 +12: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +13: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +14: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +15: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +16: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +17: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +18: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +19: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +20: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +21: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +22: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +23: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +24: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +25: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +26: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +27: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +28: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +29: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +30: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +31: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +32: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +33: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +34: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +35: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +36: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +37: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +38: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +39: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +40: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +41: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +42: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +43: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +44: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +45: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +46: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +47: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:02 +48: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:03 +49: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:03 +50: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:03 +51: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +52: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +53: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +54: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +55: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +56: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +57: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +58: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +59: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +60: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +61: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +62: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +63: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:04 +64: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:05 +65: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:05 +66: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+00:05 +67: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: Add Visit screen loads UI
+AddVisitScreen loaded for patientId: 1
+00:05 +68: E:/clinic_emr/apps/doctor_app/test/add_visit_screen_test.dart: (tearDownAll)
+00:06 +68: E:/clinic_emr/apps/doctor_app/test/screens/add_patient_test.dart: AddPatientScreen Widget Tests renders form fields
+00:08 +69: E:/clinic_emr/apps/doctor_app/test/screens/add_patient_test.dart: AddPatientScreen Widget Tests shows validation errors on empty submit
+00:09 +70: E:/clinic_emr/apps/doctor_app/test/screens/add_patient_test.dart: AddPatientScreen Widget Tests can enter patient name
+00:09 +71: E:/clinic_emr/apps/doctor_app/test/screens/add_patient_test.dart: AddPatientScreen Widget Tests sex dropdown has Male and Female
+00:15 +72: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: (setUpAll)
+00:15 +72: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:16 +73: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:16 +74: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:16 +75: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:16 +76: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:16 +77: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:16 +78: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:16 +79: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:16 +80: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:16 +81: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:17 +82: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:17 +83: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:17 +84: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:17 +85: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:17 +85: E:/clinic_emr/apps/doctor_app/test/services/ai_assist_service_test.dart: AI Assist Service Tests smartParseVisit handles graceful failure on exception
+AI Assist smartParseVisit Error: Exception: API Timeout
+00:17 +86: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:17 +87: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen renders required fields
+00:18 +88: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should render simulator screen with tabs
+00:18 +89: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should render simulator screen with tabs
+00:18 +90: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should render simulator screen with tabs
+00:18 +91: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should render simulator screen with tabs
+00:18 +92: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should render simulator screen with tabs
+00:18 +93: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should render simulator screen with tabs
+00:18 +94: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should render simulator screen with tabs
+00:19 +95: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen shows validation errors for empty fields
+00:19 +96: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen shows validation errors for empty fields
+00:19 +97: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen shows validation errors for empty fields
+00:19 +98: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen shows validation errors for empty fields
+00:19 +99: E:/clinic_emr/apps/doctor_app/test/screens/doctor_onboarding_test.dart: DoctorOnboardingScreen shows validation errors for empty fields
+00:19 +100: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should switch to appointment tab
+00:19 +101: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should switch to appointment tab
+00:19 +102: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should switch to appointment tab
+00:20 +103: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should switch to record tab
+00:20 +104: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should switch to vitals tab
+00:20 +105: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should switch to reminder tab
+00:21 +106: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should have JSON editor in each tab
+00:21 +107: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should have form builder and submit buttons
+00:21 +108: E:/clinic_emr/apps/doctor_app/test/services/database_helper_test.dart: Patient Model toMap and fromMap roundtrip
+00:21 +109: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +110: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +111: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +112: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +113: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +114: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +115: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +116: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +117: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +118: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +119: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +120: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +121: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should accept JSON text input
+00:21 +122: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should load sample payload when form builder is clicked
+00:22 +123: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should display tab switching correctly
+00:22 +124: E:/clinic_emr/apps/doctor_app/test/screens/local_integration_simulator_screen_test.dart: LocalIntegrationSimulatorScreen should render scroll view for long content
+00:23 +125: E:/clinic_emr/apps/doctor_app/test/services/extended_patient_test.dart: (setUpAll)
+00:23 +125: E:/clinic_emr/apps/doctor_app/test/services/extended_patient_test.dart: Extended Patient model toMap and fromMap round-trip with all fields
+00:23 +126: E:/clinic_emr/apps/doctor_app/test/services/extended_patient_test.dart: Extended Patient model fromMap uses defaults for missing extended fields
+00:23 +127: E:/clinic_emr/apps/doctor_app/test/services/extended_patient_test.dart: Extended Patient model copyWith creates correct copy
+00:23 +128: E:/clinic_emr/apps/doctor_app/test/services/extended_patient_test.dart: PatientPreferences model toMap and fromMap round-trip
+00:23 +129: E:/clinic_emr/apps/doctor_app/test/services/extended_patient_test.dart: PatientPreferences model fromMap uses defaults for missing fields
+00:23 +130: E:/clinic_emr/apps/doctor_app/test/services/extended_patient_test.dart: V15 DB Migration extended patients table supports new columns
+00:23 +131: E:/clinic_emr/apps/doctor_app/test/services/extended_patient_test.dart: V15 DB Migration patient_preferences table supports CRUD
+00:23 +132: E:/clinic_emr/apps/doctor_app/test/services/extended_patient_test.dart: (tearDownAll)
+00:25 +132: E:/clinic_emr/apps/doctor_app/test/services/gemini_translation_service_test.dart: GeminiTranslationService Unit Tests isTranslationAvailable returns false when API key is null
+00:25 +133: E:/clinic_emr/apps/doctor_app/test/services/gemini_translation_service_test.dart: GeminiTranslationService Unit Tests isTranslationAvailable returns true when API key is valid
+00:25 +134: E:/clinic_emr/apps/doctor_app/test/services/gemini_translation_service_test.dart: GeminiTranslationService Unit Tests translatePrescriptionPayload returns original if target language is en
+00:25 +135: E:/clinic_emr/apps/doctor_app/test/services/gemini_translation_service_test.dart: GeminiTranslationService Unit Tests translatePrescriptionPayload returns original if API key is missing
+Gemini API key missing. Falling back to English payload.
+00:27 +136: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Validation Processing should throw ValidationException on invalid payload
+00:27 +137: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Validation Processing should throw ValidationException for invalid appointment request
+00:27 +138: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Payload Factory should create correct payload type from factory
+00:27 +139: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Payload Factory should handle all payload types
+00:27 +140: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Payload Serialization PatientProfileUpdateRequest should round-trip through JSON
+00:27 +141: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Payload Serialization AppointmentRequestPayload should round-trip through JSON
+00:27 +142: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Payload Serialization PatientVitalsPayload should round-trip through JSON
+00:27 +143: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Exception Handling AdapterException should provide meaningful message
+00:27 +144: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Exception Handling ValidationException should provide meaningful message
+00:27 +145: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Contract Validation Examples valid minimal patient profile
+00:27 +146: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Contract Validation Examples valid comprehensive patient profile
+00:27 +147: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Contract Validation Examples valid appointment request
+00:27 +148: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Contract Validation Examples valid uploaded record
+00:27 +149: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Contract Validation Examples valid patient vitals
+00:27 +150: E:/clinic_emr/apps/doctor_app/test/services/import_adapter_service_test.dart: ImportAdapterService - Phase 29 Contract Validation Examples valid reminder event
+00:28 +151: E:/clinic_emr/apps/doctor_app/test/services/inbound_service_test.dart: (setUpAll)
+00:28 +151: E:/clinic_emr/apps/doctor_app/test/services/inbound_service_test.dart: Inbound Service and Database Migration Tests PatientRequests table and source_type exists after initialization
+00:28 +152: E:/clinic_emr/apps/doctor_app/test/services/inbound_service_test.dart: Inbound Service and Database Migration Tests InboundService fetchPendingPatientRequests returns empty initially
+00:28 +153: E:/clinic_emr/apps/doctor_app/test/services/inbound_service_test.dart: Inbound Service and Database Migration Tests InboundService acceptPatientRequest converts to Appointment
+00:28 +154: E:/clinic_emr/apps/doctor_app/test/services/inbound_service_test.dart: Inbound Service and Database Migration Tests InboundService rejectPatientRequest updates status and reason
+00:28 +155: E:/clinic_emr/apps/doctor_app/test/services/inbound_service_test.dart: Inbound Service and Database Migration Tests InboundService archiveInboundItem soft deletes
+00:28 +156: E:/clinic_emr/apps/doctor_app/test/services/inbound_service_test.dart: (tearDownAll)
+00:30 +156: E:/clinic_emr/apps/doctor_app/test/services/pdf_service_doctor_metadata_test.dart: (setUpAll)
+00:30 +156: E:/clinic_emr/apps/doctor_app/test/services/pdf_service_doctor_metadata_test.dart: PdfService generates prescription with dynamic doctor/clinic metadata
+Error loading AssetManifest.json Binding has not yet been initialized.
+The "instance" getter on the ServicesBinding binding mixin is only available once that binding has been initialized.
+Typically, this is done by calling "WidgetsFlutterBinding.ensureInitialized()" or "runApp()" (the latter calls the former). Typically this call is done in the "void main()" method. The "ensureInitialized" method is idempotent; calling it multiple times is not harmful. After calling that method, the "instance" getter will return the binding.
+In a test, one can call "TestWidgetsFlutterBinding.ensureInitialized()" as the first line in the test's "main()" method to initialize the binding.
+If ServicesBinding is a custom binding mixin, there must also be a custom binding class, like WidgetsFlutterBinding, but that mixes in the selected binding, and that is the class that must be constructed before using the "instance" getter. Try to call first:
+WidgetsFlutterBinding.ensureInitialized();
+00:33 +157: E:/clinic_emr/apps/doctor_app/test/services/pdf_service_doctor_metadata_test.dart: PdfService generates prescription with dynamic doctor/clinic metadata
+00:33 +158: E:/clinic_emr/apps/doctor_app/test/services/pdf_service_doctor_metadata_test.dart: PdfService generates prescription with dynamic doctor/clinic metadata
+00:33 +159: E:/clinic_emr/apps/doctor_app/test/services/pdf_service_doctor_metadata_test.dart: PdfService generates prescription with dynamic doctor/clinic metadata
+Helvetica-Oblique has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+Helvetica-BoldOblique has no Unicode support see https://github.com/DavBfr/dart_pdf/wiki/Fonts-Management
+00:34 +160: E:/clinic_emr/apps/doctor_app/test/services/pdf_service_doctor_metadata_test.dart: (tearDownAll)
+00:34 +160: All tests passed!
