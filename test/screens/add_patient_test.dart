@@ -32,12 +32,13 @@ void main() {
     testWidgets('shows validation errors on empty submit', (tester) async {
       await tester.pumpWidget(createApp());
 
-      // Tap save without filling
+      // Scroll until save button is visible, then tap without filling
+      await tester.ensureVisible(find.text('Save Patient'));
       await tester.tap(find.text('Save Patient'));
       await tester.pumpAndSettle();
 
       // Should show validation messages
-      expect(find.textContaining('enter'), findsWidgets);
+      expect(find.textContaining('Please enter'), findsWidgets);
     });
 
     testWidgets('can enter patient name', (tester) async {
@@ -53,8 +54,11 @@ void main() {
     testWidgets('sex dropdown has Male and Female', (tester) async {
       await tester.pumpWidget(createApp());
 
-      // Find dropdown
-      expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+      // There are two dropdowns now: Sex and Blood Group
+      expect(find.byType(DropdownButtonFormField<String>), findsNWidgets(2));
+
+      // Verify Sex dropdown exists specifically
+      expect(find.widgetWithText(DropdownButtonFormField<String>, 'Male'), findsOneWidget);
     });
   });
 }

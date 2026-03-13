@@ -3,9 +3,16 @@ import '../models/appointment.dart';
 import '../services/database_helper.dart';
 import 'add_visit_screen.dart';
 import 'appointment_request_inbox_screen.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/cards.dart';
+import '../widgets/common/chips.dart';
+import '../widgets/common/inputs.dart';
+import '../widgets/common/animated_entrance.dart';
 
 class AppointmentsScreen extends StatefulWidget {
-  const AppointmentsScreen({Key? key}) : super(key: key);
+  const AppointmentsScreen({super.key});
 
   @override
   State<AppointmentsScreen> createState() => _AppointmentsScreenState();
@@ -116,10 +123,10 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
         return Theme(
           data: ThemeData.light().copyWith(
             colorScheme: const ColorScheme.light(
-              primary: Colors.teal,
+              primary: AppColors.primary,
               onPrimary: Colors.white,
               surface: Colors.white,
-              onSurface: Colors.black,
+              onSurface: AppColors.textPrimary,
             ),
           ),
           child: child!,
@@ -141,37 +148,15 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
   }
 
   Widget _buildStatusChip(String status) {
-    Color color;
     switch (status) {
-      case 'booked':
-        color = Colors.blue;
-        break;
-      case 'arrived':
-        color = Colors.orange;
-        break;
-      case 'in_consultation':
-        color = Colors.purple;
-        break;
-      case 'completed':
-        color = Colors.green;
-        break;
-      case 'cancelled':
-        color = Colors.red;
-        break;
-      case 'no_show':
-        color = Colors.grey;
-        break;
-      default:
-        color = Colors.blue;
+      case 'booked': return StatusChip.info('BOOKED');
+      case 'arrived': return StatusChip.warning('ARRIVED');
+      case 'in_consultation': return StatusChip(label: 'IN CONSULT', color: AppColors.secondary, backgroundColor: AppColors.secondary.withValues(alpha: 0.1));
+      case 'completed': return StatusChip.success('COMPLETED');
+      case 'cancelled': return StatusChip.error('CANCELLED');
+      case 'no_show': return StatusChip(label: 'NO SHOW', color: AppColors.textTertiary, backgroundColor: AppColors.textTertiary.withValues(alpha: 0.1));
+      default: return StatusChip.info('BOOKED');
     }
-    return Chip(
-      label: Text(
-        status.toUpperCase().replaceAll('_', ' '),
-        style: const TextStyle(color: Colors.white, fontSize: 12),
-      ),
-      backgroundColor: color,
-      padding: const EdgeInsets.all(0),
-    );
   }
 
   Future<void> _startConsultation(Appointment appointment) async {
@@ -202,27 +187,36 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
     }
 
     if (list.isEmpty) {
-      return const Center(
-        child: Text('No appointments found.', style: TextStyle(fontSize: 16)),
+      return const EmptyStateCard(
+        icon: Icons.event_busy,
+        title: 'No Appointments',
+        message: 'There are no active appointments for this view.',
       );
     }
 
-    return ListView.builder(
-      itemCount: list.length,
-      itemBuilder: (context, index) {
-        final appointment = list[index];
-        return Card(
-          elevation: 2,
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: ExpansionTile(
-            leading: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.access_time, color: Colors.teal),
+    return RefreshIndicator(
+      onRefresh: _loadAppointments,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        itemCount: list.length,
+        itemBuilder: (context, index) {
+          final appointment = list[index];
+          return AnimatedEntrance(
+            delay: Duration(milliseconds: 50 * index.clamp(0, 10)),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: DashboardCard(
+                padding: EdgeInsets.zero,
+                child: ExpansionTile(
+                leading: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                const Icon(Icons.access_time, color: AppColors.primary),
                 const SizedBox(height: 4),
                 Text(
                   appointment.appointmentTime,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary),
                 ),
               ],
             ),
@@ -268,38 +262,40 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
                       alignment: WrapAlignment.center,
                       children: [
                         if (appointment.status == 'booked')
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+                          PrimaryButton(
                             onPressed: () => _updateStatus(appointment, 'arrived'),
-                            child: const Text('Mark Arrived'),
+                            text: 'Mark Arrived',
                           ),
                         if (appointment.status == 'booked' || appointment.status == 'arrived')
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.purple),
+                          PrimaryButton(
                             onPressed: () => _startConsultation(appointment),
-                            child: const Text('Start Consultation'),
+                            text: 'Start Consultation',
                           ),
                         if (appointment.status == 'in_consultation')
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+                          PrimaryButton(
                             onPressed: () => _updateStatus(appointment, 'completed'),
-                            child: const Text('Mark Completed'),
+                            text: 'Mark Completed',
                           ),
                         if (appointment.status != 'cancelled' && appointment.status != 'completed')
-                          OutlinedButton(
+                          SecondaryButton(
                             onPressed: () => _updateStatus(appointment, 'cancelled'),
-                            child: const Text('Cancel', style: TextStyle(color: Colors.red)),
+                            text: 'Cancel',
+                            foregroundColor: AppColors.error,
+                            sideColor: AppColors.errorBg,
                           ),
                       ],
                     )
                   ],
                 ),
               )
-            ],
-          ),
-        );
-      },
-    );
+            ], // ExpansionTile children
+          ), // ExpansionTile
+         ), // DashboardCard
+        ), // Padding
+       ); // AnimatedEntrance
+      }, // itemBuilder
+     ), // ListView.builder
+    ); // RefreshIndicator
   }
 
   @override
@@ -326,7 +322,7 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
       body: Column(
       children: [
         Material(
-          color: Colors.teal,
+          color: AppColors.primary,
           child: Column(
             children: [
               TabBar(
@@ -348,16 +344,16 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
                 },
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  color: Colors.orange.shade600,
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                  color: AppColors.warning,
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.inbox, color: Colors.white, size: 18),
-                      SizedBox(width: 8),
-                      Text('View Appointment Requests', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 13)),
+                      Icon(Icons.inbox, color: AppColors.textPrimary, size: 18),
+                      SizedBox(width: AppSpacing.xs),
+                      Text('View Appointment Requests', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
                       SizedBox(width: 4),
-                      Icon(Icons.chevron_right, color: Colors.white, size: 18),
+                      Icon(Icons.chevron_right, color: AppColors.textPrimary, size: 18),
                     ],
                   ),
                 ),
@@ -373,17 +369,10 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
               Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: TextField(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: SearchBarInput(
                       controller: _searchController,
-                      decoration: InputDecoration(
-                        hintText: 'Search by patient name...',
-                        prefixIcon: const Icon(Icons.search),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                      ),
+                      hintText: 'Search by patient name...',
                       onChanged: (val) {
                         _searchQuery = val;
                         if (isToday) {
@@ -412,29 +401,25 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
               // Tab 2: Calendar View
               Column(
                 children: [
-                  Card(
-                    margin: const EdgeInsets.all(16),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.calendar_today, color: Colors.teal),
-                              const SizedBox(width: 8),
-                              Text(
-                                _formatDate(_selectedDate),
-                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                              ),
-                            ],
-                          ),
-                          ElevatedButton(
-                            onPressed: () => _selectDate(context),
-                            child: const Text('Change Date'),
-                          ),
-                        ],
-                      ),
+                  DashboardCard(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.calendar_today, color: AppColors.primary),
+                            const SizedBox(width: AppSpacing.sm),
+                            Text(
+                              _formatDate(_selectedDate),
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                        GhostButton(
+                          onPressed: () => _selectDate(context),
+                          text: 'Change Date',
+                        ),
+                      ],
                     ),
                   ),
                   Expanded(

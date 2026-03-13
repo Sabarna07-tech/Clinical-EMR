@@ -155,4 +155,150 @@ $compressedHistory
       return null;
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Phase 30: AI Support for Patient-Originated Flows prompt methods
+  // ---------------------------------------------------------------------------
+
+  Future<StructuredRecordTriage?> triageInboundRecord(String rawText) async {
+    if (rawText.trim().isEmpty) return null;
+    
+    final model = await _buildModel();
+    if (model == null) return null;
+
+    final prompt = '''
+You are a medical triage assistant. Analyze this inbound medical record text.
+Determine its category, date, key terms, and provide a short summary for the doctor.
+
+Allowed categories: "lab_test", "prescription", "scan", "discharge_summary", "vaccination", "consultation_note", "invoice", "other".
+
+JSON Schema:
+{
+  "category": "String (one of the allowed categories)",
+  "date": "Extracted date if any",
+  "key_terms": ["Array of string", "Key medical terms"],
+  "short_summary": "1-2 lines summarizing the record"
 }
+
+Record Text:
+"""
+$rawText
+"""
+''';
+
+    try {
+      final response = await model.generateContent([Content.text(prompt)]).timeout(const Duration(seconds: 15));
+      if (response.text == null || response.text!.isEmpty) return null;
+      final map = jsonDecode(response.text!) as Map<String, dynamic>;
+      return StructuredRecordTriage.fromJson(map);
+    } catch (e) {
+      debugPrint('AI Triage Inbound Record Failed: $e');
+      return null;
+    }
+  }
+
+  Future<StructuredMonitoringSummary?> summarizeMonitoringLogs(String logsJson) async {
+    if (logsJson.trim().isEmpty) return null;
+    
+    final model = await _buildModel();
+    if (model == null) return null;
+
+    final prompt = '''
+You are a remote patient monitoring assistant. Review these recent vitals and glucose logs.
+Identify the overall trend, any flagged/abnormal changes, and specific items needing doctor attention.
+
+JSON Schema:
+{
+  "trend_summary": "Short paragraph summarizing the trend",
+  "flagged_changes": ["Array of string", "Dangerous or significant changes"],
+  "attention_items": ["Array of string", "What the doctor should do/tell the patient"]
+}
+
+Monitoring Logs:
+"""
+$logsJson
+"""
+''';
+
+    try {
+      final response = await model.generateContent([Content.text(prompt)]).timeout(const Duration(seconds: 15));
+      if (response.text == null || response.text!.isEmpty) return null;
+      final map = jsonDecode(response.text!) as Map<String, dynamic>;
+      return StructuredMonitoringSummary.fromJson(map);
+    } catch (e) {
+      debugPrint('AI Summarize Monitoring Logs Failed: $e');
+      return null;
+    }
+  }
+
+  Future<StructuredCommunicationDraft?> draftPatientCommunication(String contextInfo, String patientLanguage, String type) async {
+    if (contextInfo.trim().isEmpty) return null;
+    
+    final model = await _buildModel();
+    if (model == null) return null;
+
+    final prompt = '''
+You are a clinical communications assistant drafting a message to a patient.
+The message type is "$type".
+Write the draft in the patient's language: "$patientLanguage".
+Make it professional, empathetic, and clear. Do not invent medical advice not in the context.
+
+JSON Schema:
+{
+  "title": "Short subject line",
+  "body": "The body of the message",
+  "language": "The ISO language code used"
+}
+
+Context for Message:
+"""
+$contextInfo
+"""
+''';
+
+    try {
+      final response = await model.generateContent([Content.text(prompt)]).timeout(const Duration(seconds: 15));
+      if (response.text == null || response.text!.isEmpty) return null;
+      final map = jsonDecode(response.text!) as Map<String, dynamic>;
+      return StructuredCommunicationDraft.fromJson(map);
+    } catch (e) {
+      debugPrint('AI Draft Communication Failed: $e');
+      return null;
+    }
+  }
+
+  Future<StructuredAppointmentTriage?> triageAppointmentRequest(String requestNote) async {
+    if (requestNote.trim().isEmpty) return null;
+    
+    final model = await _buildModel();
+    if (model == null) return null;
+
+    final prompt = '''
+You are a clinic scheduling assistant. Analyze this appointment request note from a patient.
+Suggest urgency, relevant specialty if applicable, and duration.
+
+JSON Schema:
+{
+  "urgency_hint": "e.g., Routine, Urgent, Emergency",
+  "suggested_specialty": "e.g., General, Cardiology",
+  "suggested_duration": "e.g., 15, 30"
+}
+
+Patient Request Note:
+"""
+$requestNote
+"""
+''';
+
+    try {
+      final response = await model.generateContent([Content.text(prompt)]).timeout(const Duration(seconds: 15));
+      if (response.text == null || response.text!.isEmpty) return null;
+      final map = jsonDecode(response.text!) as Map<String, dynamic>;
+      return StructuredAppointmentTriage.fromJson(map);
+    } catch (e) {
+      debugPrint('AI Triage Appointment Request Failed: $e');
+      return null;
+    }
+  }
+}
+

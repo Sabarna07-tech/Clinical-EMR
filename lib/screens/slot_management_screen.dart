@@ -3,9 +3,14 @@ import 'dart:convert';
 import '../models/doctor_availability.dart';
 import '../services/database_helper.dart';
 import '../services/audit_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/cards.dart';
+import '../widgets/common/typography.dart';
 
 class SlotManagementScreen extends StatefulWidget {
-  const SlotManagementScreen({Key? key}) : super(key: key);
+  const SlotManagementScreen({super.key});
 
   @override
   State<SlotManagementScreen> createState() => _SlotManagementScreenState();
@@ -179,8 +184,8 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           // Working Days
-          const Text('Working Days', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          const SizedBox(height: 8),
+          const SectionHeader(title: 'Working Days'),
+          const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: 8,
             children: _allDays.map((day) {
@@ -188,7 +193,7 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
               return FilterChip(
                 label: Text(day),
                 selected: selected,
-                selectedColor: Colors.teal.shade200,
+                selectedColor: AppColors.primary.withValues(alpha: 0.2),
                 onSelected: (val) {
                   setState(() {
                     if (val) {
@@ -201,40 +206,43 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
               );
             }).toList(),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpacing.lg),
 
           // Clinic Timings
-          const Text('Clinic Timings', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: ListTile(
-                  title: Text('Start: ${_startTime.format(context)}'),
-                  trailing: const Icon(Icons.access_time, color: Colors.teal),
-                  onTap: () async {
-                    final picked = await showTimePicker(context: context, initialTime: _startTime);
-                    if (picked != null) setState(() => _startTime = picked);
-                  },
+          const SectionHeader(title: 'Clinic Timings'),
+          const SizedBox(height: AppSpacing.sm),
+          DashboardCard(
+            padding: EdgeInsets.zero,
+            child: Row(
+              children: [
+                Expanded(
+                  child: ListTile(
+                    title: Text('Start: ${_startTime.format(context)}'),
+                    trailing: const Icon(Icons.access_time, color: AppColors.primary),
+                    onTap: () async {
+                      final picked = await showTimePicker(context: context, initialTime: _startTime);
+                      if (picked != null) setState(() => _startTime = picked);
+                    },
+                  ),
                 ),
-              ),
-              Expanded(
-                child: ListTile(
-                  title: Text('End: ${_endTime.format(context)}'),
-                  trailing: const Icon(Icons.access_time, color: Colors.teal),
-                  onTap: () async {
-                    final picked = await showTimePicker(context: context, initialTime: _endTime);
-                    if (picked != null) setState(() => _endTime = picked);
-                  },
+                Expanded(
+                  child: ListTile(
+                    title: Text('End: ${_endTime.format(context)}'),
+                    trailing: const Icon(Icons.access_time, color: AppColors.primary),
+                    onTap: () async {
+                      final picked = await showTimePicker(context: context, initialTime: _endTime);
+                      if (picked != null) setState(() => _endTime = picked);
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpacing.lg),
 
           // Slot Configuration
-          const Text('Slot Configuration', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          const SizedBox(height: 8),
+          const SectionHeader(title: 'Slot Configuration'),
+          const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               Expanded(
@@ -247,7 +255,7 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
                   keyboardType: TextInputType.number,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: TextField(
                   controller: _bufferTimeController,
@@ -258,7 +266,7 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
                   keyboardType: TextInputType.number,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: TextField(
                   controller: _maxPerSlotController,
@@ -271,18 +279,15 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpacing.lg),
 
           // Blocked Dates
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Blocked Dates', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              IconButton(
-                icon: const Icon(Icons.add_circle_outline, color: Colors.red),
-                onPressed: () => _pickDateForList(_blockedDates, 'Blocked'),
-              ),
-            ],
+          SectionHeader(
+            title: 'Blocked Dates',
+            actionWidget: IconButton(
+              icon: const Icon(Icons.add_circle_outline, color: AppColors.error),
+              onPressed: () => _pickDateForList(_blockedDates, 'Blocked'),
+            ),
           ),
           if (_blockedDates.isEmpty)
             const Text('None', style: TextStyle(color: Colors.grey))
@@ -295,18 +300,15 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
                 onDeleted: () => setState(() => _blockedDates.remove(d)),
               )).toList(),
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
 
           // Leave Dates
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Leave Dates', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              IconButton(
-                icon: const Icon(Icons.add_circle_outline, color: Colors.orange),
-                onPressed: () => _pickDateForList(_leaveDates, 'Leave'),
-              ),
-            ],
+          SectionHeader(
+            title: 'Leave Dates',
+            actionWidget: IconButton(
+              icon: const Icon(Icons.add_circle_outline, color: AppColors.warning),
+              onPressed: () => _pickDateForList(_leaveDates, 'Leave'),
+            ),
           ),
           if (_leaveDates.isEmpty)
             const Text('None', style: TextStyle(color: Colors.grey))
@@ -319,14 +321,14 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
                 onDeleted: () => setState(() => _leaveDates.remove(d)),
               )).toList(),
             ),
-          const SizedBox(height: 32),
+          const SizedBox(height: AppSpacing.xl),
 
           // Save Button
-          ElevatedButton.icon(
+          PrimaryButton(
             onPressed: _save,
-            icon: const Icon(Icons.save),
-            label: const Text('Save Availability Settings'),
-            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+            icon: Icons.save,
+            text: 'Save Availability Settings',
+            isFullWidth: true,
           ),
         ],
       ),

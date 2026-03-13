@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import '../services/analytics_service.dart';
 import 'patient_details_screen.dart';
 import '../services/database_helper.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/cards.dart';
 
 class FollowUpDueScreen extends StatefulWidget {
-  const FollowUpDueScreen({Key? key}) : super(key: key);
+  const FollowUpDueScreen({super.key});
 
   @override
   State<FollowUpDueScreen> createState() => _FollowUpDueScreenState();
@@ -32,15 +35,21 @@ class _FollowUpDueScreenState extends State<FollowUpDueScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _followUps.isEmpty
-              ? const Center(child: Text('No follow-ups due', style: TextStyle(fontSize: 16, color: Colors.grey)))
+              ? const Center(child: Text('No follow-ups due', style: TextStyle(fontSize: 16, color: AppColors.textSecondary)))
               : ListView.builder(
                   itemCount: _followUps.length,
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   itemBuilder: (_, i) {
                     final f = _followUps[i];
-                    return Card(
-                      child: ListTile(
-                        leading: const CircleAvatar(child: Icon(Icons.event_repeat)),
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: DashboardCard(
+                        padding: EdgeInsets.zero,
+                        child: ListTile(
+                          leading: CircleAvatar(
+                          backgroundColor: AppColors.warning.withValues(alpha: 0.15),
+                          child: const Icon(Icons.event_repeat, color: AppColors.warning),
+                        ),
                         title: Text(
                           f['patient_name'] as String? ?? 'Unknown',
                           style: const TextStyle(fontWeight: FontWeight.bold),
@@ -49,23 +58,22 @@ class _FollowUpDueScreenState extends State<FollowUpDueScreen> {
                           '${f['appointment_date']} at ${f['appointment_time']}\n${f['patient_phone'] ?? ''}',
                         ),
                         isThreeLine: true,
-                        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                        trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: AppColors.primary),
                         onTap: () async {
                           final patientId = f['patient_id'] as int;
+                           final navigator = Navigator.of(context);
                           final patients = await DatabaseHelper.instance.getAllPatients();
                           final match = patients.where((p) => p.patientId == patientId);
                           if (match.isNotEmpty && mounted) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PatientDetailsScreen(patient: match.first),
-                              ),
-                            );
+                             navigator.push(MaterialPageRoute(
+                               builder: (_) => PatientDetailsScreen(patient: match.first),
+                             ));
                           }
                         },
                       ),
-                    );
-                  },
+                    ),
+                  );
+                },
                 ),
     );
   }

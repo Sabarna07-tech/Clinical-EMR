@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import '../models/appointment_request.dart';
+import '../models/ai_assist_models.dart';
 import '../services/database_helper.dart';
 import '../services/appointment_request_service.dart';
+import '../services/ai_assist_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_radius.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/cards.dart';
+import '../widgets/common/chips.dart';
 
 class AppointmentRequestInboxScreen extends StatefulWidget {
-  const AppointmentRequestInboxScreen({Key? key}) : super(key: key);
+  const AppointmentRequestInboxScreen({super.key});
 
   @override
   State<AppointmentRequestInboxScreen> createState() => _AppointmentRequestInboxScreenState();
@@ -16,6 +25,9 @@ class _AppointmentRequestInboxScreenState extends State<AppointmentRequestInboxS
   List<AppointmentRequest> _pendingRequests = [];
   List<AppointmentRequest> _processedRequests = [];
   bool _isLoading = false;
+
+  final Map<int, StructuredAppointmentTriage> _aiTriageDrafts = {};
+  final Set<int> _loadingTriage = {};
 
   @override
   void initState() {
@@ -138,14 +150,15 @@ class _AppointmentRequestInboxScreenState extends State<AppointmentRequestInboxS
           ],
         ),
         actions: [
-          TextButton(
+          GhostButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            text: 'Cancel',
           ),
-          ElevatedButton(
+          PrimaryButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Reject'),
+            backgroundColor: AppColors.error,
+            text: 'Reject',
+            isFullWidth: false,
           ),
         ],
       ),
@@ -221,14 +234,14 @@ class _AppointmentRequestInboxScreenState extends State<AppointmentRequestInboxS
             ],
           ),
           actions: [
-            TextButton(
+            GhostButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
+              text: 'Cancel',
             ),
-            ElevatedButton(
+            PrimaryButton(
               onPressed: () => Navigator.pop(ctx, true),
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
-              child: const Text('Propose'),
+              text: 'Propose',
+              isFullWidth: false,
             ),
           ],
         ),
@@ -258,22 +271,41 @@ class _AppointmentRequestInboxScreenState extends State<AppointmentRequestInboxS
     }
   }
 
-  Color _statusColor(String status) {
+  Future<void> _generateTriage(AppointmentRequest req) async {
+    final aiService = AiAssistService();
+    if (!await aiService.isAiAvailable()) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Configure Gemini API Key.')));
+      return;
+    }
+    
+    setState(() => _loadingTriage.add(req.id!));
+    try {
+      final textToAnalyze = "Specialty: ${req.specialty ?? 'Any'}\nReason: ${req.reasonForVisit ?? 'Routine checkup requested'}";
+      final draft = await aiService.getAppointmentTriage(textToAnalyze);
+      if (draft != null && mounted) {
+        setState(() => _aiTriageDrafts[req.id!] = draft);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to generate AI Triage.')));
+      }
+    } finally {
+      if (mounted) setState(() => _loadingTriage.remove(req.id!));
+    }
+  }
+
+  Widget _statusChipWidget(String status) {
     switch (status) {
-      case 'pending': return Colors.orange;
-      case 'approved': return Colors.green;
-      case 'rejected': return Colors.red;
-      case 'reschedule_proposed': return Colors.blue;
-      case 'expired': return Colors.grey;
-      default: return Colors.grey;
+      case 'pending': return StatusChip.warning('PENDING');
+      case 'approved': return StatusChip.success('APPROVED');
+      case 'rejected': return StatusChip.error('REJECTED');
+      case 'reschedule_proposed': return StatusChip.info('RESCHEDULE PROPOSED');
+      case 'expired': return StatusChip(label: 'EXPIRED', color: AppColors.textTertiary, backgroundColor: AppColors.textTertiary.withValues(alpha: 0.1));
+      default: return StatusChip.info(status.toUpperCase());
     }
   }
 
   Widget _buildRequestCard(AppointmentRequest req, {bool showActions = false}) {
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    return DashboardCard(
+      padding: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -296,15 +328,7 @@ class _AppointmentRequestInboxScreenState extends State<AppointmentRequestInboxS
                     ],
                   ),
                 ),
-                Chip(
-                  label: Text(
-                    req.status.toUpperCase().replaceAll('_', ' '),
-                    style: const TextStyle(color: Colors.white, fontSize: 11),
-                  ),
-                  backgroundColor: _statusColor(req.status),
-                  padding: EdgeInsets.zero,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
+                _statusChipWidget(req.status),
               ],
             ),
             const SizedBox(height: 10),
@@ -341,30 +365,62 @@ class _AppointmentRequestInboxScreenState extends State<AppointmentRequestInboxS
               const SizedBox(height: 4),
               Text('Proposed: ${req.proposedNewSlot}', style: const TextStyle(fontSize: 13, color: Colors.blue, fontWeight: FontWeight.w500)),
             ],
+            if (req.status == 'pending') ...[
+              const SizedBox(height: AppSpacing.md),
+              if (_aiTriageDrafts.containsKey(req.id!))
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(color: AppColors.secondary.withValues(alpha: 0.1), borderRadius: AppRadius.mdBorder),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(children: [Icon(Icons.auto_awesome, color: AppColors.secondary, size: 14), SizedBox(width: AppSpacing.xs), Text('AI Triage Hint', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.secondary, fontSize: 13))]),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text('Urgency: ${_aiTriageDrafts[req.id!]!.urgencyHint}', style: const TextStyle(fontSize: 12)),
+                      Text('Specialty: ${_aiTriageDrafts[req.id!]!.suggestedSpecialty}', style: const TextStyle(fontSize: 12)),
+                      Text('Duration: ${_aiTriageDrafts[req.id!]!.suggestedDuration} mins', style: const TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                )
+              else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: GhostButton(
+                    onPressed: _loadingTriage.contains(req.id) ? null : () => _generateTriage(req),
+                    icon: _loadingTriage.contains(req.id) ? null : Icons.auto_awesome,
+                    text: _loadingTriage.contains(req.id) ? 'Analyzing...' : 'Request AI Triage',
+                    color: AppColors.secondary,
+                  ),
+                ),
+            ],
             if (showActions) ...[
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              const SizedBox(height: AppSpacing.md),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                alignment: WrapAlignment.end,
                 children: [
-                  OutlinedButton.icon(
+                  SecondaryButton(
                     onPressed: () => _proposeNewSlot(req),
-                    icon: const Icon(Icons.schedule, size: 16),
-                    label: const Text('Reschedule', style: TextStyle(fontSize: 12)),
-                    style: OutlinedButton.styleFrom(foregroundColor: Colors.orange),
+                    icon: Icons.schedule,
+                    text: 'Reschedule',
+                    isFullWidth: false,
+                    foregroundColor: AppColors.warning,
+                    sideColor: AppColors.warningBg,
                   ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
+                  SecondaryButton(
                     onPressed: () => _rejectRequest(req),
-                    icon: const Icon(Icons.close, size: 16),
-                    label: const Text('Reject', style: TextStyle(fontSize: 12)),
-                    style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+                    icon: Icons.close,
+                    text: 'Reject',
+                    isFullWidth: false,
+                    foregroundColor: AppColors.error,
+                    sideColor: AppColors.errorBg,
                   ),
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
+                  PrimaryButton(
                     onPressed: () => _approveRequest(req),
-                    icon: const Icon(Icons.check, size: 16),
-                    label: const Text('Approve', style: TextStyle(fontSize: 12)),
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
+                    icon: Icons.check,
+                    text: 'Approve',
+                    isFullWidth: false,
                   ),
                 ],
               ),
@@ -394,27 +450,29 @@ class _AppointmentRequestInboxScreenState extends State<AppointmentRequestInboxS
               controller: _tabController,
               children: [
                 _pendingRequests.isEmpty
-                    ? const Center(child: Text('No pending requests', style: TextStyle(color: Colors.grey, fontSize: 16)))
-                    : ListView.builder(
-                        padding: const EdgeInsets.only(top: 8, bottom: 80),
+                    ? const EmptyStateCard(icon: Icons.inbox, title: 'No Requests', message: 'No pending appointment requests')
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(AppSpacing.md),
                         itemCount: _pendingRequests.length,
+                        separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.sm),
                         itemBuilder: (ctx, i) => _buildRequestCard(_pendingRequests[i], showActions: true),
                       ),
                 _processedRequests.isEmpty
-                    ? const Center(child: Text('No processed requests', style: TextStyle(color: Colors.grey, fontSize: 16)))
-                    : ListView.builder(
-                        padding: const EdgeInsets.only(top: 8, bottom: 80),
+                    ? const EmptyStateCard(icon: Icons.check_circle, title: 'No History', message: 'No processed appointment requests')
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(AppSpacing.md),
                         itemCount: _processedRequests.length,
+                        separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.sm),
                         itemBuilder: (ctx, i) => _buildRequestCard(_processedRequests[i]),
                       ),
               ],
             ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: kDebugMode ? FloatingActionButton.extended(
         onPressed: _simulateRequest,
         icon: const Icon(Icons.science),
         label: const Text('Simulate Request'),
         backgroundColor: Colors.deepPurple,
-      ),
+      ) : null,
     );
   }
 }

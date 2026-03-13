@@ -13,12 +13,16 @@ import 'create_invoice_screen.dart';
 import 'edit_patient_screen.dart';
 import 'patient_monitoring_screen.dart';
 import 'patient_communication_screen.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_radius.dart';
+import '../widgets/common/cards.dart';
+import '../widgets/common/typography.dart';
 
 class PatientDetailsScreen extends StatefulWidget {
   final Patient patient;
 
-  const PatientDetailsScreen({Key? key, required this.patient})
-    : super(key: key);
+  const PatientDetailsScreen({super.key, required this.patient});
 
   @override
   State<PatientDetailsScreen> createState() => _PatientDetailsScreenState();
@@ -81,6 +85,7 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
           return StatefulBuilder(
             builder: (context, setState) {
               return AlertDialog(
+                shape: RoundedRectangleBorder(borderRadius: AppRadius.lgBorder),
                 title: const Text('Print Prescription'),
                 content: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -88,7 +93,7 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                     const Text('Select output language:'),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<String>(
-                      value: tempLang,
+                      initialValue: tempLang,
                       decoration: const InputDecoration(border: OutlineInputBorder()),
                       items: const [
                         DropdownMenuItem(value: 'en', child: Text('English')),
@@ -151,14 +156,14 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
               ElevatedButton(
                 onPressed: () async {
-                  Navigator.pop(ctx);
+                   final messenger = ScaffoldMessenger.of(context);
+                   final navigator = Navigator.of(context);
+                   Navigator.pop(ctx);
                   await DatabaseHelper.instance.softDelete('patients', 'patient_id', widget.patient.patientId!);
                   await AuditService.logDelete('patient', widget.patient.patientId!, 'Archived ${widget.patient.name}');
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Patient archived')),
-                    );
-                    Navigator.pop(context);
+                     messenger.showSnackBar(const SnackBar(content: Text('Patient archived')));
+                     navigator.pop();
                   }
                 },
                 child: const Text('Archive'),
@@ -168,9 +173,13 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
         );
       }
     } else {
-      final confirmed = await showDialog<bool>(
-        context: context,
+       if (!mounted) return;
+       final messenger2 = ScaffoldMessenger.of(context);
+       final navigator2 = Navigator.of(context);
+       final confirmed = await showDialog<bool>(
+         context: context,
         builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.lgBorder),
           title: const Text('Archive Patient?'),
           content: Text('Archive "${widget.patient.name}"? They will be moved to the Recycle Bin.'),
           actions: [
@@ -188,8 +197,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
         await DatabaseHelper.instance.softDelete('patients', 'patient_id', widget.patient.patientId!);
         await AuditService.logDelete('patient', widget.patient.patientId!, 'Archived ${widget.patient.name}');
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Patient archived')));
-          Navigator.pop(context);
+           messenger2.showSnackBar(const SnackBar(content: Text('Patient archived')));
+           navigator2.pop();
         }
       }
     }
@@ -220,6 +229,7 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.lgBorder),
           title: const Row(
             children: [
               Icon(Icons.auto_awesome, color: Colors.purple),
@@ -270,171 +280,206 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.patient.name),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.edit),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => EditPatientScreen(patient: _patient)),
-              ).then((result) {
-                if (result == true) _refreshPatient();
-              });
-            },
-          ),
-          if (_isGeneratingInsights)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12.0),
-              child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-            )
-          else
-            IconButton(
-              tooltip: 'AI Patient Insights',
-              icon: const Icon(Icons.auto_awesome, color: Colors.purple),
-              onPressed: _openInsightsDialog,
-            ),
-          IconButton(
-            icon: const Icon(Icons.archive_outlined),
-            tooltip: 'Archive Patient',
-            onPressed: () => _archivePatient(),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          _buildPatientInfoCard(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: GridView.count(
-              crossAxisCount: 2,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              childAspectRatio: 2.6,
-              children: [
-                _actionCard(Icons.medical_services, 'Add Visit', Colors.teal, () {
-                  Navigator.push(context, MaterialPageRoute(
-                    builder: (_) => AddVisitScreen(patientId: widget.patient.patientId!),
-                  )).then((_) => _loadVisits());
-                }),
-                _actionCard(Icons.calendar_month, 'Book Appt', Colors.blue, () {
-                  Navigator.push(context, MaterialPageRoute(
-                    builder: (_) => AddAppointmentScreen(patientId: widget.patient.patientId!, patientName: widget.patient.name),
-                  ));
-                }),
-                _actionCard(Icons.attach_file, 'Records', Colors.cyan, () {
-                  Navigator.push(context, MaterialPageRoute(
-                    builder: (_) => ReportsScreen(patientId: widget.patient.patientId!),
-                  ));
-                }),
-                _actionCard(Icons.monitor_heart, 'Monitoring', Colors.purple, () {
-                  Navigator.push(context, MaterialPageRoute(
-                    builder: (_) => PatientMonitoringScreen(patientId: widget.patient.patientId!, patientName: widget.patient.name),
-                  ));
-                }),
-                _actionCard(Icons.message, 'Comms', Colors.indigo, () {
-                  Navigator.push(context, MaterialPageRoute(
-                    builder: (_) => PatientCommunicationScreen(patientId: widget.patient.patientId!, patientName: widget.patient.name, patientLanguage: _patient.preferredLanguage),
-                  ));
-                }),
-                _actionCard(Icons.receipt_long, 'Invoice', Colors.orange, () {
-                  Navigator.push(context, MaterialPageRoute(
-                    builder: (_) => CreateInvoiceScreen(patientId: widget.patient.patientId!, patientName: widget.patient.name),
-                  ));
-                }),
+      body: DefaultTabController(
+        length: 4,
+        child: NestedScrollView(
+          headerSliverBuilder: (context, innerBoxIsScrolled) => [
+            SliverAppBar(
+              title: Text(widget.patient.name),
+              pinned: true,
+              floating: true,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.edit),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => EditPatientScreen(patient: _patient)),
+                    ).then((result) {
+                      if (result == true) _refreshPatient();
+                    });
+                  },
+                ),
+                if (_isGeneratingInsights)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                    child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                  )
+                else
+                  IconButton(
+                    tooltip: 'AI Patient Insights',
+                    icon: const Icon(Icons.auto_awesome, color: AppColors.secondary),
+                    onPressed: _openInsightsDialog,
+                  ),
+                IconButton(
+                  icon: const Icon(Icons.archive_outlined),
+                  tooltip: 'Archive Patient',
+                  onPressed: () => _archivePatient(),
+                ),
               ],
             ),
-          ),
-          const SizedBox(height: 8),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Visit History',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.teal,
+            SliverToBoxAdapter(
+              child: _buildPatientInfoCard(),
+            ),
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _SliverAppBarDelegate(
+                const TabBar(
+                  labelColor: AppColors.primary,
+                  unselectedLabelColor: AppColors.textSecondary,
+                  indicatorColor: AppColors.primary,
+                  isScrollable: true,
+                  tabs: [
+                    Tab(text: 'Overview'),
+                    Tab(text: 'Visits'),
+                    Tab(text: 'Records'),
+                    Tab(text: 'Monitoring'),
+                  ],
                 ),
               ),
             ),
+          ],
+          body: TabBarView(
+            children: [
+              _buildOverviewTab(),
+              _buildVisitsTab(),
+              ReportsScreen(patientId: widget.patient.patientId!, isEmbedded: true),
+              PatientMonitoringScreen(patientId: widget.patient.patientId!, patientName: widget.patient.name, isEmbedded: true),
+            ],
           ),
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _visits.isEmpty
-                ? const Center(child: Text('No previous visits.'))
-                : ListView.builder(
-                    itemCount: _visits.length,
-                    itemBuilder: (context, index) {
-                      final visit = _visits[index];
-                      return Card(
-                        margin: const EdgeInsets.symmetric(
-                          horizontal: 16.0,
-                          vertical: 8.0,
-                        ),
-                        child: ListTile(
-                          title: Text(
-                            'Date: ${visit.date.split('T').first}',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOverviewTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(title: 'Quick Actions'),
+          GridView.count(
+            crossAxisCount: 2,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            childAspectRatio: 2.6,
+            children: [
+              _actionCard(Icons.medical_services, 'Add Visit', Colors.teal, () {
+                final patientId = widget.patient.patientId!;
+                debugPrint('Opening AddVisitScreen for patientId: $patientId');
+                Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => AddVisitScreen(patientId: patientId),
+                )).then((_) => _loadVisits());
+              }),
+              _actionCard(Icons.calendar_month, 'Book Appt', Colors.blue, () {
+                Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => AddAppointmentScreen(patientId: widget.patient.patientId!, patientName: widget.patient.name),
+                ));
+              }),
+              _actionCard(Icons.attach_file, 'Records', Colors.cyan, () {
+                Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => ReportsScreen(patientId: widget.patient.patientId!),
+                ));
+              }),
+              _actionCard(Icons.monitor_heart, 'Monitoring', Colors.purple, () {
+                Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => PatientMonitoringScreen(patientId: widget.patient.patientId!, patientName: widget.patient.name),
+                ));
+              }),
+              _actionCard(Icons.message, 'Comms', Colors.indigo, () {
+                Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => PatientCommunicationScreen(patientId: widget.patient.patientId!, patientName: widget.patient.name, patientLanguage: _patient.preferredLanguage),
+                ));
+              }),
+              _actionCard(Icons.receipt_long, 'Invoice', Colors.orange, () {
+                Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => CreateInvoiceScreen(patientId: widget.patient.patientId!, patientName: widget.patient.name),
+                ));
+              }),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          const SectionHeader(title: 'Recent Visit Hint'),
+          if (_isLoading)
+            const Center(child: CircularProgressIndicator())
+          else if (_visits.isEmpty)
+            const Text('No previous visits.', style: TextStyle(color: AppColors.textSecondary))
+          else
+            DashboardCard(
+              padding: EdgeInsets.zero,
+              child: ListTile(
+                title: Text('Date: ${_visits.first.date.split('T').first}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('Diagnosis: ${_visits.first.diagnosis}\nSymptoms: ${_visits.first.symptoms}'),
+                isThreeLine: true,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVisitsTab() {
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    if (_visits.isEmpty) return const Center(child: Text('No previous visits.'));
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      itemCount: _visits.length,
+      itemBuilder: (context, index) {
+        final visit = _visits[index];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: DashboardCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              title: Text(
+                'Date: ${visit.date.split('T').first}',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(
+                'Diagnosis: ${visit.diagnosis}\nSymptoms: ${visit.symptoms}',
+              ),
+              isThreeLine: true,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.attach_file, color: Colors.teal),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ReportsScreen(
+                            patientId: widget.patient.patientId!,
+                            visitId: visit.visitId!,
                           ),
-                          subtitle: Text(
-                            'Diagnosis: ${visit.diagnosis}\nSymptoms: ${visit.symptoms}',
-                          ),
-                          isThreeLine: true,
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.attach_file,
-                                  color: Colors.teal,
-                                ),
-                                onPressed: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => ReportsScreen(
-                                        patientId: widget.patient.patientId!,
-                                        visitId: visit.visitId!,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.print,
-                                  color: Colors.teal,
-                                ),
-                                onPressed: () => _handlePrint(visit),
-                              ),
-                            ],
-                          ),
-                          onTap: () => _handlePrint(visit),
                         ),
                       );
                     },
                   ),
+                  IconButton(
+                    icon: const Icon(Icons.print, color: Colors.teal),
+                    onPressed: () => _handlePrint(visit),
+                  ),
+                ],
+              ),
+              onTap: () => _handlePrint(visit),
+            ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   Widget _buildPatientInfoCard() {
     final p = _patient;
     const langLabels = {'en': 'English', 'hi': 'Hindi', 'bn': 'Bengali', 'ta': 'Tamil', 'te': 'Telugu', 'mr': 'Marathi', 'gu': 'Gujarati', 'kn': 'Kannada'};
-    return Card(
-      margin: const EdgeInsets.all(16.0),
-      elevation: 3,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: DashboardCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -443,39 +488,39 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               children: [
                 CircleAvatar(
                   radius: 24,
-                  backgroundColor: Colors.teal.shade100,
-                  foregroundColor: Colors.teal.shade900,
+                  backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                  foregroundColor: AppColors.primary,
                   child: Text(p.name.isNotEmpty ? p.name[0].toUpperCase() : '?', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('${p.age} yrs • ${p.sex}', style: const TextStyle(fontSize: 16)),
-                      Text(p.phone, style: TextStyle(fontSize: 14, color: Colors.grey.shade700)),
+                      Text(p.phone, style: const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
                     ],
                   ),
                 ),
                 // Badges
                 if (p.bloodGroup != null && p.bloodGroup!.isNotEmpty)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 4),
                     decoration: BoxDecoration(
-                      color: Colors.red.shade50,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.red.shade300),
+                      color: AppColors.errorBg,
+                      borderRadius: AppRadius.mdBorder,
+                      border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
                     ),
-                    child: Text(p.bloodGroup!, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red.shade700, fontSize: 13)),
+                    child: Text(p.bloodGroup!, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.error, fontSize: 13)),
                   ),
                 const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(8),
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    borderRadius: AppRadius.mdBorder,
                   ),
-                  child: Text(langLabels[p.preferredLanguage] ?? p.preferredLanguage, style: TextStyle(fontSize: 11, color: Colors.blue.shade800)),
+                  child: Text(langLabels[p.preferredLanguage] ?? p.preferredLanguage, style: const TextStyle(fontSize: 11, color: AppColors.primary)),
                 ),
               ],
             ),
@@ -530,17 +575,17 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.red.shade200),
+                  color: AppColors.errorBg,
+                  borderRadius: AppRadius.mdBorder,
+                  border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 18),
+                    const Icon(Icons.warning_amber_rounded, color: AppColors.error, size: 18),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Text('ALLERGIES: ${p.allergies}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.red)),
+                      child: Text('ALLERGIES: ${p.allergies}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.error)),
                     ),
                   ],
                 ),
@@ -548,11 +593,12 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
             ],
             // Source badge
             if (p.profileSource != 'entered_by_doctor') ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
               Chip(
                 label: Text(p.profileSource.replaceAll('_', ' ').toUpperCase(), style: const TextStyle(fontSize: 10)),
-                backgroundColor: Colors.grey.shade200,
+                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                 padding: EdgeInsets.zero,
+                side: BorderSide.none,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
             ],
@@ -565,20 +611,41 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
   Widget _actionCard(IconData icon, String label, Color color, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppRadius.mdBorder,
       child: Container(
         decoration: BoxDecoration(
-          color: color.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withOpacity(0.3)),
+          color: color.withValues(alpha: 0.08),
+          borderRadius: AppRadius.mdBorder,
+          border: Border.all(color: color.withValues(alpha: 0.3)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
         child: Row(children: [
           Icon(icon, color: color, size: 20),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           Expanded(child: Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: color, fontSize: 13), overflow: TextOverflow.ellipsis)),
         ]),
       ),
     );
   }
+}
+
+class _SliverAppBarDelegate extends SliverPersistentHeaderDelegate {
+  final TabBar _tabBar;
+  _SliverAppBarDelegate(this._tabBar);
+
+  @override
+  double get minExtent => _tabBar.preferredSize.height;
+  @override
+  double get maxExtent => _tabBar.preferredSize.height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return Container(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: _tabBar,
+    );
+  }
+
+  @override
+  bool shouldRebuild(_SliverAppBarDelegate oldDelegate) => false;
 }

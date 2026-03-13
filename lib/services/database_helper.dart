@@ -40,6 +40,11 @@ class DatabaseHelper {
     return _database!;
   }
 
+  // Testing utility to reset singleton
+  void resetDatabaseForTesting() {
+    _database = null;
+  }
+
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
@@ -49,7 +54,87 @@ class DatabaseHelper {
       version: 18, // Phase 27 Communication Hub
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
+      onOpen: _onOpenSafetyCheck,
     );
+  }
+
+  /// Safety guard: ensure critical tables exist on every open.
+  /// This repairs databases that may have been upgraded incompletely.
+  Future _onOpenSafetyCheck(Database db) async {
+    try {
+      // Check if clinics table exists
+      final tables = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='clinics'"
+      );
+      if (tables.isEmpty) {
+        await _createMultiTenantTables(db);
+      }
+      // Patch any missing soft-delete/timestamp columns on legacy installs
+      await _ensureLegacyCompatibilityInDB(db);
+    } catch (_) {
+      // Best-effort: do not crash on open
+    }
+  }
+
+  /// Ensures all major tables have is_deleted / soft-delete columns.
+  /// Uses try/catch per column so a missing column silently gets added
+  /// and an already-existing column silently succeeds.
+  Future<void> _ensureLegacyCompatibilityInDB(Database db) async {
+    const softDeleteTables = [
+      'patients', 'visits', 'medicines', 'reports',
+      'appointments', 'invoices', 'invoice_items',
+    ];
+    for (final table in softDeleteTables) {
+      final exists = (await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+        [table],
+      )).isNotEmpty;
+      if (!exists) continue;
+
+      final tableInfo = await db.rawQuery('PRAGMA table_info($table)');
+      final existingColumns = tableInfo
+          .map((col) => col['name'] as String)
+          .toSet();
+
+      if (!existingColumns.contains('is_deleted')) {
+        await db.execute('ALTER TABLE $table ADD COLUMN is_deleted INTEGER DEFAULT 0');
+      }
+      if (!existingColumns.contains('deleted_at')) {
+        await db.execute('ALTER TABLE $table ADD COLUMN deleted_at TEXT');
+      }
+      if (!existingColumns.contains('updated_at')) {
+        await db.execute('ALTER TABLE $table ADD COLUMN updated_at TEXT');
+      }
+    }
+  }
+
+  // ── Schema utility helpers ──
+
+  /// Returns true if [tableName] exists in the database.
+  Future<bool> tableExists(String tableName) async {
+    final db = await instance.database;
+    final result = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+      [tableName],
+    );
+    return result.isNotEmpty;
+  }
+
+  /// Returns true if [columnName] exists in [tableName].
+  Future<bool> columnExists(String tableName, String columnName) async {
+    final db = await instance.database;
+    final tableInfo = await db.rawQuery('PRAGMA table_info($tableName)');
+    return tableInfo.any((col) => col['name'] as String == columnName);
+  }
+
+  /// Adds [columnName] with [definition] to [tableName] if it does not already exist.
+  Future<void> ensureColumn(String tableName, String columnName, String definition) async {
+    final db = await instance.database;
+    try {
+      await db.execute('ALTER TABLE $tableName ADD COLUMN $columnName $definition');
+    } catch (_) {
+      // Column already exists — safe to ignore
+    }
   }
 
   Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -564,6 +649,8 @@ class DatabaseHelper {
         summary TEXT DEFAULT ''
       )
     ''');
+    
+    await _createMultiTenantTables(db);
 
     await _createMasterTables(db);
     await _seedMasterData(db);
@@ -643,6 +730,9 @@ class DatabaseHelper {
         discount_reason TEXT,
         total_amount REAL NOT NULL,
         status TEXT NOT NULL DEFAULT 'unpaid',
+        is_deleted INTEGER DEFAULT 0,
+        deleted_at TEXT,
+        updated_at TEXT,
         FOREIGN KEY (patient_id) REFERENCES patients (patient_id) ON DELETE CASCADE,
         FOREIGN KEY (visit_id) REFERENCES visits (visit_id) ON DELETE SET NULL
       )
@@ -654,6 +744,7 @@ class DatabaseHelper {
         description TEXT NOT NULL,
         item_type TEXT NOT NULL,
         amount REAL NOT NULL,
+        is_deleted INTEGER DEFAULT 0,
         FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE
       )
     ''');
@@ -665,6 +756,7 @@ class DatabaseHelper {
         payment_mode TEXT NOT NULL,
         payment_date TEXT NOT NULL,
         notes TEXT,
+        is_deleted INTEGER DEFAULT 0,
         FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE
       )
     ''');
@@ -1106,10 +1198,14 @@ class DatabaseHelper {
   // ---- Clinic & Doctor Profiles ----
   
   Future<Clinic?> getClinicProfile() async {
-    final db = await instance.database;
-    final res = await db.query('clinics', where: 'is_deleted = 0', limit: 1);
-    if (res.isNotEmpty) {
-      return Clinic.fromMap(res.first);
+    try {
+      final db = await instance.database;
+      final res = await db.query('clinics', where: 'is_deleted = 0', limit: 1);
+      if (res.isNotEmpty) {
+        return Clinic.fromMap(res.first);
+      }
+    } catch (_) {
+      // Table might not exist on corrupted upgrades — return null gracefully
     }
     return null;
   }
@@ -1134,10 +1230,14 @@ class DatabaseHelper {
   }
 
   Future<Doctor?> getActiveDoctor() async {
-    final db = await instance.database;
-    final res = await db.query('doctors', where: 'is_deleted = 0', limit: 1);
-    if (res.isNotEmpty) {
-      return Doctor.fromMap(res.first);
+    try {
+      final db = await instance.database;
+      final res = await db.query('doctors', where: 'is_deleted = 0', limit: 1);
+      if (res.isNotEmpty) {
+        return Doctor.fromMap(res.first);
+      }
+    } catch (_) {
+      // Table might not exist on corrupted upgrades — return null gracefully
     }
     return null;
   }
@@ -1313,7 +1413,7 @@ class DatabaseHelper {
 
   Future<int> getPendingInboundRecordCount() async {
     final db = await instance.database;
-    final res = await db.rawQuery('SELECT COUNT(*) FROM inbound_records WHERE is_deleted = 0 AND review_status = "pending"');
+    final res = await db.rawQuery("SELECT COUNT(*) FROM inbound_records WHERE is_deleted = 0 AND review_status = 'pending'");
     return Sqflite.firstIntValue(res) ?? 0;
   }
 
@@ -1520,6 +1620,26 @@ class DatabaseHelper {
     final db = await instance.database;
     final res = await db.rawQuery("SELECT COUNT(*) FROM blood_glucose_logs WHERE is_deleted = 0 AND review_status = 'unreviewed'");
     return Sqflite.firstIntValue(res) ?? 0;
+  }
+
+  /// Returns patients who have at least one unreviewed vital or glucose log,
+  /// together with a combined unreviewed count — ordered by count descending.
+  Future<List<Map<String, dynamic>>> getPatientsWithUnreviewedMonitoring() async {
+    final db = await instance.database;
+    final res = await db.rawQuery("""
+      SELECT p.patient_id, p.name,
+        (SELECT COUNT(*) FROM patient_vitals
+          WHERE patient_id = p.patient_id AND is_deleted = 0 AND review_status = 'unreviewed') +
+        (SELECT COUNT(*) FROM blood_glucose_logs
+          WHERE patient_id = p.patient_id AND is_deleted = 0 AND review_status = 'unreviewed') AS count
+      FROM patients p
+      WHERE p.is_deleted = 0 AND (
+        EXISTS (SELECT 1 FROM patient_vitals WHERE patient_id = p.patient_id AND is_deleted = 0 AND review_status = 'unreviewed')
+        OR EXISTS (SELECT 1 FROM blood_glucose_logs WHERE patient_id = p.patient_id AND is_deleted = 0 AND review_status = 'unreviewed')
+      )
+      ORDER BY count DESC, p.name ASC
+    """);
+    return res.map((r) => Map<String, dynamic>.from(r)).toList();
   }
 
   // ────────────────────────────────────────────────

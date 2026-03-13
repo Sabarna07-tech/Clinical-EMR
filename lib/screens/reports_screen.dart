@@ -10,13 +10,19 @@ import 'package:image/image.dart' as img;
 import '../models/report.dart';
 import '../services/database_helper.dart';
 import '../services/ai_assist_service.dart';
-import 'package:flutter/services.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/cards.dart';
+import '../widgets/common/chips.dart';
+
 
 class ReportsScreen extends StatefulWidget {
   final int patientId;
   final int? visitId;
+  final bool isEmbedded;
 
-  const ReportsScreen({Key? key, required this.patientId, this.visitId}) : super(key: key);
+  const ReportsScreen({super.key, required this.patientId, this.visitId, this.isEmbedded = false});
 
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
@@ -81,7 +87,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
-                value: category,
+                initialValue: category,
                 decoration: const InputDecoration(labelText: 'Category'),
                 items: Report.categories.map((c) =>
                   DropdownMenuItem(value: c, child: Text(Report.categoryLabel(c)))
@@ -97,8 +103,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Attach')),
+            GhostButton(onPressed: () => Navigator.pop(ctx, false), text: 'Cancel'),
+            PrimaryButton(onPressed: () => Navigator.pop(ctx, true), text: 'Attach', isFullWidth: false),
           ],
         ),
       ),
@@ -159,7 +165,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         uiSettings: [
           AndroidUiSettings(
             toolbarTitle: 'Crop Document',
-            toolbarColor: Colors.teal,
+            toolbarColor: AppColors.primary,
             toolbarWidgetColor: Colors.white,
             lockAspectRatio: false,
           ),
@@ -310,14 +316,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: widget.isEmbedded ? null : AppBar(
         title: Text(widget.visitId != null ? 'Visit Reports' : 'Patient Reports'),
       ),
       body: Column(
         children: [
+          if (widget.isEmbedded) const SizedBox(height: AppSpacing.md),
           // Filter bar
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(AppSpacing.md),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -333,18 +340,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _reports.isEmpty
-                    ? const Center(child: Text('No reports found.', style: TextStyle(fontSize: 16)))
-                    : ListView.builder(
+                    ? const EmptyStateCard(icon: Icons.folder_open, title: 'No Reports', message: 'No reports found.')
+                    : ListView.separated(
                         itemCount: _reports.length,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
                         itemBuilder: (context, index) {
                           final report = _reports[index];
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 8),
+                          return DashboardCard(
+                            padding: EdgeInsets.zero,
                             child: InkWell(
                               onTap: () => _openPreview(report),
                               child: Padding(
-                                padding: const EdgeInsets.all(12),
+                                padding: const EdgeInsets.all(AppSpacing.md),
                                 child: Row(
                                   children: [
                                     // Thumbnail
@@ -357,7 +365,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                             ? Image.file(
                                                 File(report.filePath),
                                                 fit: BoxFit.cover,
-                                                errorBuilder: (_, __, ___) =>
+                                                errorBuilder: (_, _, _) =>
                                                     const Icon(Icons.broken_image, size: 40),
                                               )
                                             : Container(
@@ -408,27 +416,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                         onPressed: () => _analyzeReport(report),
                                       ),
                                     // Badges
-                                    Column(
-                                      crossAxisAlignment: CrossAxisAlignment.end,
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Chip(
-                                          label: Text(
-                                            report.reportType,
-                                            style: const TextStyle(fontSize: 11),
-                                          ),
-                                          backgroundColor: report.isImage ? Colors.blue.shade50 : Colors.red.shade50,
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                        if (report.filePath.startsWith('import:'))
-                                          Chip(
-                                            label: const Text('PATIENT UPLOAD', style: TextStyle(fontSize: 8, color: Colors.purple)),
-                                            backgroundColor: Colors.purple.shade50,
-                                            visualDensity: VisualDensity.compact,
-                                            padding: EdgeInsets.zero,
-                                          ),
-                                      ],
-                                    ),
+                                      Column(
+                                        crossAxisAlignment: CrossAxisAlignment.end,
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          report.isImage
+                                              ? StatusChip.info(report.reportType)
+                                              : StatusChip.error(report.reportType),
+                                          if (report.filePath.startsWith('import:')) ...[
+                                            const SizedBox(height: 4),
+                                            StatusChip.warning('PATIENT UPLOAD'),
+                                          ],
+                                        ],
+                                      ),
                                   ],
                                 ),
                               ),
@@ -445,11 +445,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
           FloatingActionButton(
             heroTag: 'scan',
             onPressed: _scanDocument,
-            backgroundColor: Colors.teal.shade700,
-            child: const Icon(Icons.document_scanner),
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
             tooltip: 'Scan Document',
+            child: const Icon(Icons.document_scanner),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           FloatingActionButton(
             heroTag: 'camera',
             onPressed: () async {
@@ -457,16 +458,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
               final photo = await picker.pickImage(source: ImageSource.camera);
               if (photo != null) await _addReportWithMeta([photo.path]);
             },
-            backgroundColor: Colors.teal.shade300,
-            child: const Icon(Icons.camera_alt),
+            backgroundColor: AppColors.secondary,
+            foregroundColor: Colors.white,
             tooltip: 'Take Photo',
+            child: const Icon(Icons.camera_alt),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           FloatingActionButton(
             heroTag: 'file',
             onPressed: _pickFiles,
-            child: const Icon(Icons.attach_file),
+            backgroundColor: AppColors.textPrimary,
+            foregroundColor: Colors.white,
             tooltip: 'Pick Files',
+            child: const Icon(Icons.attach_file),
           ),
         ],
       ),
@@ -476,11 +480,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget _filterChip(String label, String value) {
     final isSelected = _categoryFilter == value;
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: isSelected,
-        selectedColor: Colors.teal.shade200,
+      padding: const EdgeInsets.only(right: AppSpacing.sm),
+      child: PillFilterChip(
+        label: label,
+        isSelected: isSelected,
         onSelected: (sel) {
           if (sel) {
             setState(() => _categoryFilter = value);

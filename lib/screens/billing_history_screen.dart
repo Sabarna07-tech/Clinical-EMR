@@ -3,10 +3,16 @@ import '../models/invoice.dart';
 import '../models/payment.dart';
 import '../services/database_helper.dart';
 import '../services/receipt_pdf_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/cards.dart';
+import '../widgets/common/chips.dart';
+import '../widgets/common/inputs.dart';
 import 'daily_summary_screen.dart';
 
 class BillingHistoryScreen extends StatefulWidget {
-  const BillingHistoryScreen({Key? key}) : super(key: key);
+  const BillingHistoryScreen({super.key});
 
   @override
   State<BillingHistoryScreen> createState() => _BillingHistoryScreenState();
@@ -84,9 +90,9 @@ class _BillingHistoryScreenState extends State<BillingHistoryScreen>
               Wrap(
                 spacing: 8,
                 children: ['cash', 'card', 'upi', 'other'].map((m) {
-                  return ChoiceChip(
-                    label: Text(m.toUpperCase()),
-                    selected: mode == m,
+                  return PillFilterChip(
+                    label: m.toUpperCase(),
+                    isSelected: mode == m,
                     onSelected: (sel) {
                       if (sel) setDialogState(() => mode = m);
                     },
@@ -96,8 +102,8 @@ class _BillingHistoryScreenState extends State<BillingHistoryScreen>
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+            GhostButton(onPressed: () => Navigator.pop(ctx, false), text: 'Cancel'),
+            PrimaryButton(onPressed: () => Navigator.pop(ctx, true), text: 'Save', isFullWidth: false),
           ],
         ),
       ),
@@ -132,7 +138,7 @@ class _BillingHistoryScreenState extends State<BillingHistoryScreen>
     return Column(
       children: [
         Material(
-          color: Colors.teal,
+          color: AppColors.primary,
           child: TabBar(
             controller: _tabController,
             labelColor: Colors.white,
@@ -146,24 +152,19 @@ class _BillingHistoryScreenState extends State<BillingHistoryScreen>
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(AppSpacing.md),
           child: Row(
             children: [
               Expanded(
-                child: TextField(
+                child: SearchBarInput(
                   controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: 'Search invoices...',
-                    prefixIcon: const Icon(Icons.search),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(30)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                  ),
+                  hintText: 'Search invoices...',
                   onChanged: (val) => setState(() => _searchQuery = val.toLowerCase()),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.sm),
               IconButton(
-                icon: const Icon(Icons.bar_chart, color: Colors.teal),
+                icon: const Icon(Icons.bar_chart, color: AppColors.primary),
                 tooltip: 'Daily Summary',
                 onPressed: () {
                   Navigator.push(
@@ -191,9 +192,10 @@ class _BillingHistoryScreenState extends State<BillingHistoryScreen>
       return const Center(child: Text('No invoices found.', style: TextStyle(fontSize: 16)));
     }
 
-    return ListView.builder(
+    return ListView.separated(
       itemCount: _invoices.length,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final inv = _invoices[index];
         return FutureBuilder<String>(
@@ -203,14 +205,14 @@ class _BillingHistoryScreenState extends State<BillingHistoryScreen>
             if (_searchQuery.isNotEmpty && !name.toLowerCase().contains(_searchQuery)) {
               return const SizedBox.shrink();
             }
-            return Card(
-              margin: const EdgeInsets.only(bottom: 8),
+            return DashboardCard(
+              padding: EdgeInsets.zero,
               child: ListTile(
                 leading: CircleAvatar(
-                  backgroundColor: inv.status == 'paid' ? Colors.green.shade100 : Colors.orange.shade100,
+                  backgroundColor: inv.status == 'paid' ? AppColors.successBg : AppColors.warningBg,
                   child: Icon(
                     inv.status == 'paid' ? Icons.check_circle : Icons.pending,
-                    color: inv.status == 'paid' ? Colors.green : Colors.orange,
+                    color: inv.status == 'paid' ? AppColors.success : AppColors.warning,
                   ),
                 ),
                 title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),

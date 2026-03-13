@@ -36,7 +36,7 @@ class SecurityService {
         sensitiveTransaction: true,
         authMessages: const <AuthMessages>[
           AndroidAuthMessages(
-            signInTitle: 'Clinic EMR Authentication required',
+            signInTitle: 'PulseDesk Authentication required',
             cancelButton: 'Use PIN',
           ),
           IOSAuthMessages(

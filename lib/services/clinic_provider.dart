@@ -8,15 +8,24 @@ class ClinicProvider with ChangeNotifier {
   List<Patient> _searchResults = [];
   bool _isLoading = false;
   Locale _locale = const Locale('en');
+  ThemeMode _themeMode = ThemeMode.system;
 
   List<Patient> get patients => _patients;
   List<Patient> get searchResults => _searchResults;
   bool get isLoading => _isLoading;
   Locale get locale => _locale;
+  ThemeMode get themeMode => _themeMode;
 
-  ClinicProvider({String initialLanguageCode = 'en'}) {
+  ClinicProvider({String initialLanguageCode = 'en', ThemeMode initialThemeMode = ThemeMode.system}) {
     _locale = Locale(initialLanguageCode);
+    _themeMode = initialThemeMode;
     loadPatients();
+  }
+
+  Future<void> changeThemeMode(ThemeMode mode) async {
+    _themeMode = mode;
+    await SettingsService.setThemeMode(mode);
+    notifyListeners();
   }
 
   Future<void> changeLocale(String languageCode) async {

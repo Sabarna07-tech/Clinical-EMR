@@ -5,6 +5,9 @@ import '../models/clinic.dart';
 import '../models/specialization_master.dart';
 import '../services/database_helper.dart';
 import '../services/audit_service.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/typography.dart';
 import 'home_screen.dart';
 
 class DoctorOnboardingScreen extends StatefulWidget {
@@ -107,7 +110,7 @@ class _DoctorOnboardingScreenState extends State<DoctorOnboardingScreen> {
       body: _isSaving
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.all(AppSpacing.md),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -118,25 +121,25 @@ class _DoctorOnboardingScreenState extends State<DoctorOnboardingScreen> {
                       style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: AppSpacing.lg),
 
                     // Doctor Details Section
-                    const _SectionHeader(title: 'Doctor Details'),
+                    const SectionHeader(title: 'Doctor Details'),
                     TextFormField(
                       decoration: const InputDecoration(labelText: 'Full Name (e.g. Dr. Jane Doe)', prefixIcon: Icon(Icons.person)),
                       validator: (v) => v!.isEmpty ? 'Please enter your name' : null,
                       onSaved: (v) => _doctorName = v!,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     TextFormField(
                       decoration: const InputDecoration(labelText: 'Qualifications (e.g. MBBS, MD)', prefixIcon: Icon(Icons.school)),
                       validator: (v) => v!.isEmpty ? 'Please enter your qualifications' : null,
                       onSaved: (v) => _qualification = v!,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     DropdownButtonFormField<String>(
                       decoration: const InputDecoration(labelText: 'Specialization', prefixIcon: Icon(Icons.medical_services)),
-                      value: _specializationCode,
+                      initialValue: _specializationCode,
                       items: SpecializationMaster.specializations.map((s) {
                         return DropdownMenuItem<String>(
                           value: s['code'],
@@ -150,72 +153,53 @@ class _DoctorOnboardingScreenState extends State<DoctorOnboardingScreen> {
                       },
                     ),
                     if (_specializationCode == 'other') ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.md),
                       TextFormField(
                         decoration: const InputDecoration(labelText: 'Custom Specialization', prefixIcon: Icon(Icons.edit)),
                         validator: (v) => v!.isEmpty ? 'Please specify your specialization' : null,
                         onSaved: (v) => _customSpecialization = v!,
                       ),
                     ],
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     TextFormField(
                       decoration: const InputDecoration(labelText: 'Registration Number', prefixIcon: Icon(Icons.badge)),
                       validator: (v) => v!.isEmpty ? 'Please enter your registration number' : null,
                       onSaved: (v) => _registrationNumber = v!,
                     ),
 
-                    const SizedBox(height: 32),
+                    const SizedBox(height: AppSpacing.xl),
 
                     // Clinic Details Section
-                    const _SectionHeader(title: 'Clinic Details'),
+                    const SectionHeader(title: 'Clinic Details'),
                     TextFormField(
                       decoration: const InputDecoration(labelText: 'Clinic Name', prefixIcon: Icon(Icons.local_hospital)),
                       validator: (v) => v!.isEmpty ? 'Please enter clinic name' : null,
                       onSaved: (v) => _clinicName = v!,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     TextFormField(
                       decoration: const InputDecoration(labelText: 'Clinic Address', prefixIcon: Icon(Icons.location_on)),
                       maxLines: 2,
                       onSaved: (v) => _clinicAddress = v ?? '',
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     TextFormField(
                       decoration: const InputDecoration(labelText: 'Clinic Phone', prefixIcon: Icon(Icons.phone)),
                       keyboardType: TextInputType.phone,
                       onSaved: (v) => _clinicPhone = v ?? '',
                     ),
 
-                    const SizedBox(height: 32),
-                    ElevatedButton(
+                    const SizedBox(height: AppSpacing.xl),
+                    PrimaryButton(
                       onPressed: _saveAndContinue,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        textStyle: const TextStyle(fontSize: 18),
-                      ),
-                      child: const Text('Save and Continue'),
+                      text: 'Save and Continue',
+                      isFullWidth: true,
                     ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: AppSpacing.xl),
                   ],
                 ),
               ),
             ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  const _SectionHeader({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16.0),
-      child: Text(
-        title,
-        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor),
-      ),
     );
   }
 }

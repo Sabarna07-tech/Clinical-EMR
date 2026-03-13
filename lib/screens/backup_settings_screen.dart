@@ -1,12 +1,18 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:share_plus/share_plus.dart';
+
+import 'package:intl/intl.dart';
 
 import '../services/backup_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/typography.dart';
+import '../widgets/common/chips.dart';
 
 class BackupSettingsScreen extends StatefulWidget {
-  const BackupSettingsScreen({Key? key}) : super(key: key);
+  const BackupSettingsScreen({super.key});
 
   @override
   State<BackupSettingsScreen> createState() => _BackupSettingsScreenState();
@@ -15,6 +21,7 @@ class BackupSettingsScreen extends StatefulWidget {
 class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
   bool _isAutoBackupEnabled = false;
   bool _isProcessing = false;
+  String? _lastBackupDate;
 
   @override
   void initState() {
@@ -24,8 +31,10 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
 
   Future<void> _loadSettings() async {
     final enabled = await BackupService.isAutoBackupEnabled();
+    final lastDate = await BackupService.getLastBackupDate();
     setState(() {
       _isAutoBackupEnabled = enabled;
+      _lastBackupDate = lastDate;
     });
   }
 
@@ -44,6 +53,7 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
       final file = await BackupService.exportJson(path);
 
       if (mounted) {
+        _lastBackupDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('JSON Exported to: ${file.path}')),
         );
@@ -64,6 +74,7 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
     try {
       final file = await BackupService.executeBackup();
       if (mounted) {
+        _lastBackupDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Backup created at: ${file.path}')),
         );
@@ -96,14 +107,15 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
             'Restoring a backup will ERASE your current data and replace it entirely with the backup data. Are you sure you want to proceed?'
           ),
           actions: [
-            TextButton(
+            GhostButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
+              text: 'Cancel',
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            PrimaryButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('ERASE & RESTORE', style: TextStyle(color: Colors.white)),
+              text: 'ERASE & RESTORE',
+              backgroundColor: AppColors.error,
+              isFullWidth: false,
             ),
           ],
         ),
@@ -141,60 +153,68 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
       body: _isProcessing 
         ? const Center(child: CircularProgressIndicator()) 
         : ListView(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.all(AppSpacing.md),
             children: [
               SwitchListTile(
                 title: const Text('Auto Daily Backup'),
                 subtitle: const Text('Automatically backup data when the app opens once per day.'),
                 value: _isAutoBackupEnabled,
                 onChanged: _toggleAutoBackup,
-                activeColor: Colors.teal,
+                activeTrackColor: AppColors.secondary,
               ),
-              const Divider(),
-              const SizedBox(height: 16),
-              const Text(
-                'Manual Backup',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal),
+              const Divider(height: AppSpacing.xl),
+              SectionHeader(
+                title: 'Manual Backup',
+                actionWidget: _lastBackupDate != null ? _buildBackupBadge() : null,
               ),
-              const SizedBox(height: 8),
-              ElevatedButton.icon(
+              if (_lastBackupDate == null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 4.0),
+                  child: Text('No backup recorded yet.', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                ),
+              const SizedBox(height: AppSpacing.md),
+              PrimaryButton(
                 onPressed: _createZipBackup,
-                icon: const Icon(Icons.archive),
-                label: const Text('Create Full ZIP Backup'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.all(16),
-                ),
+                icon: Icons.archive,
+                text: 'Create Full ZIP Backup',
+                isFullWidth: true,
               ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
+              const SizedBox(height: AppSpacing.md),
+              PrimaryButton(
                 onPressed: _exportJson,
-                icon: const Icon(Icons.data_object),
-                label: const Text('Export Raw JSON Data'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.all(16),
-                  backgroundColor: Colors.blueGrey,
-                ),
+                icon: Icons.data_object,
+                text: 'Export Raw JSON Data',
+                backgroundColor: AppColors.textTertiary,
+                isFullWidth: true,
               ),
-              const SizedBox(height: 32),
-              const Divider(),
-              const SizedBox(height: 16),
-              const Text(
-                'Restore',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.red),
-              ),
-              const SizedBox(height: 8),
-              ElevatedButton.icon(
+              const SizedBox(height: AppSpacing.xl),
+              const Divider(height: AppSpacing.xl),
+              const SectionHeader(title: 'Restore'),
+              SecondaryButton(
                 onPressed: _restoreZipBackup,
-                icon: const Icon(Icons.unarchive),
-                label: const Text('Restore from ZIP Backup'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.all(16),
-                  backgroundColor: Colors.red.shade100,
-                  foregroundColor: Colors.red.shade900,
-                ),
+                icon: Icons.unarchive,
+                text: 'Restore from ZIP Backup',
+                sideColor: AppColors.errorBg,
+                foregroundColor: AppColors.error,
+                isFullWidth: true,
               ),
             ],
           ),
     );
+  }
+
+  Widget _buildBackupBadge() {
+    if (_lastBackupDate == null) return const SizedBox.shrink();
+    
+    final lastDate = DateFormat('yyyy-MM-dd').parse(_lastBackupDate!);
+    final diff = DateTime.now().difference(lastDate).inDays;
+    
+    final isStale = diff > 7;
+    final label = isStale ? 'Last Backup: $_lastBackupDate ($diff days ago)' : 'Last Backup: $_lastBackupDate';
+    if (isStale) {
+      return StatusChip.error(label);
+    } else {
+      return StatusChip.success(label);
+    }
   }
 }

@@ -156,3 +156,90 @@ class StructuredHistorySummary {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Phase 30: AI Support for Patient-Originated Flows Models
+// ---------------------------------------------------------------------------
+
+class StructuredRecordTriage {
+  final String category;
+  final String date;
+  final List<String> keyTerms;
+  final String shortSummary;
+
+  StructuredRecordTriage({
+    required this.category,
+    required this.date,
+    required this.keyTerms,
+    required this.shortSummary,
+  });
+
+  factory StructuredRecordTriage.fromJson(Map<String, dynamic> json) {
+    return StructuredRecordTriage(
+      category: json['category'] ?? 'other',
+      date: json['date'] ?? '',
+      keyTerms: (json['key_terms'] is List) ? (json['key_terms'] as List).map((e) => e.toString()).toList() : [],
+      shortSummary: json['short_summary'] ?? '',
+    );
+  }
+}
+
+class StructuredMonitoringSummary {
+  final String trendSummary;
+  final List<String> flaggedChanges;
+  final List<String> attentionItems;
+
+  StructuredMonitoringSummary({
+    required this.trendSummary,
+    required this.flaggedChanges,
+    required this.attentionItems,
+  });
+
+  factory StructuredMonitoringSummary.fromJson(Map<String, dynamic> json) {
+    return StructuredMonitoringSummary(
+      trendSummary: json['trend_summary'] ?? '',
+      flaggedChanges: (json['flagged_changes'] is List) ? (json['flagged_changes'] as List).map((e) => e.toString()).toList() : [],
+      attentionItems: (json['attention_items'] is List) ? (json['attention_items'] as List).map((e) => e.toString()).toList() : [],
+    );
+  }
+}
+
+class StructuredCommunicationDraft {
+  final String title;
+  final String body;
+  final String language;
+
+  StructuredCommunicationDraft({
+    required this.title,
+    required this.body,
+    required this.language,
+  });
+
+  factory StructuredCommunicationDraft.fromJson(Map<String, dynamic> json) {
+    return StructuredCommunicationDraft(
+      title: json['title'] ?? '',
+      body: json['body'] ?? '',
+      language: json['language'] ?? 'en',
+    );
+  }
+}
+
+class StructuredAppointmentTriage {
+  final String urgencyHint;
+  final String suggestedSpecialty;
+  final String suggestedDuration;
+
+  StructuredAppointmentTriage({
+    required this.urgencyHint,
+    required this.suggestedSpecialty,
+    required this.suggestedDuration,
+  });
+
+  factory StructuredAppointmentTriage.fromJson(Map<String, dynamic> json) {
+    return StructuredAppointmentTriage(
+      urgencyHint: json['urgency_hint'] ?? '',
+      suggestedSpecialty: json['suggested_specialty'] ?? '',
+      suggestedDuration: json['suggested_duration'] ?? '15',
+    );
+  }
+}

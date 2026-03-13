@@ -3,12 +3,17 @@ import '../models/patient_communication.dart';
 import '../models/reminder_template.dart';
 import '../services/database_helper.dart';
 import '../services/settings_service.dart';
+import '../services/ai_assist_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/typography.dart';
 
 class PatientCommunicationScreen extends StatefulWidget {
   final int patientId;
   final String patientName;
   final String patientLanguage;
-  const PatientCommunicationScreen({Key? key, required this.patientId, required this.patientName, this.patientLanguage = 'en'}) : super(key: key);
+  const PatientCommunicationScreen({super.key, required this.patientId, required this.patientName, this.patientLanguage = 'en'});
 
   @override
   State<PatientCommunicationScreen> createState() => _PatientCommunicationScreenState();
@@ -45,10 +50,10 @@ class _PatientCommunicationScreenState extends State<PatientCommunicationScreen>
 
   Color _statusColor(String status) {
     switch (status) {
-      case 'queued': return Colors.orange;
-      case 'sent_future': return Colors.green;
-      case 'dismissed': return Colors.grey;
-      default: return Colors.blue;
+      case 'queued': return AppColors.warning;
+      case 'sent_future': return AppColors.success;
+      case 'dismissed': return AppColors.textTertiary;
+      default: return AppColors.primary;
     }
   }
 
@@ -81,7 +86,7 @@ class _PatientCommunicationScreenState extends State<PatientCommunicationScreen>
             ]),
             const Divider(height: 20),
             Wrap(spacing: 8, children: [
-              Chip(label: Text(c.status.toUpperCase()), backgroundColor: _statusColor(c.status).withOpacity(0.15)),
+              Chip(label: Text(c.status.toUpperCase()), backgroundColor: _statusColor(c.status).withValues(alpha: 0.15)),
               Chip(label: Text(c.channel.replaceAll('_', ' ').toUpperCase()), backgroundColor: Colors.purple.shade50),
               Chip(label: Text('Lang: ${c.language.toUpperCase()}'), backgroundColor: Colors.blue.shade50),
             ]),
@@ -100,7 +105,7 @@ class _PatientCommunicationScreenState extends State<PatientCommunicationScreen>
                 onPressed: () async {
                   final updated = c.copyWith(status: 'dismissed');
                   await DatabaseHelper.instance.updateCommunication(updated);
-                  Navigator.pop(ctx);
+                   if (ctx.mounted) Navigator.pop(ctx);
                   _load();
                 },
                 child: const Text('Dismiss'),
@@ -110,9 +115,9 @@ class _PatientCommunicationScreenState extends State<PatientCommunicationScreen>
                 onPressed: () async {
                   final updated = c.copyWith(status: 'queued');
                   await DatabaseHelper.instance.updateCommunication(updated);
-                  Navigator.pop(ctx);
+                   if (ctx.mounted) Navigator.pop(ctx);
                   _load();
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Queued for future delivery.')));
+                   if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Queued for future delivery.')));
                 },
                 child: const Text('Queue for Delivery'),
               )),
@@ -133,14 +138,14 @@ class _PatientCommunicationScreenState extends State<PatientCommunicationScreen>
         ? const Center(child: CircularProgressIndicator())
         : _communications.isEmpty
           ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.message_outlined, size: 64, color: Colors.grey.shade300),
-              const SizedBox(height: 16),
-              const Text('No communications yet.', style: TextStyle(fontSize: 16, color: Colors.grey)),
-              const SizedBox(height: 8),
-              const Text('Tap + to compose a reminder.', style: TextStyle(color: Colors.grey)),
+              Icon(Icons.message_outlined, size: 64, color: AppColors.textTertiary),
+              const SizedBox(height: AppSpacing.md),
+              const Text('No communications yet.', style: TextStyle(fontSize: 16, color: AppColors.textSecondary)),
+              const SizedBox(height: AppSpacing.sm),
+              const Text('Tap + to compose a reminder.', style: TextStyle(color: AppColors.textSecondary)),
             ]))
           : ListView.builder(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(AppSpacing.md),
               itemCount: _communications.length,
               itemBuilder: (ctx, i) {
                 final c = _communications[i];
@@ -149,10 +154,10 @@ class _PatientCommunicationScreenState extends State<PatientCommunicationScreen>
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    leading: CircleAvatar(backgroundColor: _statusColor(c.status).withOpacity(0.15), child: Icon(_typeIcon(c.type), color: _statusColor(c.status))),
+                    leading: CircleAvatar(backgroundColor: _statusColor(c.status).withValues(alpha: 0.15), child: Icon(_typeIcon(c.type), color: _statusColor(c.status))),
                     title: Text(c.title, style: const TextStyle(fontWeight: FontWeight.bold)),
                     subtitle: Text('${c.type} • ${c.channel.replaceAll("_", " ")} • ${c.createdAt.split("T").first}', style: const TextStyle(fontSize: 12)),
-                    trailing: Chip(label: Text(c.status.toUpperCase(), style: TextStyle(fontSize: 10, color: _statusColor(c.status))), backgroundColor: _statusColor(c.status).withOpacity(0.1), visualDensity: VisualDensity.compact),
+                    trailing: Chip(label: Text(c.status.toUpperCase(), style: TextStyle(fontSize: 10, color: _statusColor(c.status))), backgroundColor: _statusColor(c.status).withValues(alpha: 0.1), visualDensity: VisualDensity.compact),
                     onTap: () => _showDetail(c),
                   ),
                 );
@@ -160,8 +165,8 @@ class _PatientCommunicationScreenState extends State<PatientCommunicationScreen>
             ),
       floatingActionButton: FloatingActionButton(
         onPressed: _openComposer,
-        child: const Icon(Icons.add),
         tooltip: 'New Communication',
+        child: const Icon(Icons.add),
       ),
     );
   }
@@ -174,7 +179,7 @@ class _ReminderComposerScreen extends StatefulWidget {
   final int patientId;
   final String patientName;
   final String patientLanguage;
-  const _ReminderComposerScreen({Key? key, required this.patientId, required this.patientName, required this.patientLanguage}) : super(key: key);
+  const _ReminderComposerScreen({required this.patientId, required this.patientName, required this.patientLanguage});
 
   @override
   State<_ReminderComposerScreen> createState() => _ReminderComposerScreenState();
@@ -190,6 +195,7 @@ class _ReminderComposerScreenState extends State<_ReminderComposerScreen> {
   bool _showPreview = false;
   String _clinicName = '';
   String _doctorName = '';
+  bool _isAiDrafting = false;
 
   static const _types = ['appointment', 'follow_up', 'medication', 'lab_test', 'education', 'general'];
   static const _languages = {'en': 'English', 'hi': 'Hindi', 'bn': 'Bengali', 'ta': 'Tamil', 'te': 'Telugu', 'mr': 'Marathi', 'gu': 'Gujarati', 'kn': 'Kannada'};
@@ -246,6 +252,35 @@ class _ReminderComposerScreenState extends State<_ReminderComposerScreen> {
     }
   }
 
+  Future<void> _generateAiDraft() async {
+    final aiService = AiAssistService();
+    if (!await aiService.isAiAvailable()) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Configure Gemini API Key.')));
+      return;
+    }
+
+    setState(() => _isAiDrafting = true);
+
+    try {
+      final contextText = "Patient: ${widget.patientName}\nDoctor: $_doctorName\nClinic: $_clinicName\nType: ${_selectedType.replaceAll('_', ' ')}";
+      final draft = await aiService.getCommunicationDraft(contextText, _languages[_selectedLanguage] ?? 'English', _selectedType);
+      
+      if (draft != null && mounted) {
+        setState(() {
+          _titleCtrl.text = draft.title;
+          _bodyCtrl.text = draft.body;
+        });
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to generate AI draft.')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('AI Error: $e')));
+    } finally {
+      if (mounted) setState(() => _isAiDrafting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final matchingTemplates = ReminderTemplateLibrary.getByType(_selectedType);
@@ -253,11 +288,11 @@ class _ReminderComposerScreenState extends State<_ReminderComposerScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Compose Reminder')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           // Type
           DropdownButtonFormField<String>(
-            value: _selectedType,
+            initialValue: _selectedType,
             decoration: const InputDecoration(labelText: 'Communication Type', border: OutlineInputBorder()),
             items: _types.map((t) => DropdownMenuItem(value: t, child: Text(t.replaceAll('_', ' ').toUpperCase()))).toList(),
             onChanged: (v) => setState(() { _selectedType = v ?? 'follow_up'; _selectedTemplate = null; }),
@@ -266,33 +301,48 @@ class _ReminderComposerScreenState extends State<_ReminderComposerScreen> {
 
           // Template
           if (matchingTemplates.isNotEmpty) ...[
-            const Text('Quick Templates', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, children: matchingTemplates.map((t) => ActionChip(
+            const SectionHeader(title: 'Quick Templates'),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(spacing: AppSpacing.sm, children: matchingTemplates.map((t) => ActionChip(
               label: Text(t.titleEn, style: const TextStyle(fontSize: 12)),
-              backgroundColor: _selectedTemplate?.id == t.id ? Colors.teal.shade100 : null,
+              backgroundColor: _selectedTemplate?.id == t.id ? AppColors.primary.withValues(alpha: 0.1) : null,
               onPressed: () => _applyTemplate(t),
             )).toList()),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
           ],
 
           // Language & Channel
           Row(children: [
             Expanded(child: DropdownButtonFormField<String>(
-              value: _selectedLanguage,
+              initialValue: _selectedLanguage,
               decoration: const InputDecoration(labelText: 'Language', border: OutlineInputBorder()),
               items: _languages.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
               onChanged: (v) => setState(() => _selectedLanguage = v ?? 'en'),
             )),
             const SizedBox(width: 12),
             Expanded(child: DropdownButtonFormField<String>(
-              value: _selectedChannel,
+              initialValue: _selectedChannel,
               decoration: const InputDecoration(labelText: 'Channel', border: OutlineInputBorder()),
               items: _channels.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
               onChanged: (v) => setState(() => _selectedChannel = v ?? 'local_print'),
             )),
           ]),
           const SizedBox(height: 16),
+
+          // AI Draft Button
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Message Content', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              TextButton.icon(
+                onPressed: _isAiDrafting ? null : _generateAiDraft,
+                icon: _isAiDrafting ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome, size: 16),
+                label: Text(_isAiDrafting ? 'Drafting...' : 'AI Draft'),
+                style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
 
           // Title
           TextField(controller: _titleCtrl, decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder())),
@@ -321,27 +371,27 @@ class _ReminderComposerScreenState extends State<_ReminderComposerScreen> {
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  const Icon(Icons.preview, color: Colors.teal, size: 18),
-                  const SizedBox(width: 8),
-                  Text('Preview (${_languages[_selectedLanguage]})', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.teal)),
+                  const Icon(Icons.preview, color: AppColors.primary, size: 18),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text('Preview (${_languages[_selectedLanguage]})', style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
                 ]),
                 const Divider(),
                 Text(_titleCtrl.text, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 Text(_bodyCtrl.text, style: const TextStyle(height: 1.5)),
-                const SizedBox(height: 8),
-                Text('Channel: ${_channels[_selectedChannel]}', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                const SizedBox(height: AppSpacing.sm),
+                Text('Channel: ${_channels[_selectedChannel]}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               ]),
             ),
           ],
 
-          const SizedBox(height: 24),
-          SizedBox(width: double.infinity, child: ElevatedButton.icon(
+          const SizedBox(height: AppSpacing.xl),
+          PrimaryButton(
             onPressed: _save,
-            icon: const Icon(Icons.save),
-            label: const Text('Save as Draft'),
-            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-          )),
+            icon: Icons.save,
+            text: 'Save as Draft',
+            isFullWidth: true,
+          ),
         ]),
       ),
     );

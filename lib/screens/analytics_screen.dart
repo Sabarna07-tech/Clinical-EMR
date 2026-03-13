@@ -2,10 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/analytics_service.dart';
 import '../services/analytics_export_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/cards.dart';
+import '../widgets/common/chips.dart';
+import '../widgets/common/typography.dart';
 import 'follow_up_due_screen.dart';
 
 class AnalyticsScreen extends StatefulWidget {
-  const AnalyticsScreen({Key? key}) : super(key: key);
+  const AnalyticsScreen({super.key});
 
   @override
   State<AnalyticsScreen> createState() => _AnalyticsScreenState();
@@ -16,6 +22,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   late String _fromDate;
   late String _toDate;
   bool _isLoading = true;
+  bool _hasError = false;
 
   // Data
   int _visitCount = 0;
@@ -71,22 +78,27 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       final fmt = DateFormat('yyyy-MM-dd');
       _fromDate = fmt.format(picked.start);
       _toDate = fmt.format(picked.end);
-      _rangeLabel = '${_fromDate} — ${_toDate}';
+      _rangeLabel = '$_fromDate — $_toDate';
       _loadData();
     }
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    _visitCount = await AnalyticsService.visitCount(_fromDate, _toDate);
-    _totalRevenue = await AnalyticsService.totalRevenue(_fromDate, _toDate);
-    _newVsReturning = await AnalyticsService.newVsReturning(_fromDate, _toDate);
-    _dailyCounts = await AnalyticsService.dailyPatientCount(_fromDate, _toDate);
-    _topDiagnoses = await AnalyticsService.topDiagnoses(_fromDate, _toDate, limit: 10);
-    _topMedicines = await AnalyticsService.topMedicines(_fromDate, _toDate, limit: 10);
-    _revenueByDay = await AnalyticsService.revenueByDay(_fromDate, _toDate);
-    _apptSummary = await AnalyticsService.appointmentSummary(_fromDate, _toDate);
-    if (mounted) setState(() => _isLoading = false);
+    if (!mounted) return;
+    setState(() { _isLoading = true; _hasError = false; });
+    try {
+      _visitCount = await AnalyticsService.visitCount(_fromDate, _toDate);
+      _totalRevenue = await AnalyticsService.totalRevenue(_fromDate, _toDate);
+      _newVsReturning = await AnalyticsService.newVsReturning(_fromDate, _toDate);
+      _dailyCounts = await AnalyticsService.dailyPatientCount(_fromDate, _toDate);
+      _topDiagnoses = await AnalyticsService.topDiagnoses(_fromDate, _toDate, limit: 10);
+      _topMedicines = await AnalyticsService.topMedicines(_fromDate, _toDate, limit: 10);
+      _revenueByDay = await AnalyticsService.revenueByDay(_fromDate, _toDate);
+      _apptSummary = await AnalyticsService.appointmentSummary(_fromDate, _toDate);
+      if (mounted) setState(() => _isLoading = false);
+    } catch (e) {
+      if (mounted) setState(() { _isLoading = false; _hasError = true; });
+    }
   }
 
   @override
@@ -119,7 +131,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         Expanded(
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
-              : RefreshIndicator(
+              : _hasError
+                  ? _buildErrorState()
+                  : RefreshIndicator(
                   onRefresh: _loadData,
                   child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -129,49 +143,50 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       const SizedBox(height: 16),
 
                       // Visit trend
-                      _sectionTitle('Daily Visits', Icons.show_chart),
+                      const SectionHeader(title: 'Daily Visits'),
                       if (_dailyCounts.isEmpty)
                         _emptyData()
                       else
                         _buildVisitBars(),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.lg),
 
                       // New vs Returning
-                      _sectionTitle('Patient Breakdown', Icons.people),
+                      const SectionHeader(title: 'Patient Breakdown'),
                       _buildNewVsReturning(),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.lg),
 
                       // Top Diagnoses
-                      _sectionTitle('Top Diagnoses', Icons.medical_information),
+                      const SectionHeader(title: 'Top Diagnoses'),
                       if (_topDiagnoses.isEmpty)
                         _emptyData()
                       else
                         _buildRankedList(_topDiagnoses, 'diagnosis', 'cnt'),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.lg),
 
                       // Top Medicines
-                      _sectionTitle('Top Medicines', Icons.medication),
+                      const SectionHeader(title: 'Top Medicines'),
                       if (_topMedicines.isEmpty)
                         _emptyData()
                       else
                         _buildRankedList(_topMedicines, 'medicine_name', 'cnt'),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.lg),
 
                       // Revenue
-                      _sectionTitle('Revenue', Icons.currency_rupee),
+                      const SectionHeader(title: 'Revenue'),
                       _buildRevenueSection(),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.lg),
 
                       // Appointment Summary
-                      _sectionTitle('Appointments', Icons.calendar_month),
+                      const SectionHeader(title: 'Appointments'),
                       _buildApptSummary(),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: AppSpacing.md),
 
                       // Follow-up due link
-                      Card(
+                      DashboardCard(
+                        padding: EdgeInsets.zero,
                         child: ListTile(
-                          leading: const Icon(Icons.event_repeat, color: Colors.orange),
-                          title: const Text('Follow-Up Due List'),
+                          leading: const Icon(Icons.event_repeat, color: AppColors.warning),
+                          title: const Text('Follow-Up Due List', style: TextStyle(fontWeight: FontWeight.bold)),
                           trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                           onTap: () => Navigator.push(
                             context,
@@ -185,23 +200,25 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       Row(
                         children: [
                           Expanded(
-                            child: OutlinedButton.icon(
+                            child: SecondaryButton(
                               onPressed: _exportCsv,
-                              icon: const Icon(Icons.table_chart),
-                              label: const Text('Export CSV'),
+                              icon: Icons.table_chart,
+                              text: 'Export CSV',
+                              isFullWidth: true,
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: AppSpacing.md),
                           Expanded(
-                            child: OutlinedButton.icon(
+                            child: SecondaryButton(
                               onPressed: _exportPdf,
-                              icon: const Icon(Icons.picture_as_pdf),
-                              label: const Text('Export PDF'),
+                              icon: Icons.picture_as_pdf,
+                              text: 'Export PDF',
+                              isFullWidth: true,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: AppSpacing.xxl),
                     ],
                   ),
                 ),
@@ -212,25 +229,47 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
   Widget _rangeChip(String label) {
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: _rangeLabel == label,
-        selectedColor: Colors.teal.shade200,
+      padding: const EdgeInsets.only(right: AppSpacing.sm),
+      child: PillFilterChip(
+        label: label,
+        isSelected: _rangeLabel == label,
         onSelected: (s) { if (s) _setRange(label); },
       ),
     );
   }
 
-  Widget _sectionTitle(String title, IconData icon) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: Colors.teal),
-          const SizedBox(width: 8),
-          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        ],
+
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              decoration: BoxDecoration(
+                color: AppColors.errorBg,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.error_outline, size: 48, color: AppColors.error),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            const Text('Unable to Load Insights', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'The data could not be loaded. This may be a one-time schema issue that will self-heal.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            ElevatedButton.icon(
+              onPressed: _loadData,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -254,17 +293,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
   Widget _summaryCard(String label, String value, Color color) {
     return Expanded(
-      child: Card(
-        color: color.withOpacity(0.1),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            children: [
-              Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: color)),
-              const SizedBox(height: 4),
-              Text(label, style: TextStyle(fontSize: 12, color: color)),
-            ],
-          ),
+      child: DashboardCard(
+        color: color.withValues(alpha: 0.1),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          children: [
+            Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: color)),
+            const SizedBox(height: AppSpacing.xs),
+            Text(label, style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w500)),
+          ],
         ),
       ),
     );
@@ -275,34 +312,32 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       final c = r['patient_count'] as int? ?? 0;
       return c > m ? c : m;
     });
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: _dailyCounts.map((row) {
-            final date = (row['visit_date'] as String?) ?? '';
-            final count = row['patient_count'] as int? ?? 0;
-            final fraction = maxCount > 0 ? count / maxCount : 0.0;
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                children: [
-                  SizedBox(width: 70, child: Text(date.length >= 10 ? date.substring(5) : date, style: const TextStyle(fontSize: 11))),
-                  Expanded(
-                    child: LinearProgressIndicator(
-                      value: fraction,
-                      backgroundColor: Colors.grey.shade200,
-                      color: Colors.teal,
-                      minHeight: 14,
-                    ),
+    return DashboardCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        children: _dailyCounts.map((row) {
+          final date = (row['visit_date'] as String?) ?? '';
+          final count = row['patient_count'] as int? ?? 0;
+          final fraction = maxCount > 0 ? count / maxCount : 0.0;
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                SizedBox(width: 70, child: Text(date.length >= 10 ? date.substring(5) : date, style: const TextStyle(fontSize: 11))),
+                Expanded(
+                  child: LinearProgressIndicator(
+                    value: fraction,
+                    backgroundColor: Colors.grey.shade200,
+                    color: AppColors.secondary,
+                    minHeight: 14,
                   ),
+                ),
                   const SizedBox(width: 8),
                   Text('$count', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                ],
-              ),
-            );
-          }).toList(),
-        ),
+              ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -311,33 +346,31 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final newC = _newVsReturning['new'] ?? 0;
     final retC = _newVsReturning['returning'] ?? 0;
     final total = newC + retC;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            _statChip('New', '$newC', Colors.green),
-            const SizedBox(width: 12),
-            _statChip('Returning', '$retC', Colors.blue),
-            const Spacer(),
-            if (total > 0)
-              SizedBox(
-                width: 60, height: 60,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CircularProgressIndicator(
-                      value: newC / total,
-                      backgroundColor: Colors.blue.shade100,
-                      color: Colors.green,
-                      strokeWidth: 8,
-                    ),
-                    Center(child: Text('${(newC / total * 100).round()}%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold))),
-                  ],
-                ),
+    return DashboardCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Row(
+        children: [
+          _statChip('New', '$newC', AppColors.success),
+          const SizedBox(width: AppSpacing.md),
+          _statChip('Returning', '$retC', AppColors.primary),
+          const Spacer(),
+          if (total > 0)
+            SizedBox(
+              width: 60, height: 60,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CircularProgressIndicator(
+                    value: newC / total,
+                    backgroundColor: AppColors.primary.withValues(alpha: 0.2),
+                    color: AppColors.success,
+                    strokeWidth: 8,
+                  ),
+                  Center(child: Text('${(newC / total * 100).round()}%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold))),
+                ],
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -352,42 +385,38 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   }
 
   Widget _buildRankedList(List<Map<String, dynamic>> data, String nameKey, String countKey) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          children: List.generate(data.length, (i) {
-            final name = data[i][nameKey] as String? ?? '';
-            final count = data[i][countKey] as int? ?? 0;
-            return ListTile(
-              dense: true,
-              leading: CircleAvatar(radius: 14, child: Text('${i + 1}', style: const TextStyle(fontSize: 12))),
-              title: Text(name, style: const TextStyle(fontSize: 14)),
-              trailing: Chip(label: Text('$count'), visualDensity: VisualDensity.compact),
-            );
-          }),
-        ),
+    return DashboardCard(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      child: Column(
+        children: List.generate(data.length, (i) {
+          final name = data[i][nameKey] as String? ?? '';
+          final count = data[i][countKey] as int? ?? 0;
+          return ListTile(
+            dense: true,
+            leading: CircleAvatar(radius: 14, child: Text('${i + 1}', style: const TextStyle(fontSize: 12))),
+            title: Text(name, style: const TextStyle(fontSize: 14)),
+            trailing: Chip(label: Text('$count'), visualDensity: VisualDensity.compact),
+          );
+        }),
       ),
     );
   }
 
   Widget _buildRevenueSection() {
     if (_revenueByDay.isEmpty) return _emptyData();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: _revenueByDay.map((row) {
-            final date = row['invoice_date'] as String? ?? '';
-            final rev = (row['revenue'] as num?)?.toDouble() ?? 0;
-            final cnt = row['invoice_count'] as int? ?? 0;
-            return ListTile(
-              dense: true,
-              title: Text(date),
-              trailing: Text('₹${rev.toStringAsFixed(0)} ($cnt inv)', style: const TextStyle(fontWeight: FontWeight.bold)),
-            );
-          }).toList(),
-        ),
+    return DashboardCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        children: _revenueByDay.map((row) {
+          final date = row['invoice_date'] as String? ?? '';
+          final rev = (row['revenue'] as num?)?.toDouble() ?? 0;
+          final cnt = row['invoice_count'] as int? ?? 0;
+          return ListTile(
+            dense: true,
+            title: Text(date),
+            trailing: Text('₹${rev.toStringAsFixed(0)} ($cnt inv)', style: const TextStyle(fontWeight: FontWeight.bold)),
+          );
+        }).toList(),
       ),
     );
   }
@@ -395,18 +424,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   Widget _buildApptSummary() {
     final total = _apptSummary['total'] ?? 0;
     if (total == 0) return _emptyData();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Wrap(
-          spacing: 8, runSpacing: 8,
-          children: [
-            _apptChip('Completed', _apptSummary['completed'] ?? 0, Colors.green),
-            _apptChip('No-Show', _apptSummary['no_show'] ?? 0, Colors.red),
-            _apptChip('Cancelled', _apptSummary['cancelled'] ?? 0, Colors.orange),
-            _apptChip('Booked', _apptSummary['booked'] ?? 0, Colors.blue),
-          ],
-        ),
+    return DashboardCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Wrap(
+        spacing: AppSpacing.sm, runSpacing: AppSpacing.sm,
+        children: [
+          _apptChip('Completed', _apptSummary['completed'] ?? 0, AppColors.success),
+          _apptChip('No-Show', _apptSummary['no_show'] ?? 0, AppColors.error),
+          _apptChip('Cancelled', _apptSummary['cancelled'] ?? 0, AppColors.warning),
+          _apptChip('Booked', _apptSummary['booked'] ?? 0, AppColors.primary),
+        ],
       ),
     );
   }

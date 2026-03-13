@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'dart:io';
 import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
@@ -25,6 +26,19 @@ class BackupService {
     return prefs.getBool(_autoBackupKey) ?? false;
   }
 
+  /// Get last backup date
+  static Future<String?> getLastBackupDate() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_lastBackupDateKey);
+  }
+
+  /// Explicitly set the last backup date
+  static Future<void> _setLastBackupDate() async {
+    final prefs = await SharedPreferences.getInstance();
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    await prefs.setString(_lastBackupDateKey, todayStr);
+  }
+
   /// Trigger auto-backup if needed
   static Future<void> triggerDailyBackupIfNeeded() async {
     final prefs = await SharedPreferences.getInstance();
@@ -40,7 +54,7 @@ class BackupService {
         await executeBackup();
         await prefs.setString(_lastBackupDateKey, todayStr);
       } catch (e) {
-        print('Auto-backup failed: $e');
+        debugPrint('Auto-backup failed: $e');
       }
     }
   }
@@ -51,7 +65,9 @@ class BackupService {
     final data = await DatabaseHelper.instance.exportDatabaseJson();
     final jsonString = jsonEncode(data);
     final file = File(destinationPath);
-    return await file.writeAsString(jsonString);
+    await file.writeAsString(jsonString);
+    await _setLastBackupDate();
+    return file;
   }
   
   /// Gets the default expected directory where backups should be saved.
@@ -95,6 +111,8 @@ class BackupService {
 
     // 6. Finalize ZIP
     encoder.close();
+
+    await _setLastBackupDate();
 
     return File(destPath);
   }

@@ -12,7 +12,7 @@ void main() {
     databaseFactory = databaseFactoryFfi;
   });
 
-  Future<void> _createV12Tables(Database db) async {
+  Future<void> createV12Tables(Database db) async {
     await db.execute('''
       CREATE TABLE clinics (
         id TEXT PRIMARY KEY,
@@ -74,7 +74,7 @@ void main() {
     });
   }
 
-  Future<void> _upgradeToV13(Database db) async {
+  Future<void> upgradeToV13(Database db) async {
     // Clinics
     try { await db.execute('ALTER TABLE clinics ADD COLUMN map_display_address TEXT'); } catch (_) {}
     try { await db.execute('ALTER TABLE clinics ADD COLUMN city TEXT'); } catch (_) {}
@@ -105,11 +105,11 @@ void main() {
         options: OpenDatabaseOptions(
             version: 13,
             onCreate: (db, version) async {
-              await _createV12Tables(db);
+              await createV12Tables(db);
             },
             onUpgrade: (db, oldVersion, newVersion) async {
                if (oldVersion < 13) {
-                 await _upgradeToV13(db);
+                 await upgradeToV13(db);
                }
             }));
   });
@@ -119,7 +119,7 @@ void main() {
   });
 
   test('V12 to V13 DB Migration adds columns correctly', () async {
-    await _upgradeToV13(db);
+    await upgradeToV13(db);
 
     final clinicRecords = await db.query('clinics');
     expect(clinicRecords.length, 1);

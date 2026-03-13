@@ -63,4 +63,53 @@ class AiAssistService {
     if (!await isAiAvailable() || rawReportText.trim().isEmpty) return null;
     return await _geminiService.analyzeReportText(rawReportText);
   }
+
+  // ---------------------------------------------------------------------------
+  // Phase 30: AI Support for Patient-Originated Flows Orchestrators
+  // ---------------------------------------------------------------------------
+
+  /// Triages an inbound record (categorization, key terms, summary)
+  Future<StructuredRecordTriage?> getRecordTriageDraft(String rawRecordText) async {
+    if (!await isAiAvailable() || rawRecordText.trim().isEmpty) return null;
+    try {
+      return await _geminiService.triageInboundRecord(rawRecordText);
+    } catch (e) {
+      debugPrint('AI Assist getRecordTriageDraft Error: $e');
+      return null;
+    }
+  }
+
+  /// Summarizes recent vitals and glucose logs for monitoring
+  Future<StructuredMonitoringSummary?> getMonitoringSummary(String logsJson) async {
+    if (!await isAiAvailable() || logsJson.trim().isEmpty) return null;
+    try {
+      return await _geminiService.summarizeMonitoringLogs(logsJson);
+    } catch (e) {
+      debugPrint('AI Assist getMonitoringSummary Error: $e');
+      return null;
+    }
+  }
+
+  /// Drafts a communication message in the patient's language
+  Future<StructuredCommunicationDraft?> getCommunicationDraft(String contextInfo, String patientLanguage, String type) async {
+    if (!await isAiAvailable() || contextInfo.trim().isEmpty) return null;
+    try {
+      return await _geminiService.draftPatientCommunication(contextInfo, patientLanguage, type);
+    } catch (e) {
+      debugPrint('AI Assist getCommunicationDraft Error: $e');
+      return null;
+    }
+  }
+
+  /// Triages an appointment request note (urgency, specialty, duration)
+  Future<StructuredAppointmentTriage?> getAppointmentTriage(String requestNote) async {
+    if (!await isAiAvailable() || requestNote.trim().isEmpty) return null;
+    try {
+      return await _geminiService.triageAppointmentRequest(requestNote);
+    } catch (e) {
+      debugPrint('AI Assist getAppointmentTriage Error: $e');
+      return null;
+    }
+  }
 }
+

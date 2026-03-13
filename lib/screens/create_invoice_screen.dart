@@ -5,6 +5,12 @@ import '../models/payment.dart';
 import '../services/database_helper.dart';
 import '../services/settings_service.dart';
 import '../services/receipt_pdf_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/cards.dart';
+import '../widgets/common/chips.dart';
+import '../widgets/common/typography.dart';
 
 class CreateInvoiceScreen extends StatefulWidget {
   final int patientId;
@@ -12,11 +18,11 @@ class CreateInvoiceScreen extends StatefulWidget {
   final int? visitId;
 
   const CreateInvoiceScreen({
-    Key? key,
+    super.key,
     required this.patientId,
     required this.patientName,
     this.visitId,
-  }) : super(key: key);
+  });
 
   @override
   State<CreateInvoiceScreen> createState() => _CreateInvoiceScreenState();
@@ -154,8 +160,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           title: const Text('Invoice Saved'),
           content: const Text('Generate receipt PDF?'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
+            GhostButton(onPressed: () => Navigator.pop(ctx, false), text: 'No'),
+            PrimaryButton(onPressed: () => Navigator.pop(ctx, true), text: 'Yes', isFullWidth: false),
           ],
         ),
       );
@@ -186,20 +192,20 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('Invoice — ${widget.patientName}')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Line Items
-            const Text('Line Items', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
+            const SectionHeader(title: 'Line Items'),
+            const SizedBox(height: AppSpacing.sm),
             ..._items.asMap().entries.map((entry) {
               final i = entry.key;
               final item = entry.value;
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: DashboardCard(
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   child: Column(
                     children: [
                       Row(
@@ -207,7 +213,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                           Expanded(
                             flex: 2,
                             child: DropdownButtonFormField<String>(
-                              value: item.itemType,
+                              initialValue: item.itemType,
                               decoration: const InputDecoration(
                                 labelText: 'Type',
                                 isDense: true,
@@ -225,7 +231,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                           const SizedBox(width: 8),
                           if (i > 0)
                             IconButton(
-                              icon: const Icon(Icons.remove_circle, color: Colors.red),
+                              icon: const Icon(Icons.remove_circle, color: AppColors.error),
                               onPressed: () => _removeItem(i),
                             ),
                         ],
@@ -263,12 +269,13 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                 ),
               );
             }),
-            TextButton.icon(
+            SecondaryButton(
               onPressed: _addItem,
-              icon: const Icon(Icons.add),
-              label: const Text('Add Item'),
+              icon: Icons.add,
+              text: 'Add Item',
+              isFullWidth: false,
             ),
-            const Divider(height: 32),
+            const Divider(height: AppSpacing.xl),
 
             // Discount
             Row(
@@ -281,7 +288,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
                   flex: 2,
                   child: TextField(
@@ -291,66 +298,54 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
 
             // Totals
-            Card(
-              color: Colors.teal.shade50,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    _totalRow('Subtotal', _subtotal),
-                    if (_discount > 0) _totalRow('Discount', -_discount),
-                    const Divider(),
-                    _totalRow('Total', _grandTotal, bold: true, size: 20),
-                  ],
-                ),
+            DashboardCard(
+              color: AppColors.primary.withValues(alpha: 0.05),
+              child: Column(
+                children: [
+                  _totalRow('Subtotal', _subtotal),
+                  if (_discount > 0) _totalRow('Discount', -_discount),
+                  const Divider(height: AppSpacing.lg),
+                  _totalRow('Total', _grandTotal, bold: true, size: 20),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
 
             // Payment Mode
-            const Text('Payment Mode', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
+            // Payment Mode
+            const SectionHeader(title: 'Payment Mode'),
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
-              spacing: 8,
+              spacing: AppSpacing.sm,
               children: ['cash', 'card', 'upi', 'other'].map((mode) {
-                return ChoiceChip(
-                  label: Text(mode.toUpperCase()),
-                  selected: _paymentMode == mode,
+                return PillFilterChip(
+                  label: mode.toUpperCase(),
+                  isSelected: _paymentMode == mode,
                   onSelected: (sel) {
                     if (sel) setState(() => _paymentMode = mode);
                   },
-                  selectedColor: Colors.teal.shade200,
                 );
               }).toList(),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
 
             SwitchListTile(
               title: const Text('Mark as Paid'),
               value: _markAsPaid,
               onChanged: (val) => setState(() => _markAsPaid = val),
-              activeColor: Colors.teal,
+              activeTrackColor: AppColors.secondary,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.lg),
 
             // Save Buttons
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _saveInvoice,
-                    icon: const Icon(Icons.save),
-                    label: Text(_markAsPaid ? 'Save & Generate Receipt' : 'Save as Unpaid'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.teal,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                  ),
-                ),
-              ],
+            PrimaryButton(
+              onPressed: _saveInvoice,
+              icon: Icons.save,
+              text: _markAsPaid ? 'Save & Generate Receipt' : 'Save as Unpaid',
+              isFullWidth: true,
             ),
           ],
         ),

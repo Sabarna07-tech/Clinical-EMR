@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -13,9 +14,14 @@ import '../services/clinic_provider.dart';
 import 'package:provider/provider.dart';
 import '../screens/doctor_discoverability_screen.dart';
 import '../screens/slot_management_screen.dart';
+import '../screens/local_integration_simulator_screen.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/typography.dart';
 
 class ClinicSettingsScreen extends StatefulWidget {
-  const ClinicSettingsScreen({Key? key}) : super(key: key);
+  const ClinicSettingsScreen({super.key});
 
   @override
   State<ClinicSettingsScreen> createState() => _ClinicSettingsScreenState();
@@ -72,7 +78,7 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
     _doctor = await db.getActiveDoctor();
     _clinic = await db.getClinicProfile();
     final printConfig = await SettingsService.getPrintConfig();
-    
+
     // Legacy mapping for config text fields
     final legacyProfile = await SettingsService.getClinicProfile();
 
@@ -98,7 +104,7 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
 
       _footerTextCtrl.text = legacyProfile['footer_text']!;
       _followUpNoteCtrl.text = legacyProfile['follow_up_note']!;
-      
+
       _showPatientId = printConfig['show_patient_id'];
       _showDate = printConfig['show_date'];
       _showAge = printConfig['show_age'];
@@ -111,7 +117,7 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
 
       _isLoading = false;
     });
-    
+
     final printLang = await SettingsService.getDefaultPrintLanguage();
     final apiKey = await SettingsService.getGeminiApiKey();
     if (mounted) {
@@ -128,13 +134,16 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
 
     if (pickedFile != null) {
       final appDocDir = await getApplicationDocumentsDirectory();
-      final imagesDir = Directory(p.join(appDocDir.path, 'clinic_settings_images'));
+      final imagesDir = Directory(
+        p.join(appDocDir.path, 'clinic_settings_images'),
+      );
       if (!await imagesDir.exists()) {
         await imagesDir.create(recursive: true);
       }
 
       final extension = p.extension(pickedFile.path);
-      final filename = '${isLogo ? 'logo' : 'signature'}_${DateTime.now().millisecondsSinceEpoch}$extension';
+      final filename =
+          '${isLogo ? 'logo' : 'signature'}_${DateTime.now().millisecondsSinceEpoch}$extension';
       final newPath = p.join(imagesDir.path, filename);
 
       await File(pickedFile.path).copy(newPath);
@@ -180,11 +189,16 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
         id: _doctor!.id,
         clinicId: _doctor!.clinicId,
         fullName: _doctorNameCtrl.text.trim(),
-        displayName: _doctorNameCtrl.text.trim(), // Use full name as display name by default
+        displayName: _doctorNameCtrl.text
+            .trim(), // Use full name as display name by default
         qualification: _qualificationCtrl.text.trim(),
         specializationCode: _specializationCode,
-        specializationLabel: SpecializationMaster.getLabelByCode(_specializationCode),
-        customSpecialization: _specializationCode == 'other' ? _customSpecialization : null,
+        specializationLabel: SpecializationMaster.getLabelByCode(
+          _specializationCode,
+        ),
+        customSpecialization: _specializationCode == 'other'
+            ? _customSpecialization
+            : null,
         registrationNumber: _regNumberCtrl.text.trim(),
         phone: _docPhoneCtrl.text.trim(),
         email: _docEmailCtrl.text.trim(),
@@ -201,7 +215,8 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
 
     // Save Print Config & legacy text fields
     await SettingsService.setClinicProfile(
-      clinicName: _clinicNameCtrl.text.trim(), // Keep sync for legacy PDFs if any
+      clinicName: _clinicNameCtrl.text
+          .trim(), // Keep sync for legacy PDFs if any
       address: _addressCtrl.text.trim(),
       phone: _clinicPhoneCtrl.text.trim(),
       doctorName: _doctorNameCtrl.text.trim(),
@@ -237,7 +252,9 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profiles & Settings saved successfully!')),
+        const SnackBar(
+          content: Text('Profiles & Settings saved successfully!'),
+        ),
       );
       Navigator.pop(context);
     }
@@ -265,19 +282,67 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildSectionHeader('System Settings', Icons.language),
+                    const SectionHeader(title: 'System Settings'),
+                    const SizedBox(height: AppSpacing.sm),
+                    // ── Appearance: Theme Mode ──
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 24.0),
+                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('App Theme', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: AppSpacing.xs),
+                          SegmentedButton<ThemeMode>(
+                            segments: const [
+                              ButtonSegment(
+                                value: ThemeMode.system,
+                                icon: Icon(Icons.brightness_auto, size: 16),
+                                label: Text('System'),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.light,
+                                icon: Icon(Icons.light_mode, size: 16),
+                                label: Text('Light'),
+                              ),
+                              ButtonSegment(
+                                value: ThemeMode.dark,
+                                icon: Icon(Icons.dark_mode, size: 16),
+                                label: Text('Dark'),
+                              ),
+                            ],
+                            selected: {context.watch<ClinicProvider>().themeMode},
+                            onSelectionChanged: (Set<ThemeMode> val) {
+                              if (val.isNotEmpty) {
+                                context.read<ClinicProvider>().changeThemeMode(val.first);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
                       child: DropdownButtonFormField<String>(
                         decoration: InputDecoration(
                           labelText: 'App Language',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
-                        value: context.watch<ClinicProvider>().locale.languageCode,
+                        initialValue: context
+                            .watch<ClinicProvider>()
+                            .locale
+                            .languageCode,
                         items: const [
                           DropdownMenuItem(value: 'en', child: Text('English')),
-                          DropdownMenuItem(value: 'hi', child: Text('Hindi (हिन्दी)')),
-                          DropdownMenuItem(value: 'bn', child: Text('Bengali (বাংলা)')),
+                          DropdownMenuItem(
+                            value: 'hi',
+                            child: Text('Hindi (हिन्दी)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'bn',
+                            child: Text('Bengali (বাংলা)'),
+                          ),
                         ],
                         onChanged: (val) {
                           if (val != null) {
@@ -286,61 +351,78 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
                         },
                       ),
                     ),
-                   const Divider(),
+                    const Divider(),
 
-          // Public Profile & Discoverability
-          const Padding(
-            padding: EdgeInsets.all(16.0),
-            child: Text(
-              'Public Listing',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.public, color: Colors.blue),
-            title: const Text('Public Profile & Discoverability'),
-            subtitle: const Text('Manage your search listing and availability'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const DoctorDiscoverabilityScreen()),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.schedule, color: Colors.deepPurple),
-            title: const Text('Slot Management'),
-            subtitle: const Text('Configure working days, timings, and slot rules'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const SlotManagementScreen()),
-              );
-            },
-          ),
-          const Divider(),
+                    // Public Profile & Discoverability
+                    const SectionHeader(title: 'Public Listing'),
+                    const SizedBox(height: AppSpacing.sm),
+                    ListTile(
+                      leading: const Icon(Icons.public, color: AppColors.primary),
+                      title: const Text('Public Profile & Discoverability'),
+                      subtitle: const Text(
+                        'Manage your search listing and availability',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                const DoctorDiscoverabilityScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.schedule,
+                        color: AppColors.secondary,
+                      ),
+                      title: const Text('Slot Management'),
+                      subtitle: const Text(
+                        'Configure working days, timings, and slot rules',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const SlotManagementScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    const Divider(height: AppSpacing.xl),
 
-                    _buildSectionHeader('Doctor Profile', Icons.person),
+                    const SectionHeader(title: 'Doctor Profile'),
+                    const SizedBox(height: AppSpacing.sm),
                     _buildTextField(_doctorNameCtrl, 'Doctor Name', true),
-                    _buildTextField(_qualificationCtrl, 'Qualifications (e.g., MBBS, MD)', true),
-                    
+                    _buildTextField(
+                      _qualificationCtrl,
+                      'Qualifications (e.g., MBBS, MD)',
+                      true,
+                    ),
+
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12.0),
                       child: DropdownButtonFormField<String>(
                         decoration: InputDecoration(
                           labelText: 'Specialization',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
-                        value: _specializationCode.isEmpty ? 'gen_med' : _specializationCode,
+                        initialValue: _specializationCode.isEmpty
+                            ? 'gen_med'
+                            : _specializationCode,
                         items: SpecializationMaster.specializations.map((s) {
                           return DropdownMenuItem<String>(
                             value: s['code'],
                             child: Text(s['label']!),
                           );
                         }).toList(),
-                        onChanged: (val) => setState(() => _specializationCode = val!),
+                        onChanged: (val) =>
+                            setState(() => _specializationCode = val!),
                       ),
                     ),
                     if (_specializationCode == 'other')
@@ -350,90 +432,231 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
                           initialValue: _customSpecialization,
                           decoration: InputDecoration(
                             labelText: 'Custom Specialization',
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ),
                           onSaved: (v) => _customSpecialization = v ?? '',
                         ),
                       ),
 
-                    _buildTextField(_regNumberCtrl, 'Registration Number', true),
-                    _buildTextField(_docPhoneCtrl, 'Doctor Phone', false, keyboardType: TextInputType.phone),
-                    _buildTextField(_docEmailCtrl, 'Doctor Email', false, keyboardType: TextInputType.emailAddress),
-                    _buildImagePicker('Signature', _signaturePath, () => _pickImage(false)),
-                    
-                    const SizedBox(height: 24),
-                    _buildSectionHeader('Clinic Profile', Icons.local_hospital),
-                    _buildTextField(_clinicNameCtrl, 'Clinic Name', true),
-                    _buildTextField(_addressCtrl, 'Clinic Address', false, maxLines: 2),
-                    _buildTextField(_clinicPhoneCtrl, 'Clinic Phone', false, keyboardType: TextInputType.phone),
-                    _buildTextField(_clinicEmailCtrl, 'Clinic Email', false, keyboardType: TextInputType.emailAddress),
-                    _buildImagePicker('Clinic Logo', _logoPath, () => _pickImage(true)),
+                    _buildTextField(
+                      _regNumberCtrl,
+                      'Registration Number',
+                      true,
+                    ),
+                    _buildTextField(
+                      _docPhoneCtrl,
+                      'Doctor Phone',
+                      false,
+                      keyboardType: TextInputType.phone,
+                    ),
+                    _buildTextField(
+                      _docEmailCtrl,
+                      'Doctor Email',
+                      false,
+                      keyboardType: TextInputType.emailAddress,
+                    ),
+                    _buildImagePicker(
+                      'Signature',
+                      _signaturePath,
+                      () => _pickImage(false),
+                    ),
 
-                    const SizedBox(height: 24),
-                    _buildSectionHeader('Prescription Customization', Icons.print),
-                    _buildTextField(_footerTextCtrl, 'Default Footer Text', false, maxLines: 2),
-                    _buildTextField(_followUpNoteCtrl, 'Default Follow-up Note', false, maxLines: 2),
-                    
+                    const SizedBox(height: AppSpacing.lg),
+                    const SectionHeader(title: 'Clinic Profile'),
+                    const SizedBox(height: AppSpacing.sm),
+                    _buildTextField(_clinicNameCtrl, 'Clinic Name', true),
+                    _buildTextField(
+                      _addressCtrl,
+                      'Clinic Address',
+                      false,
+                      maxLines: 2,
+                    ),
+                    _buildTextField(
+                      _clinicPhoneCtrl,
+                      'Clinic Phone',
+                      false,
+                      keyboardType: TextInputType.phone,
+                    ),
+                    _buildTextField(
+                      _clinicEmailCtrl,
+                      'Clinic Email',
+                      false,
+                      keyboardType: TextInputType.emailAddress,
+                    ),
+                    _buildImagePicker(
+                      'Clinic Logo',
+                      _logoPath,
+                      () => _pickImage(true),
+                    ),
+
+                    const SizedBox(height: AppSpacing.lg),
+                    const SectionHeader(title: 'Prescription Customization'),
+                    const SizedBox(height: AppSpacing.sm),
+                    _buildTextField(
+                      _footerTextCtrl,
+                      'Default Footer Text',
+                      false,
+                      maxLines: 2,
+                    ),
+                    _buildTextField(
+                      _followUpNoteCtrl,
+                      'Default Follow-up Note',
+                      false,
+                      maxLines: 2,
+                    ),
+
                     const SizedBox(height: 16),
-                    const Text('Print Layout Template', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text(
+                      'Print Layout Template',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     DropdownButton<int>(
                       isExpanded: true,
                       value: _printTemplate,
                       items: const [
-                        DropdownMenuItem(value: 0, child: Text("Minimal (Basic Fields)")),
-                        DropdownMenuItem(value: 1, child: Text("Detailed (Includes Patient Info)")),
-                        DropdownMenuItem(value: 2, child: Text("Letterhead (Space for pre-printed)")),
+                        DropdownMenuItem(
+                          value: 0,
+                          child: Text("Minimal (Basic Fields)"),
+                        ),
+                        DropdownMenuItem(
+                          value: 1,
+                          child: Text("Detailed (Includes Patient Info)"),
+                        ),
+                        DropdownMenuItem(
+                          value: 2,
+                          child: Text("Letterhead (Space for pre-printed)"),
+                        ),
                       ],
                       onChanged: (val) => setState(() => _printTemplate = val!),
                     ),
 
                     const SizedBox(height: 16),
-                    const Text('Default Print Language', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text(
+                      'Default Print Language',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     DropdownButton<String>(
                       isExpanded: true,
                       value: _defaultPrintLanguage,
                       items: const [
                         DropdownMenuItem(value: 'en', child: Text("English")),
-                        DropdownMenuItem(value: 'hi', child: Text("Hindi (हिन्दी)")),
-                        DropdownMenuItem(value: 'bn', child: Text("Bengali (বাংলা)")),
+                        DropdownMenuItem(
+                          value: 'hi',
+                          child: Text("Hindi (हिन्दी)"),
+                        ),
+                        DropdownMenuItem(
+                          value: 'bn',
+                          child: Text("Bengali (বাংলা)"),
+                        ),
                       ],
-                      onChanged: (val) => setState(() => _defaultPrintLanguage = val!),
+                      onChanged: (val) =>
+                          setState(() => _defaultPrintLanguage = val!),
                     ),
 
                     const SizedBox(height: 16),
-                    const Text('Include on Prescription:', style: TextStyle(fontWeight: FontWeight.bold)),
-                    _buildSwitch('Patient ID', _showPatientId, (v) => setState(() => _showPatientId = v)),
-                    _buildSwitch('Date', _showDate, (v) => setState(() => _showDate = v)),
-                    _buildSwitch('Age', _showAge, (v) => setState(() => _showAge = v)),
-                    _buildSwitch('Sex', _showSex, (v) => setState(() => _showSex = v)),
-                    _buildSwitch('Patient Contact', _showContact, (v) => setState(() => _showContact = v)),
-                    _buildSwitch('Generic Name', _showGenericName, (v) => setState(() => _showGenericName = v)),
-                    _buildSwitch('Medicine Instructions', _showInstructions, (v) => setState(() => _showInstructions = v)),
-                    _buildSwitch('Doctor Signature', _showSignature, (v) => setState(() => _showSignature = v)),
-                    
-                    const SizedBox(height: 24),
-                    _buildSectionHeader('AI & Cloud Services', Icons.cloud),
+                    const Text(
+                      'Include on Prescription:',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    _buildSwitch(
+                      'Patient ID',
+                      _showPatientId,
+                      (v) => setState(() => _showPatientId = v),
+                    ),
+                    _buildSwitch(
+                      'Date',
+                      _showDate,
+                      (v) => setState(() => _showDate = v),
+                    ),
+                    _buildSwitch(
+                      'Age',
+                      _showAge,
+                      (v) => setState(() => _showAge = v),
+                    ),
+                    _buildSwitch(
+                      'Sex',
+                      _showSex,
+                      (v) => setState(() => _showSex = v),
+                    ),
+                    _buildSwitch(
+                      'Patient Contact',
+                      _showContact,
+                      (v) => setState(() => _showContact = v),
+                    ),
+                    _buildSwitch(
+                      'Generic Name',
+                      _showGenericName,
+                      (v) => setState(() => _showGenericName = v),
+                    ),
+                    _buildSwitch(
+                      'Medicine Instructions',
+                      _showInstructions,
+                      (v) => setState(() => _showInstructions = v),
+                    ),
+                    _buildSwitch(
+                      'Doctor Signature',
+                      _showSignature,
+                      (v) => setState(() => _showSignature = v),
+                    ),
+
+                    const SizedBox(height: AppSpacing.lg),
+                    if (kDebugMode) ...[
+                      const SectionHeader(title: 'Developer Tools'),
+                      const SizedBox(height: AppSpacing.sm),
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 12.0),
+                        child: Text(
+                          'Phase 29: Local Integration Simulator - Test the contract layer by injecting sample payloads without building the patient app.',
+                          style: TextStyle(color: Colors.grey, fontSize: 13),
+                        ),
+                      ),
+                      PrimaryButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const LocalIntegrationSimulatorScreen(),
+                            ),
+                          );
+                        },
+                        icon: Icons.developer_mode,
+                        text: 'Open Integration Simulator',
+                        backgroundColor: AppColors.warning,
+                        isFullWidth: true,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+                    const SectionHeader(title: 'AI & Cloud Services'),
+                    const SizedBox(height: AppSpacing.sm),
                     const Padding(
                       padding: EdgeInsets.only(bottom: 8.0),
-                      child: Text('Optional: Add a Google Gemini API Key to enable automated prescription translations.', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                      child: Text(
+                        'Optional: Add a Google Gemini API Key to enable automated prescription translations.',
+                        style: TextStyle(color: Colors.grey, fontSize: 13),
+                      ),
                     ),
                     TextFormField(
                       initialValue: _geminiApiKey,
                       decoration: InputDecoration(
                         labelText: 'Gemini API Key',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                         hintText: 'AIzaSy...',
                       ),
                       obscureText: true,
                       onChanged: (val) => _geminiApiKey = val.trim(),
                     ),
 
-                    const SizedBox(height: 40),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                    const SizedBox(height: AppSpacing.xl),
+                    PrimaryButton(
                       onPressed: _saveSettings,
-                      child: const Text('Save Configure Settings', style: TextStyle(fontSize: 16)),
-                    )
+                      text: 'Save Configure Settings',
+                      isFullWidth: true,
+                    ),
                   ],
                 ),
               ),
@@ -441,20 +664,13 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title, IconData icon) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
-      child: Row(
-        children: [
-          Icon(icon, color: Colors.teal),
-          const SizedBox(width: 8),
-          Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.teal)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTextField(TextEditingController controller, String label, bool isRequired, {int maxLines = 1, TextInputType keyboardType = TextInputType.text}) {
+  Widget _buildTextField(
+    TextEditingController controller,
+    String label,
+    bool isRequired, {
+    int maxLines = 1,
+    TextInputType keyboardType = TextInputType.text,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12.0),
       child: TextFormField(
@@ -465,7 +681,11 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
           labelText: label,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
         ),
-        validator: isRequired ? (value) => (value == null || value.isEmpty) ? 'This field is required' : null : null,
+        validator: isRequired
+            ? (value) => (value == null || value.isEmpty)
+                  ? 'This field is required'
+                  : null
+            : null,
       ),
     );
   }
@@ -480,22 +700,34 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
     );
   }
 
-  Widget _buildImagePicker(String label, String? currentPath, VoidCallback onPick) {
+  Widget _buildImagePicker(
+    String label,
+    String? currentPath,
+    VoidCallback onPick,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8.0),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w500))),
-          if (currentPath != null && currentPath.isNotEmpty) 
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
+          ),
+          if (currentPath != null && currentPath.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8.0),
               child: Image.file(File(currentPath), height: 40, width: 40),
             ),
-          OutlinedButton.icon(
-            onPressed: onPick, 
-            icon: const Icon(Icons.image), 
-            label: Text((currentPath == null || currentPath.isEmpty) ? 'Select Image' : 'Change')
-          )
+          SecondaryButton(
+            onPressed: onPick,
+            icon: Icons.image,
+            text: (currentPath == null || currentPath.isEmpty)
+                  ? 'Select Image'
+                  : 'Change',
+            isFullWidth: false,
+          ),
         ],
       ),
     );

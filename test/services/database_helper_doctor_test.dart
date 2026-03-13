@@ -5,9 +5,15 @@ import 'package:clinic_emr/services/database_helper.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
-  setUpAll(() {
+  setUpAll(() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() async {
+    final rawDb = await DatabaseHelper.instance.database;
+    await rawDb.delete('clinics');
+    await rawDb.delete('doctors');
   });
 
   group('DatabaseHelper Profile CRUD', () {
@@ -45,17 +51,17 @@ void main() {
         specializationCode: 'CARDIO',
         specializationLabel: 'Cardiologist',
         registrationNumber: 'MED123',
-        createdAt: DateTime.now().toIso8601String(),
-        updatedAt: DateTime.now().toIso8601String(),
+        createdAt: now,
+        updatedAt: now,
       );
 
       await db.saveDoctorProfile(doctor);
 
       final fetched = await db.getActiveDoctor();
       expect(fetched, isNotNull);
-      expect(fetched!.fullName, 'Jane Doe');
-      expect(fetched.specializationCode, 'gen_med');
-      expect(fetched.registrationNumber, 'REG1234');
+      expect(fetched!.fullName, 'Dr. Jane Smith');
+      expect(fetched.specializationCode, 'CARDIO');
+      expect(fetched.registrationNumber, 'MED123');
     });
   });
 }

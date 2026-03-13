@@ -6,9 +6,13 @@ import '../models/report.dart';
 import '../models/appointment.dart';
 import '../services/database_helper.dart';
 import '../services/audit_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/cards.dart';
 
 class RecycleBinScreen extends StatefulWidget {
-  const RecycleBinScreen({Key? key}) : super(key: key);
+  const RecycleBinScreen({super.key});
 
   @override
   State<RecycleBinScreen> createState() => _RecycleBinScreenState();
@@ -18,6 +22,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   bool _isLoading = true;
+  bool _hasError = false;
 
   List<Patient> _patients = [];
   List<Visit> _visits = [];
@@ -42,25 +47,29 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
   }
 
   Future<void> _loadAll() async {
-    setState(() => _isLoading = true);
-    final db = DatabaseHelper.instance;
+    setState(() { _isLoading = true; _hasError = false; });
+    try {
+      final db = DatabaseHelper.instance;
 
-    final pMaps = await db.getDeletedRecords('patients');
-    _patients = pMaps.map((m) => Patient.fromMap(m)).toList();
+      final pMaps = await db.getDeletedRecords('patients');
+      _patients = pMaps.map((m) => Patient.fromMap(m)).toList();
 
-    final vMaps = await db.getDeletedRecords('visits');
-    _visits = vMaps.map((m) => Visit.fromMap(m)).toList();
+      final vMaps = await db.getDeletedRecords('visits');
+      _visits = vMaps.map((m) => Visit.fromMap(m)).toList();
 
-    final iMaps = await db.getDeletedRecords('invoices');
-    _invoices = iMaps.map((m) => Invoice.fromMap(m)).toList();
+      final iMaps = await db.getDeletedRecords('invoices');
+      _invoices = iMaps.map((m) => Invoice.fromMap(m)).toList();
 
-    final rMaps = await db.getDeletedRecords('reports');
-    _reports = rMaps.map((m) => Report.fromMap(m)).toList();
+      final rMaps = await db.getDeletedRecords('reports');
+      _reports = rMaps.map((m) => Report.fromMap(m)).toList();
 
-    final aMaps = await db.getDeletedRecords('appointments');
-    _appointments = aMaps.map((m) => Appointment.fromMap(m)).toList();
+      final aMaps = await db.getDeletedRecords('appointments');
+      _appointments = aMaps.map((m) => Appointment.fromMap(m)).toList();
 
-    if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
+    } catch (_) {
+      if (mounted) setState(() { _isLoading = false; _hasError = true; });
+    }
   }
 
   Future<bool> _confirmAction(String title, String message) async {
@@ -70,10 +79,10 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
         title: Text(title),
         content: Text(message),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          GhostButton(onPressed: () => Navigator.pop(ctx, false), text: 'Cancel'),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
             child: const Text('Confirm'),
           ),
         ],
@@ -84,7 +93,8 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
   Future<void> _restore(String table, String idColumn, int id, String entityType, String name) async {
     await DatabaseHelper.instance.restoreRecord(table, idColumn, id);
     await AuditService.logRestore(entityType, id, 'Restored $name');
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$name restored')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$name restored')));
     _loadAll();
   }
 
@@ -100,7 +110,8 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
       entityType: entityType, entityId: id,
       action: 'permanent_delete', summary: 'Permanently deleted $name',
     );
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$name permanently deleted')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$name permanently deleted')));
     _loadAll();
   }
 
@@ -125,7 +136,25 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : TabBarView(
+          : _hasError
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                        const SizedBox(height: 16),
+                        const Text('Could not load recycle bin', style: TextStyle(fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 8),
+                        const Text('Try again after a moment.', textAlign: TextAlign.center),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(onPressed: _loadAll, icon: const Icon(Icons.refresh), label: const Text('Retry')),
+                      ],
+                    ),
+                  ),
+                )
+              : TabBarView(
               controller: _tabController,
               children: [
                 _buildPatientsList(),
@@ -139,13 +168,10 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
   }
 
   Widget _emptyMessage(String type) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.delete_outline, size: 64, color: Colors.grey.shade300),
-        const SizedBox(height: 12),
-        Text('No deleted $type', style: TextStyle(fontSize: 16, color: Colors.grey.shade500)),
-      ],
+    child: EmptyStateCard(
+      icon: Icons.delete_outline,
+      title: 'No Data',
+      message: 'No deleted $type',
     ),
   );
 
@@ -154,12 +180,12 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          icon: const Icon(Icons.restore, color: Colors.green),
+          icon: const Icon(Icons.restore, color: AppColors.success),
           tooltip: 'Restore',
           onPressed: () => _restore(table, idCol, id, type, name),
         ),
         IconButton(
-          icon: const Icon(Icons.delete_forever, color: Colors.red),
+          icon: const Icon(Icons.delete_forever, color: AppColors.error),
           tooltip: 'Delete Forever',
           onPressed: () => _permDelete(table, idCol, id, type, name),
         ),
@@ -173,13 +199,16 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
       itemCount: _patients.length,
       itemBuilder: (_, i) {
         final p = _patients[i];
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: ListTile(
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+          child: DashboardCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
             leading: const CircleAvatar(child: Icon(Icons.person)),
             title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text('${p.age} yrs • ${p.sex} • ${p.phone}'),
             trailing: _actionButtons('patients', 'patient_id', p.patientId!, 'patient', p.name),
+            ),
           ),
         );
       },
@@ -192,13 +221,16 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
       itemCount: _visits.length,
       itemBuilder: (_, i) {
         final v = _visits[i];
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: ListTile(
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+          child: DashboardCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
             leading: const CircleAvatar(child: Icon(Icons.medical_services)),
             title: Text('Visit #${v.visitId}', style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text('${v.date.split('T').first} — ${v.diagnosis}'),
             trailing: _actionButtons('visits', 'visit_id', v.visitId!, 'visit', 'Visit #${v.visitId}'),
+            ),
           ),
         );
       },
@@ -211,13 +243,16 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
       itemCount: _invoices.length,
       itemBuilder: (_, i) {
         final inv = _invoices[i];
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: ListTile(
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+          child: DashboardCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
             leading: const CircleAvatar(child: Icon(Icons.receipt)),
             title: Text('Invoice #${inv.id}', style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text('${inv.invoiceDate} — ₹${inv.totalAmount.toStringAsFixed(0)}'),
             trailing: _actionButtons('invoices', 'id', inv.id!, 'invoice', 'Invoice #${inv.id}'),
+            ),
           ),
         );
       },
@@ -230,13 +265,16 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
       itemCount: _reports.length,
       itemBuilder: (_, i) {
         final r = _reports[i];
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: ListTile(
-            leading: CircleAvatar(child: Icon(r.isImage ? Icons.image : Icons.picture_as_pdf)),
-            title: Text(Report.categoryLabel(r.category), style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text(r.date.split('T').first),
-            trailing: _actionButtons('reports', 'report_id', r.reportId!, 'report', Report.categoryLabel(r.category)),
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+          child: DashboardCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              leading: CircleAvatar(child: Icon(r.isImage ? Icons.image : Icons.picture_as_pdf)),
+              title: Text(Report.categoryLabel(r.category), style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(r.date.split('T').first),
+              trailing: _actionButtons('reports', 'report_id', r.reportId!, 'report', Report.categoryLabel(r.category)),
+            ),
           ),
         );
       },
@@ -249,13 +287,16 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
       itemCount: _appointments.length,
       itemBuilder: (_, i) {
         final a = _appointments[i];
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: ListTile(
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+          child: DashboardCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
             leading: const CircleAvatar(child: Icon(Icons.calendar_today)),
             title: Text('${a.appointmentDate} ${a.appointmentTime}', style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text(a.reason ?? 'No reason'),
             trailing: _actionButtons('appointments', 'id', a.id!, 'appointment', 'Appt ${a.appointmentDate}'),
+            ),
           ),
         );
       },

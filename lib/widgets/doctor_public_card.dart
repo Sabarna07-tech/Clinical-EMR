@@ -9,11 +9,11 @@ class DoctorPublicCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   const DoctorPublicCard({
-    Key? key,
+    super.key,
     required this.doctor,
     this.clinic,
     this.onTap,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +44,7 @@ class DoctorPublicCard extends StatelessWidget {
                   // Profile Photo Placeholder
                   CircleAvatar(
                     radius: 32,
-                    backgroundColor: Theme.of(context).primaryColor.withOpacity(0.1),
+                    backgroundColor: Theme.of(context).primaryColor.withValues(alpha: 0.1),
                     child: doctor.profilePhotoPath != null && doctor.profilePhotoPath!.isNotEmpty
                         ? const Icon(Icons.person, size: 32) // In a real app, use Image.file/network
                         : Text(
@@ -82,7 +82,7 @@ class DoctorPublicCard extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: Theme.of(context).primaryColor.withOpacity(0.1),
+                            color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(

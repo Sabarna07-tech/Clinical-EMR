@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import '../models/appointment.dart';
 import '../services/database_helper.dart';
 import '../services/notification_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/cards.dart';
 
 class AddAppointmentScreen extends StatefulWidget {
   final int patientId;
@@ -9,11 +13,11 @@ class AddAppointmentScreen extends StatefulWidget {
   final int? followUpFromVisitId;
 
   const AddAppointmentScreen({
-    Key? key,
+    super.key,
     required this.patientId,
     required this.patientName,
     this.followUpFromVisitId,
-  }) : super(key: key);
+  });
 
   @override
   State<AddAppointmentScreen> createState() => _AddAppointmentScreenState();
@@ -110,7 +114,7 @@ class _AddAppointmentScreenState extends State<AddAppointmentScreen> {
         title: const Text('Book Appointment'),
       ),
       body: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Form(
           key: _formKey,
           child: ListView(
@@ -119,27 +123,29 @@ class _AddAppointmentScreenState extends State<AddAppointmentScreen> {
                 'Patient: ${widget.patientName}',
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               
               // Date Picker
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text('Date: ${_selectedDate.toLocal().toString().split(' ')[0]}'),
-                trailing: const Icon(Icons.calendar_today, color: Colors.teal),
-                onTap: _pickDate,
+              DashboardCard(
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  title: Text('Date: ${_selectedDate.toLocal().toString().split(' ')[0]}'),
+                  trailing: const Icon(Icons.calendar_today, color: AppColors.primary),
+                  onTap: _pickDate,
+                ),
               ),
-              const Divider(),
+              const SizedBox(height: AppSpacing.sm),
               
               // Time Picker
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text('Time: ${_selectedTime.format(context)}'),
-                trailing: const Icon(Icons.access_time, color: Colors.teal),
-                onTap: _pickTime,
+              DashboardCard(
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  title: Text('Time: ${_selectedTime.format(context)}'),
+                  trailing: const Icon(Icons.access_time, color: AppColors.primary),
+                  onTap: _pickTime,
+                ),
               ),
-              const Divider(),
-
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               TextFormField(
                 controller: _reasonController,
                 decoration: const InputDecoration(
@@ -162,15 +168,12 @@ class _AddAppointmentScreenState extends State<AddAppointmentScreen> {
                 textInputAction: TextInputAction.done,
               ),
               
-              const SizedBox(height: 32),
-              ElevatedButton.icon(
+              const SizedBox(height: AppSpacing.xl),
+              PrimaryButton(
                 onPressed: _saveAppointment,
-                icon: const Icon(Icons.save),
-                label: const Text('Confirm Appointment'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  textStyle: const TextStyle(fontSize: 18),
-                ),
+                icon: Icons.save,
+                text: 'Confirm Appointment',
+                isFullWidth: true,
               ),
             ],
           ),

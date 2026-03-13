@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import '../services/security_service.dart';
 import '../services/database_helper.dart';
+import '../theme/app_colors.dart';
 import 'home_screen.dart';
 import 'doctor_onboarding_screen.dart';
 
 class PinLockScreen extends StatefulWidget {
   final bool isSettingPin;
 
-  const PinLockScreen({Key? key, this.isSettingPin = false}) : super(key: key);
+  const PinLockScreen({super.key, this.isSettingPin = false});
 
   @override
   State<PinLockScreen> createState() => _PinLockScreenState();
@@ -45,18 +46,27 @@ class _PinLockScreenState extends State<PinLockScreen> {
   }
 
   Future<void> _navigateNext() async {
-    final doctor = await DatabaseHelper.instance.getActiveDoctor();
-    if (!mounted) return;
-    
-    if (doctor == null) {
+    try {
+      final doctor = await DatabaseHelper.instance.getActiveDoctor();
+      if (!mounted) return;
+      
+      if (doctor == null) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const DoctorOnboardingScreen()),
+        );
+      } else {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+        );
+      }
+    } catch (e) {
+      // Database or schema issue — route to onboarding as safe fallback
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const DoctorOnboardingScreen()),
-      );
-    } else {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
       );
     }
   }
@@ -109,7 +119,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.teal,
+      backgroundColor: AppColors.primary,
       body: SafeArea(
         child: _isCheckingBiometrics 
           ? const Center(
@@ -128,14 +138,31 @@ class _PinLockScreenState extends State<PinLockScreen> {
           : Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.lock, size: 80, color: Colors.white),
-                const SizedBox(height: 24),
+                // PulseDesk Logo
+                Container(
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 16, offset: const Offset(0, 4)),
+                    ],
+                  ),
+                  padding: const EdgeInsets.all(12),
+                  child: Image.asset('assets/images/pulsedesk_logo.png', fit: BoxFit.contain),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'PulseDesk',
+                  style: TextStyle(fontSize: 26, color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                ),
+                const SizedBox(height: 4),
                 Text(
                   widget.isSettingPin ? 'Set Your App PIN' : 'Enter App PIN',
-                  style: const TextStyle(
-                    fontSize: 24,
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: Colors.white.withValues(alpha: 0.85),
                   ),
                 ),
                 const SizedBox(height: 32),
@@ -151,7 +178,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
                         shape: BoxShape.circle,
                         color: index < _pin.length
                             ? Colors.white
-                            : Colors.white.withOpacity(0.3),
+                            : Colors.white.withValues(alpha: 0.3),
                       ),
                     ),
                   ),
@@ -216,7 +243,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: Colors.white.withOpacity(0.5), width: 1),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 1),
         ),
         child: Text(
           number,

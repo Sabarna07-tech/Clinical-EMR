@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SettingsService {
@@ -13,6 +14,7 @@ class SettingsService {
   static const String _keyFooterText = 'footer_text';
   static const String _keyFollowUpNote = 'follow_up_note';
   static const String _keyLocale = 'app_locale';
+  static const String _keyThemeMode = 'app_theme_mode';
 
   // Print Config Keys
   static const String _keyShowPatientId = 'show_patient_id';
@@ -28,6 +30,27 @@ class SettingsService {
   static const String _keyPrintTemplate = 'print_template';
   static const String _keyDefaultPrintLanguage = 'default_print_language';
   static const String _keyGeminiApiKey = 'gemini_api_key';
+
+  // --- Theme Settings ---
+
+  static Future<ThemeMode> getThemeMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    switch (prefs.getString(_keyThemeMode)) {
+      case 'light': return ThemeMode.light;
+      case 'dark': return ThemeMode.dark;
+      default: return ThemeMode.system;
+    }
+  }
+
+  static Future<void> setThemeMode(ThemeMode mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = mode == ThemeMode.dark
+        ? 'dark'
+        : mode == ThemeMode.light
+            ? 'light'
+            : 'system';
+    await prefs.setString(_keyThemeMode, value);
+  }
 
   // --- Locale Settings ---
 

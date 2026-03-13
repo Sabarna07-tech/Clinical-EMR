@@ -4,10 +4,14 @@ import '../models/doctor.dart';
 import '../models/clinic.dart';
 import '../services/database_helper.dart';
 import '../services/audit_service.dart';
+import '../theme/app_spacing.dart';
+import '../widgets/common/buttons.dart';
+import '../widgets/common/cards.dart';
+import '../widgets/common/typography.dart';
 import '../widgets/doctor_public_card.dart';
 
 class DoctorDiscoverabilityScreen extends StatefulWidget {
-  const DoctorDiscoverabilityScreen({Key? key}) : super(key: key);
+  const DoctorDiscoverabilityScreen({super.key});
 
   @override
   State<DoctorDiscoverabilityScreen> createState() => _DoctorDiscoverabilityScreenState();
@@ -231,18 +235,19 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
           padding: const EdgeInsets.all(16),
           children: [
             // Preview Header
-            const Text('Live Preview', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 8),
+            const SectionHeader(title: 'Live Preview'),
+            const SizedBox(height: AppSpacing.sm),
             IgnorePointer(
               child: DoctorPublicCard(
                 doctor: _getPreviewDoctor(_currentDoctor!),
                 clinic: _getPreviewClinic(_currentClinic!),
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.lg),
 
             // Toggle Switches
-            Card(
+            DashboardCard(
+              padding: EdgeInsets.zero,
               child: SwitchListTile(
                 title: const Text('Make Profile Discoverable', style: TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: const Text('Allows patients to search and find you via public listings.'),
@@ -252,11 +257,11 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
                 },
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
 
             // Doctor Settings
-            const Text('Doctor Information', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 8),
+            const SectionHeader(title: 'Doctor Information'),
+            const SizedBox(height: AppSpacing.sm),
             TextFormField(
               controller: _displayNameCtrl,
               decoration: const InputDecoration(labelText: 'Display Name (e.g. Dr. John D) *', border: OutlineInputBorder()),
@@ -283,9 +288,9 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
               onChanged: (_) => setState(() {}),
             ),
 
-            const SizedBox(height: 24),
-            const Text('Consultation Preferences', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.lg),
+            const SectionHeader(title: 'Consultation Preferences'),
+            const SizedBox(height: AppSpacing.sm),
             SwitchListTile(
               title: const Text('Accepting New Patients'),
               contentPadding: EdgeInsets.zero,
@@ -294,7 +299,7 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
             ),
             DropdownButtonFormField<String>(
               decoration: const InputDecoration(labelText: 'Consultation Modes', border: OutlineInputBorder()),
-              value: _consultationMode,
+              initialValue: _consultationMode,
               items: const [
                 DropdownMenuItem(value: 'in_person', child: Text('In-Person Only')),
                 DropdownMenuItem(value: 'teleconsult', child: Text('Teleconsult Only')),
@@ -303,9 +308,9 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
               onChanged: (val) => setState(() => _consultationMode = val ?? 'in_person'),
             ),
 
-            const SizedBox(height: 24),
-            const Text('Languages Spoken', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.lg),
+            const SectionHeader(title: 'Languages Spoken'),
+            const SizedBox(height: AppSpacing.sm),
             Row(
               children: [
                 Expanded(
@@ -318,9 +323,10 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
                   ),
                 ),
                 const SizedBox(width: 8),
-                ElevatedButton(
+                PrimaryButton(
                   onPressed: _addLanguage,
-                  child: const Text('Add'),
+                  text: 'Add',
+                  isFullWidth: false,
                 )
               ],
             ),
@@ -333,9 +339,9 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
               )).toList(),
             ),
 
-            const SizedBox(height: 24),
-            const Text('Clinic Listing Information', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.lg),
+            const SectionHeader(title: 'Clinic Listing Information'),
+            const SizedBox(height: AppSpacing.sm),
             TextFormField(
               controller: _mapAddressCtrl,
               decoration: const InputDecoration(labelText: 'Map Display Address', border: OutlineInputBorder()),

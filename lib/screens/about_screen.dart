@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../services/demo_data_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_radius.dart';
+import '../widgets/common/cards.dart';
+import '../widgets/common/typography.dart';
 
 class AboutScreen extends StatefulWidget {
-  const AboutScreen({Key? key}) : super(key: key);
+  const AboutScreen({super.key});
 
   @override
   State<AboutScreen> createState() => _AboutScreenState();
@@ -81,7 +87,8 @@ class _AboutScreenState extends State<AboutScreen> {
                 'Backup & restore',
                 'PIN lock security',
                 'Multi-tenant schema preparation',
-                'Demo data seeding',
+                'AI-assisted clinical workflows',
+                'Remote monitoring & communications',
               ]),
             ],
           ),
@@ -96,85 +103,220 @@ class _AboutScreenState extends State<AboutScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('About')),
+      appBar: AppBar(title: const Text('About PulseDesk')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         children: [
-          // App header
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  const Icon(Icons.local_hospital, size: 64, color: Colors.teal),
-                  const SizedBox(height: 12),
-                  const Text('Clinic EMR', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Version $_version (Build $_buildNumber)',
-                    style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Lightweight Electronic Medical Records\nfor Single-Doctor Clinics',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Actions
-          Card(
+          // ── App Header ──
+          DashboardCard(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxl, horizontal: AppSpacing.xl),
             child: Column(
               children: [
-                ListTile(
-                  leading: const Icon(Icons.history, color: Colors.teal),
-                  title: const Text('View Changelog'),
-                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                  onTap: _showChangelog,
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: Icon(
-                    Icons.science,
-                    color: _seeding ? Colors.grey : Colors.orange,
+                Container(
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(color: AppColors.primary.withValues(alpha: 0.18), blurRadius: 20, offset: const Offset(0, 6)),
+                    ],
                   ),
-                  title: const Text('Load Demo Data'),
-                  subtitle: const Text('Adds sample records for testing'),
-                  trailing: _seeding
-                      ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.arrow_forward_ios, size: 16),
-                  onTap: _seeding ? null : _seedDemo,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Image.asset('assets/images/pulsedesk_logo.png', fit: BoxFit.cover),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const Text('PulseDesk', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, letterSpacing: 0.3)),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  'v$_version  •  Build $_buildNumber',
+                  style: const TextStyle(fontSize: 13, color: AppColors.textTertiary, fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.08),
+                    borderRadius: AppRadius.pillBorder,
+                  ),
+                  child: const Text(
+                    'Lightweight EMR for Single-Doctor Clinics',
+                    style: TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
 
-          // Info
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text('Features', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  SizedBox(height: 8),
-                  _FeatureItem(icon: Icons.people, text: 'Patient Management'),
-                  _FeatureItem(icon: Icons.medical_services, text: 'Visit & Prescription'),
-                  _FeatureItem(icon: Icons.picture_as_pdf, text: 'PDF Prescriptions'),
-                  _FeatureItem(icon: Icons.calendar_month, text: 'Appointment Scheduling'),
-                  _FeatureItem(icon: Icons.receipt_long, text: 'Billing & Receipts'),
-                  _FeatureItem(icon: Icons.attach_file, text: 'Reports & Attachments'),
-                  _FeatureItem(icon: Icons.analytics, text: 'Analytics Dashboard'),
-                  _FeatureItem(icon: Icons.backup, text: 'Backup & Restore'),
-                  _FeatureItem(icon: Icons.lock, text: 'PIN Lock Security'),
+          // ── Quick Actions ──
+          DashboardCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.history, color: AppColors.primary),
+                  title: const Text('View Changelog'),
+                  trailing: const Icon(Icons.chevron_right, size: 20, color: AppColors.textTertiary),
+                  onTap: _showChangelog,
+                ),
+                if (kDebugMode) ...[
+                  const Divider(height: 1, indent: AppSpacing.md, endIndent: AppSpacing.md),
+                  ListTile(
+                    leading: Icon(Icons.science, color: _seeding ? AppColors.textTertiary : AppColors.warning),
+                    title: const Text('Load Demo Data'),
+                    subtitle: const Text('Adds sample records for testing'),
+                    trailing: _seeding
+                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.chevron_right, size: 20, color: AppColors.textTertiary),
+                    onTap: _seeding ? null : _seedDemo,
+                  ),
                 ],
-              ),
+              ],
             ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+
+          // ── Contact & Support ──
+          const SectionHeader(title: 'Support'),
+          const SizedBox(height: AppSpacing.sm),
+          DashboardCard(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.infoBg,
+                        borderRadius: AppRadius.mdBorder,
+                      ),
+                      child: const Icon(Icons.support_agent, size: 20, color: AppColors.info),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Need Help?', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                          SizedBox(height: 2),
+                          Text('support@pulsedesk.app', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const Divider(height: 1),
+                const SizedBox(height: AppSpacing.sm),
+                const Text(
+                  'For bug reports, feature requests, or general inquiries, please reach out to the PulseDesk support team.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textTertiary, height: 1.5),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+
+          // ── Features ──
+          const SectionHeader(title: 'Key Features'),
+          const SizedBox(height: AppSpacing.sm),
+          DashboardCard(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+            child: Column(
+              children: const [
+                _FeatureItem(icon: Icons.people_outline, text: 'Patient Management & Profiles'),
+                _FeatureItem(icon: Icons.medical_services_outlined, text: 'Visit & Prescription Recording'),
+                _FeatureItem(icon: Icons.picture_as_pdf_outlined, text: 'Branded PDF Prescriptions & Receipts'),
+                _FeatureItem(icon: Icons.calendar_month_outlined, text: 'Appointment Scheduling & Queue'),
+                _FeatureItem(icon: Icons.receipt_long_outlined, text: 'Billing & Invoice Management'),
+                _FeatureItem(icon: Icons.monitor_heart_outlined, text: 'Remote Patient Monitoring'),
+                _FeatureItem(icon: Icons.auto_awesome_outlined, text: 'AI-Assisted Clinical Workflows'),
+                _FeatureItem(icon: Icons.analytics_outlined, text: 'Analytics Dashboard & Export'),
+                _FeatureItem(icon: Icons.backup_outlined, text: 'Backup & Restore'),
+                _FeatureItem(icon: Icons.lock_outline, text: 'PIN Lock & Biometric Security'),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+
+          // ── Legal & Disclaimers ──
+          const SectionHeader(title: 'Legal'),
+          const SizedBox(height: AppSpacing.sm),
+          _buildDisclaimerCard(
+            title: 'Intended Use',
+            icon: Icons.info_outline,
+            color: AppColors.info,
+            content: 'PulseDesk is a local-first Electronic Medical Record (EMR) workflow management tool assisting healthcare professionals. It does not replace professional clinical judgment.',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _buildDisclaimerCard(
+            title: 'AI Advisory Notice',
+            icon: Icons.auto_awesome_outlined,
+            color: AppColors.warning,
+            content: 'Any AI-generated summaries, triage suggestions, or conversation drafts are advisory only. They MUST be reviewed by the consulting physician before saving or communicating to the patient.',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _buildDisclaimerCard(
+            title: 'Data Privacy',
+            icon: Icons.shield_outlined,
+            color: AppColors.success,
+            content: 'Patient data is stored locally on this device. You are responsible for maintaining regular backups. Do not uninstall without exporting a backup first.',
+          ),
+          const SizedBox(height: AppSpacing.xl),
+
+          // ── Footer ──
+          Center(
+            child: Column(
+              children: [
+                const Text(
+                  'Made with care for doctors.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textTertiary, fontStyle: FontStyle.italic),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '© ${DateTime.now().year} PulseDesk',
+                  style: const TextStyle(fontSize: 11, color: AppColors.textTertiary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xl),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDisclaimerCard({required String title, required IconData icon, required Color color, required String content}) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.06),
+        borderRadius: AppRadius.mdBorder,
+        border: Border.all(color: color.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: color),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            content,
+            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.5),
           ),
         ],
       ),
@@ -212,12 +354,12 @@ class _FeatureItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: Colors.teal),
+          Icon(icon, size: 18, color: AppColors.primary),
           const SizedBox(width: 10),
-          Text(text, style: const TextStyle(fontSize: 13)),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
         ],
       ),
     );
