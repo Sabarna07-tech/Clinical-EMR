@@ -62,6 +62,14 @@ dependencies:
   google_generative_ai: ^0.4.7
   google_fonts: ^8.0.2
 
+  # Monorepo local packages
+  clinic_domain:
+    path: ../../packages/domain
+  clinic_ui_widgets:
+    path: ../../packages/ui_widgets
+  clinic_local_cache:
+    path: ../../packages/local_cache
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

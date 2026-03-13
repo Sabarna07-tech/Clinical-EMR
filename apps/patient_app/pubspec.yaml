@@ -1,0 +1,24 @@
+name: patient_app
+description: "PulseDesk Patient App — future patient-facing companion app."
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: ^3.11.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  clinic_domain:
+    path: ../../packages/domain
+  clinic_ui_widgets:
+    path: ../../packages/ui_widgets
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
