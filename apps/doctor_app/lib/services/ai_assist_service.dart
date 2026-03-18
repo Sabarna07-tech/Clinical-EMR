@@ -28,7 +28,7 @@ class AiAssistService {
   }
 
   /// Compresses the last N visits into a targeted timeline string and requests an AI summary.
-  Future<StructuredHistorySummary?> getPatientInsights(int patientId, {int limit = 5}) async {
+  Future<StructuredHistorySummary?> getPatientInsights(String patientId, {int limit = 5}) async {
     if (!await isAiAvailable()) return null;
 
     final visits = await DatabaseHelper.instance.getVisitsForPatient(patientId);
@@ -112,4 +112,5 @@ class AiAssistService {
     }
   }
 }
+
 

@@ -18,8 +18,8 @@ import '../widgets/common/chips.dart';
 
 
 class ReportsScreen extends StatefulWidget {
-  final int patientId;
-  final int? visitId;
+  final String patientId;
+  final String? visitId;
   final bool isEmbedded;
 
   const ReportsScreen({super.key, required this.patientId, this.visitId, this.isEmbedded = false});
@@ -32,7 +32,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   List<Report> _reports = [];
   bool _isLoading = true;
   String _categoryFilter = 'all';
-  int? _analyzingReportId;
+  String? _analyzingReportId;
 
   @override
   void initState() {
@@ -494,3 +494,4 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 }
+

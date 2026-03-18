@@ -1,6 +1,6 @@
 class Medicine {
-  final int? medicineId;
-  final int visitId;
+  final String? medicineId;
+  final String visitId;
   final String medicineName;
   final String dosage;
   final String frequency;
@@ -41,3 +41,4 @@ class Medicine {
     );
   }
 }
+

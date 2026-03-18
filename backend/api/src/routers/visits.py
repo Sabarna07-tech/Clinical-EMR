@@ -1,26 +1,93 @@
-"""Visits router stub."""
-from fastapi import APIRouter
-from pydantic import BaseModel
-from typing import Optional
-from datetime import datetime
+"""Visits router with strict clinic isolation."""
+from __future__ import annotations
+
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from ..models import ClinicStaff, Patient, Visit
+from ..schemas import VisitCreate, VisitResponse
 
 router = APIRouter()
 
 
-class Visit(BaseModel):
-    id: Optional[int] = None
-    patient_id: int
-    date: Optional[datetime] = None
-    chief_complaint: Optional[str] = None
-    diagnosis: Optional[str] = None
-    notes: Optional[str] = None
+@router.post("/visits", response_model=VisitResponse, status_code=status.HTTP_201_CREATED)
+def create_visit(visit_input: VisitCreate, db: Session = Depends(get_db)):
+    patient = (
+        db.query(Patient)
+        .filter(Patient.id == visit_input.patient_id, Patient.clinic_id == visit_input.clinic_id)
+        .first()
+    )
+    if not patient:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+
+    doctor = (
+        db.query(ClinicStaff)
+        .filter(
+            ClinicStaff.id == visit_input.doctor_id,
+            ClinicStaff.clinic_id == visit_input.clinic_id,
+            ClinicStaff.role == "Doctor",
+        )
+        .first()
+    )
+    if not doctor:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Doctor not found")
+
+    visit = Visit(**visit_input.model_dump())
+    db.add(visit)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Unable to create visit: {exc}",
+        ) from exc
+    db.refresh(visit)
+    return visit
 
 
-@router.get("/")
-async def list_visits():
-    return []
+@router.get("/patients/{patient_id}/visits", response_model=list[VisitResponse])
+def list_patient_visits(patient_id: UUID, clinic_id: UUID = Query(...), db: Session = Depends(get_db)):
+    patient = (
+        db.query(Patient)
+        .filter(Patient.id == patient_id, Patient.clinic_id == clinic_id)
+        .first()
+    )
+    if not patient:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+
+    visits = (
+        db.query(Visit)
+        .filter(Visit.clinic_id == clinic_id, Visit.patient_id == patient_id)
+        .order_by(Visit.visit_date.desc())
+        .all()
+    )
+    return visits
 
 
-@router.post("/", status_code=201)
-async def create_visit(visit: Visit):
-    return {**visit.model_dump(), "id": 1}
+@router.get("/patients/me/visits", response_model=list[VisitResponse])
+def list_current_patient_visits(
+    clinic_id: UUID = Query(...),
+    patient_id: UUID | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    if patient_id is None:
+        patient = db.query(Patient).filter(Patient.clinic_id == clinic_id).first()
+    else:
+        patient = (
+            db.query(Patient)
+            .filter(Patient.id == patient_id, Patient.clinic_id == clinic_id)
+            .first()
+        )
+
+    if not patient:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No patient records found for this clinic.",
+        )
+
+    return list_patient_visits(patient.id, clinic_id=clinic_id, db=db)

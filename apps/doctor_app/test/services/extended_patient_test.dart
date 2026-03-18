@@ -13,7 +13,7 @@ void main() {
     test('toMap and fromMap round-trip with all fields', () {
       final now = DateTime.now().toIso8601String();
       final patient = Patient(
-        patientId: 1,
+        patientId: '1',
         name: 'Arun Kumar',
         age: 35,
         sex: 'Male',
@@ -78,7 +78,7 @@ void main() {
 
     test('copyWith creates correct copy', () {
       final original = Patient(
-        patientId: 1,
+        patientId: '1',
         name: 'Test',
         age: 30,
         sex: 'Male',
@@ -93,7 +93,7 @@ void main() {
         preferredLanguage: 'mr',
       );
 
-      expect(updated.patientId, 1);
+      expect(updated.patientId, '1');
       expect(updated.name, 'Test');
       expect(updated.bloodGroup, 'B+');
       expect(updated.city, 'Mumbai');
@@ -106,8 +106,8 @@ void main() {
     test('toMap and fromMap round-trip', () {
       final now = DateTime.now().toIso8601String();
       final prefs = PatientPreferences(
-        id: 1,
-        patientId: 42,
+        id: '1',
+        patientId: '42',
         preferredLanguage: 'bn',
         communicationMode: 'sms',
         allowReminders: 0,
@@ -120,14 +120,14 @@ void main() {
       );
 
       final map = prefs.toMap();
-      expect(map['patient_id'], 42);
+      expect(map['patient_id'], '42');
       expect(map['preferred_language'], 'bn');
       expect(map['communication_mode'], 'sms');
       expect(map['allow_reminders'], 0);
       expect(map['consent_status'], 'granted');
 
       final restored = PatientPreferences.fromMap(map);
-      expect(restored.patientId, 42);
+      expect(restored.patientId, '42');
       expect(restored.communicationMode, 'sms');
       expect(restored.allowReminders, 0);
       expect(restored.consentStatus, 'granted');
@@ -227,7 +227,11 @@ void main() {
 
       expect(id, greaterThan(0));
 
-      final rows = await db.query('patients', where: 'patient_id = ?', whereArgs: [id]);
+      final rows = await db.query(
+        'patients',
+        where: 'patient_id = ?',
+        whereArgs: [id],
+      );
       expect(rows.first['blood_group'], 'A+');
       expect(rows.first['city'], 'Delhi');
       expect(rows.first['pincode'], '110001');
@@ -248,12 +252,25 @@ void main() {
 
       expect(id, greaterThan(0));
 
-      final rows = await db.query('patient_preferences', where: 'id = ?', whereArgs: [id]);
+      final rows = await db.query(
+        'patient_preferences',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
       expect(rows.first['communication_mode'], 'whatsapp_future');
       expect(rows.first['allow_reminders'], 0);
 
-      await db.update('patient_preferences', {'communication_mode': 'sms'}, where: 'id = ?', whereArgs: [id]);
-      final updated = await db.query('patient_preferences', where: 'id = ?', whereArgs: [id]);
+      await db.update(
+        'patient_preferences',
+        {'communication_mode': 'sms'},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      final updated = await db.query(
+        'patient_preferences',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
       expect(updated.first['communication_mode'], 'sms');
     });
   });

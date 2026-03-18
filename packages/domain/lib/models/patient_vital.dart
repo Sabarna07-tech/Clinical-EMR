@@ -1,6 +1,6 @@
 class PatientVital {
-  int? id;
-  int patientId;
+  String? id;
+  String patientId;
   String vitalType; // weight, height, blood_pressure, pulse, temperature, spo2
   double value;
   double? value2; // e.g. diastolic for blood_pressure
@@ -57,3 +57,5 @@ class PatientVital {
     isDeleted: map['is_deleted'] ?? 0,
   );
 }
+
+

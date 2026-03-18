@@ -1,6 +1,6 @@
 class PatientPreferences {
-  int? id;
-  int patientId;
+  String? id;
+  String patientId;
   String preferredLanguage;
   String communicationMode; // phone, sms, whatsapp_future, email_future, app_future
   int allowReminders; // 0 or 1
@@ -57,3 +57,5 @@ class PatientPreferences {
     );
   }
 }
+
+

@@ -18,10 +18,12 @@ class RecordIntakeCenterScreen extends StatefulWidget {
   const RecordIntakeCenterScreen({super.key});
 
   @override
-  State<RecordIntakeCenterScreen> createState() => _RecordIntakeCenterScreenState();
+  State<RecordIntakeCenterScreen> createState() =>
+      _RecordIntakeCenterScreenState();
 }
 
-class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen> with SingleTickerProviderStateMixin {
+class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   List<InboundRecord> _pendingRecords = [];
   List<InboundRecord> _linkedRecords = [];
@@ -51,14 +53,22 @@ class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen> wit
 
   Future<void> _loadRecords() async {
     setState(() => _isLoading = true);
-    final pending = await DatabaseHelper.instance.getInboundRecords(status: 'pending');
-    final linked = await DatabaseHelper.instance.getInboundRecords(status: 'linked');
+    final pending = await DatabaseHelper.instance.getInboundRecords(
+      status: 'pending',
+    );
+    final linked = await DatabaseHelper.instance.getInboundRecords(
+      status: 'linked',
+    );
     final archivedRej = await DatabaseHelper.instance.getInboundRecords();
-    
+
     _pendingRecords = pending;
     _linkedRecords = linked;
-    _archivedRecords = archivedRej.where((r) => r.reviewStatus == 'rejected' || r.reviewStatus == 'archived').toList();
-    
+    _archivedRecords = archivedRej
+        .where(
+          (r) => r.reviewStatus == 'rejected' || r.reviewStatus == 'archived',
+        )
+        .toList();
+
     if (mounted) setState(() => _isLoading = false);
   }
 
@@ -70,9 +80,13 @@ class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen> wit
 
   List<InboundRecord> _filterRecords(List<InboundRecord> records) {
     return records.where((r) {
-      final matchesCategory = _selectedCategory == 'All' || r.category == _selectedCategory;
+      final matchesCategory =
+          _selectedCategory == 'All' || r.category == _selectedCategory;
       final query = _searchQuery.toLowerCase();
-      final matchesSearch = query.isEmpty || r.title.toLowerCase().contains(query) || (r.extractedSummary?.toLowerCase().contains(query) ?? false);
+      final matchesSearch =
+          query.isEmpty ||
+          r.title.toLowerCase().contains(query) ||
+          (r.extractedSummary?.toLowerCase().contains(query) ?? false);
       return matchesCategory && matchesSearch;
     }).toList();
   }
@@ -85,15 +99,24 @@ class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen> wit
       sourceType: 'patient_app',
       createdAt: now,
       updatedAt: now,
-      payloadJson: jsonEncode({'note': 'Uploaded from mock patient app simulation'}),
-      extractedSummary: 'Draft summary: Hemoglobin 14.2 g/dL. Everything looks normal.',
+      payloadJson: jsonEncode({
+        'note': 'Uploaded from mock patient app simulation',
+      }),
+      extractedSummary:
+          'Draft summary: Hemoglobin 14.2 g/dL. Everything looks normal.',
       tags: 'blood, routine',
     );
     await DatabaseHelper.instance.insertInboundRecord(mockRecord);
-    await AuditService.logCreate('inbound_record', 0, 'Simulated mock patient upload');
+    await AuditService.logCreate(
+      'inbound_record',
+      '0',
+      'Simulated mock patient upload',
+    );
     _loadRecords();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Mock record injected to queue!')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Mock record injected to queue!')),
+      );
     }
   }
 
@@ -101,7 +124,9 @@ class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen> wit
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => DraggableScrollableSheet(
         initialChildSize: 0.9,
         minChildSize: 0.5,
@@ -122,7 +147,9 @@ class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen> wit
     if (filtered.isEmpty) {
       return Center(
         child: Text(
-          _searchQuery.isEmpty ? 'No records found.' : 'No records match your search.',
+          _searchQuery.isEmpty
+              ? 'No records found.'
+              : 'No records match your search.',
           style: const TextStyle(fontSize: 16, color: Colors.grey),
         ),
       );
@@ -138,16 +165,28 @@ class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen> wit
             contentPadding: const EdgeInsets.all(AppSpacing.md),
             leading: CircleAvatar(
               backgroundColor: _getCategoryColor(record.category),
-              child: Icon(_getCategoryIcon(record.category), color: Colors.white),
+              child: Icon(
+                _getCategoryIcon(record.category),
+                color: Colors.white,
+              ),
             ),
-            title: Text(record.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+            title: Text(
+              record.title,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 4),
-                Text('Date: ${record.createdAt.split('T').first}', style: const TextStyle(fontSize: 12)),
-                if (record.patientId != null) 
-                  Text('Linked Patient ID: ${record.patientId}', style: const TextStyle(fontSize: 12, color: Colors.teal)),
+                Text(
+                  'Date: ${record.createdAt.split('T').first}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                if (record.patientId != null)
+                  Text(
+                    'Linked Patient ID: ${record.patientId}',
+                    style: const TextStyle(fontSize: 12, color: Colors.teal),
+                  ),
                 const SizedBox(height: 4),
                 Row(
                   children: [
@@ -158,7 +197,9 @@ class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen> wit
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     PillFilterChip(
-                      label: record.sourceType.replaceAll('_', ' ').toUpperCase(),
+                      label: record.sourceType
+                          .replaceAll('_', ' ')
+                          .toUpperCase(),
                       isSelected: true,
                       onSelected: (_) {},
                     ),
@@ -176,27 +217,43 @@ class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen> wit
 
   IconData _getCategoryIcon(String category) {
     switch (category) {
-      case 'lab_test': return Icons.science;
-      case 'prescription': return Icons.medication;
-      case 'scan': return Icons.broken_image;
-      case 'discharge_summary': return Icons.summarize;
-      case 'vaccination': return Icons.vaccines;
-      case 'consultation_note': return Icons.note_alt;
-      case 'invoice': return Icons.receipt;
-      default: return Icons.description;
+      case 'lab_test':
+        return Icons.science;
+      case 'prescription':
+        return Icons.medication;
+      case 'scan':
+        return Icons.broken_image;
+      case 'discharge_summary':
+        return Icons.summarize;
+      case 'vaccination':
+        return Icons.vaccines;
+      case 'consultation_note':
+        return Icons.note_alt;
+      case 'invoice':
+        return Icons.receipt;
+      default:
+        return Icons.description;
     }
   }
 
   Color _getCategoryColor(String category) {
     switch (category) {
-      case 'lab_test': return AppColors.primary;
-      case 'prescription': return AppColors.secondary;
-      case 'scan': return Colors.purple;
-      case 'discharge_summary': return AppColors.warning;
-      case 'vaccination': return AppColors.success;
-      case 'consultation_note': return Colors.indigo;
-      case 'invoice': return AppColors.textTertiary;
-      default: return Colors.blueGrey;
+      case 'lab_test':
+        return AppColors.primary;
+      case 'prescription':
+        return AppColors.secondary;
+      case 'scan':
+        return Colors.purple;
+      case 'discharge_summary':
+        return AppColors.warning;
+      case 'vaccination':
+        return AppColors.success;
+      case 'consultation_note':
+        return Colors.indigo;
+      case 'invoice':
+        return AppColors.textTertiary;
+      default:
+        return Colors.blueGrey;
     }
   }
 
@@ -217,20 +274,41 @@ class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen> wit
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16.0,
+                  vertical: 8.0,
+                ),
                 child: Row(
                   children: [
                     Expanded(
                       flex: 2,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(8)),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surface,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<String>(
                             value: _selectedCategory,
                             isExpanded: true,
-                            items: _categories.map((c) => DropdownMenuItem(value: c, child: Text(c == 'All' ? 'All Categories' : c.replaceAll('_', ' ').toUpperCase(), style: const TextStyle(fontSize: 14)))).toList(),
-                            onChanged: (v) => setState(() => _selectedCategory = v ?? 'All'),
+                            items: _categories
+                                .map(
+                                  (c) => DropdownMenuItem(
+                                    value: c,
+                                    child: Text(
+                                      c == 'All'
+                                          ? 'All Categories'
+                                          : c
+                                                .replaceAll('_', ' ')
+                                                .toUpperCase(),
+                                      style: const TextStyle(fontSize: 14),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) =>
+                                setState(() => _selectedCategory = v ?? 'All'),
                           ),
                         ),
                       ),
@@ -239,7 +317,10 @@ class _RecordIntakeCenterScreenState extends State<RecordIntakeCenterScreen> wit
                     Expanded(
                       flex: 3,
                       child: Container(
-                        decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(8)),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surface,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                         child: TextField(
                           decoration: const InputDecoration(
                             hintText: 'Search...',
@@ -314,7 +395,9 @@ class _RecordDetailSheetState extends State<_RecordDetailSheet> {
   Future<void> _loadLinkedPatient() async {
     if (_record.patientId != null) {
       final patients = await DatabaseHelper.instance.getAllPatients();
-      final found = patients.where((p) => p.patientId == _record.patientId).toList();
+      final found = patients
+          .where((p) => p.patientId == _record.patientId)
+          .toList();
       if (found.isNotEmpty && mounted) {
         setState(() => _linkedPatient = found.first);
       }
@@ -325,21 +408,25 @@ class _RecordDetailSheetState extends State<_RecordDetailSheet> {
     final aiService = AiAssistService();
     if (!await aiService.isAiAvailable()) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Configure Gemini API Key to use AI.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Configure Gemini API Key to use AI.')),
+      );
       return;
     }
 
     setState(() => _isGeneratingSummary = true);
 
     try {
-      final rawContext = "Title: ${_record.title}\nPayload: ${_record.payloadJson}\nTags: ${_record.tags ?? ''}";
+      final rawContext =
+          "Title: ${_record.title}\nPayload: ${_record.payloadJson}\nTags: ${_record.tags ?? ''}";
       final draft = await aiService.getRecordTriageDraft(rawContext);
-      
+
       if (draft != null) {
-        final generatedText = "AI Triage Category: ${draft.category.toUpperCase()}\nDate found: ${draft.date}\nKey Terms: ${draft.keyTerms.join(', ')}\nSummary: ${draft.shortSummary}";
+        final generatedText =
+            "AI Triage Category: ${draft.category.toUpperCase()}\nDate found: ${draft.date}\nKey Terms: ${draft.keyTerms.join(', ')}\nSummary: ${draft.shortSummary}";
         final updated = _record.copyWith(
           category: draft.category, // Auto-update category suggestion
-          extractedSummary: generatedText, 
+          extractedSummary: generatedText,
           updatedAt: DateTime.now().toIso8601String(),
         );
         await DatabaseHelper.instance.updateInboundRecord(updated);
@@ -349,19 +436,27 @@ class _RecordDetailSheetState extends State<_RecordDetailSheet> {
         });
       } else {
         setState(() => _isGeneratingSummary = false);
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Failed to generate AI Triage Draft.')));
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Failed to generate AI Triage Draft.'),
+            ),
+          );
       }
     } catch (e) {
       setState(() => _isGeneratingSummary = false);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
   Future<void> _linkToPatient() async {
     final patients = await DatabaseHelper.instance.getAllPatients();
     if (!mounted) return;
-    
-    final selectedPatientId = await showDialog<int>(
+
+    final selectedPatientId = await showDialog<String>(
       context: context,
       builder: (ctx) {
         return AlertDialog(
@@ -373,7 +468,9 @@ class _RecordDetailSheetState extends State<_RecordDetailSheet> {
               itemCount: patients.length,
               itemBuilder: (c, i) => ListTile(
                 title: Text(patients[i].name),
-                subtitle: Text('ID: ${patients[i].patientId} | ${patients[i].phone}'),
+                subtitle: Text(
+                  'ID: ${patients[i].patientId} | ${patients[i].phone}',
+                ),
                 onTap: () => Navigator.pop(ctx, patients[i].patientId),
               ),
             ),
@@ -385,42 +482,67 @@ class _RecordDetailSheetState extends State<_RecordDetailSheet> {
     if (selectedPatientId != null) {
       final now = DateTime.now().toIso8601String();
       // Only set link, don't auto-accept
-      final updated = _record.copyWith(patientId: selectedPatientId, updatedAt: now);
+      final updated = _record.copyWith(
+        patientId: selectedPatientId,
+        updatedAt: now,
+      );
       await DatabaseHelper.instance.updateInboundRecord(updated);
-      await AuditService.logUpdate('inbound_record', _record.id!, 'Linked to patient $selectedPatientId');
-      
+      await AuditService.logUpdate(
+        'inbound_record',
+        _record.id!,
+        'Linked to patient $selectedPatientId',
+      );
+
       setState(() => _record = updated);
       await _loadLinkedPatient();
       widget.onStatusChanged();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Linked to patient!')));
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Linked to patient!')));
     }
   }
 
   Future<void> _updateStatus(String status) async {
     if (status == 'linked' && _record.patientId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Must link to a patient before accepting.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Must link to a patient before accepting.'),
+        ),
+      );
       return;
     }
 
     final now = DateTime.now().toIso8601String();
-    final updated = _record.copyWith(reviewStatus: status, updatedAt: now, reviewedBy: 'doctor');
+    final updated = _record.copyWith(
+      reviewStatus: status,
+      updatedAt: now,
+      reviewedBy: 'doctor',
+    );
     await DatabaseHelper.instance.updateInboundRecord(updated);
-    
+
     // Auto convert to a `Report` if accepted and linked
     if (status == 'linked' && updated.patientId != null) {
       final newReport = Report(
         patientId: updated.patientId!,
         visitId: null, // Standalone report
-        filePath: updated.filePath ?? 'import:${updated.id}', // reference to payload or file
+        filePath:
+            updated.filePath ??
+            'import:${updated.id}', // reference to payload or file
         reportType: updated.category,
         date: updated.createdAt,
         category: updated.category,
-        notes: "Imported via Share Center: ${updated.title}\n${updated.extractedSummary ?? ''}",
+        notes:
+            "Imported via Share Center: ${updated.title}\n${updated.extractedSummary ?? ''}",
       );
       await DatabaseHelper.instance.insertReport(newReport);
     }
 
-    await AuditService.logUpdate('inbound_record', _record.id!, 'Status changed to $status');
+    await AuditService.logUpdate(
+      'inbound_record',
+      _record.id!,
+      'Status changed to $status',
+    );
     widget.onStatusChanged();
     if (mounted) Navigator.pop(context);
   }
@@ -433,31 +555,61 @@ class _RecordDetailSheetState extends State<_RecordDetailSheet> {
       child: ListView(
         controller: widget.scrollController,
         children: [
-          Text(_record.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          Text(
+            _record.title,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.sm,
             children: [
               StatusChip.info('STATUS: ${_record.reviewStatus.toUpperCase()}'),
-              PillFilterChip(label: 'CAT: ${_record.category.toUpperCase()}', isSelected: false, onSelected: (_) {}),
-              PillFilterChip(label: 'SRC: ${_record.sourceType.toUpperCase()}', isSelected: true, onSelected: (_) {}),
+              PillFilterChip(
+                label: 'CAT: ${_record.category.toUpperCase()}',
+                isSelected: false,
+                onSelected: (_) {},
+              ),
+              PillFilterChip(
+                label: 'SRC: ${_record.sourceType.toUpperCase()}',
+                isSelected: true,
+                onSelected: (_) {},
+              ),
             ],
           ),
           const Divider(height: AppSpacing.xl),
-          
+
           const SectionHeader(title: 'Details'),
           const SizedBox(height: AppSpacing.sm),
           Text('Submission Date: ${_record.createdAt}'),
           const SizedBox(height: AppSpacing.md),
-          
+
           if (_record.extractedSummary != null) ...[
             Container(
               padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(color: AppColors.secondary.withValues(alpha: 0.1), borderRadius: AppRadius.mdBorder),
+              decoration: BoxDecoration(
+                color: AppColors.secondary.withValues(alpha: 0.1),
+                borderRadius: AppRadius.mdBorder,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(children: [Icon(Icons.auto_awesome, color: AppColors.secondary, size: 16), SizedBox(width: AppSpacing.xs), Text('AI Summary', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.secondary))]),
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.auto_awesome,
+                        color: AppColors.secondary,
+                        size: 16,
+                      ),
+                      SizedBox(width: AppSpacing.xs),
+                      Text(
+                        'AI Summary',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.secondary,
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(_record.extractedSummary!),
                 ],
@@ -465,20 +617,29 @@ class _RecordDetailSheetState extends State<_RecordDetailSheet> {
             ),
             const SizedBox(height: AppSpacing.md),
           ],
-          
+
           const SectionHeader(title: 'Link to Patient'),
           const SizedBox(height: AppSpacing.sm),
           ListTile(
-            shape: RoundedRectangleBorder(borderRadius: AppRadius.mdBorder, side: const BorderSide(color: AppColors.borderDark)),
+            shape: RoundedRectangleBorder(
+              borderRadius: AppRadius.mdBorder,
+              side: const BorderSide(color: AppColors.borderDark),
+            ),
             leading: const Icon(Icons.person),
             title: Text(_linkedPatient?.name ?? 'Not linked to any patient'),
-            subtitle: _linkedPatient != null ? Text('ID: ${_linkedPatient!.patientId} | ${_linkedPatient!.phone}') : const Text('Tap to search and link'),
-            trailing: _record.reviewStatus == 'pending' ? const Icon(Icons.link) : null,
+            subtitle: _linkedPatient != null
+                ? Text(
+                    'ID: ${_linkedPatient!.patientId} | ${_linkedPatient!.phone}',
+                  )
+                : const Text('Tap to search and link'),
+            trailing: _record.reviewStatus == 'pending'
+                ? const Icon(Icons.link)
+                : null,
             onTap: _record.reviewStatus == 'pending' ? _linkToPatient : null,
           ),
-          
+
           const Divider(height: AppSpacing.xl),
-          
+
           if (_record.reviewStatus == 'pending') ...[
             const SectionHeader(title: 'Review Actions'),
             const SizedBox(height: AppSpacing.md),
@@ -486,7 +647,9 @@ class _RecordDetailSheetState extends State<_RecordDetailSheet> {
               GhostButton(
                 onPressed: _isGeneratingSummary ? null : _generateDraftSummary,
                 icon: _isGeneratingSummary ? null : Icons.auto_awesome,
-                text: _isGeneratingSummary ? 'Drafting...' : 'Request AI Draft Summary',
+                text: _isGeneratingSummary
+                    ? 'Drafting...'
+                    : 'Request AI Draft Summary',
                 color: AppColors.secondary,
               ),
               const SizedBox(height: AppSpacing.md),

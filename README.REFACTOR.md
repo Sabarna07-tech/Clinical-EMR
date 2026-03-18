@@ -82,16 +82,16 @@ clinic-emr/
 
 ## File Moves Summary
 
-| Source (was at root) | Destination | History preserved? |
-|---|---|---|
-| `lib/` | `apps/doctor_app/lib/` | ✅ Yes — git detected 134 renames |
-| `test/` | `apps/doctor_app/test/` | ✅ Yes |
-| `pubspec.yaml` | `apps/doctor_app/pubspec.yaml` | ✅ Yes |
-| `analysis_options.yaml` | `apps/doctor_app/analysis_options.yaml` | ✅ Yes |
-| `l10n.yaml` | `apps/doctor_app/l10n.yaml` | ✅ Yes |
-| `lib/models/*.dart` | `packages/domain/lib/models/` | Copied (not moved) — original in doctor_app |
-| `lib/services/database_helper.dart` | `packages/local_cache/lib/` | Copied — original in doctor_app |
-| `lib/theme/*.dart` + `lib/widgets/` + `lib/utils/` | `packages/ui_widgets/lib/` | Copied — original in doctor_app |
+| Source (was at root)                               | Destination                             | History preserved?                          |
+| -------------------------------------------------- | --------------------------------------- | ------------------------------------------- |
+| `lib/`                                             | `apps/doctor_app/lib/`                  | ✅ Yes — git detected 134 renames           |
+| `test/`                                            | `apps/doctor_app/test/`                 | ✅ Yes                                      |
+| `pubspec.yaml`                                     | `apps/doctor_app/pubspec.yaml`          | ✅ Yes                                      |
+| `analysis_options.yaml`                            | `apps/doctor_app/analysis_options.yaml` | ✅ Yes                                      |
+| `l10n.yaml`                                        | `apps/doctor_app/l10n.yaml`             | ✅ Yes                                      |
+| `lib/models/*.dart`                                | `packages/domain/lib/models/`           | Copied (not moved) — original in doctor_app |
+| `lib/services/database_helper.dart`                | `packages/local_cache/lib/`             | Copied — original in doctor_app             |
+| `lib/theme/*.dart` + `lib/widgets/` + `lib/utils/` | `packages/ui_widgets/lib/`              | Copied — original in doctor_app             |
 
 > **Note on copies:** Because the doctor app continues to use `package:clinic_emr/...` imports internally (unchanged), the files currently exist in **both** `apps/doctor_app/lib/` and the respective packages. The packages serve as the _target_ state for a future import cleanup pass (see Remaining Work).
 
@@ -167,11 +167,13 @@ cd packages/ui_widgets && flutter pub get && flutter test
 The app continues to use local SQLite via `DatabaseHelper`. No migration required for existing devices.
 
 Future cloud migration path:
+
 1. Add `synced_at DATETIME` columns (migration in `packages/local_cache/migrations/`).
 2. Implement a sync service that uploads local records to the backend API (`/v1/patients`, `/v1/visits`, etc.).
 3. On first cloud login, run a one-time export: serialize SQLite → JSON → POST to backend.
 
 Schema migration script example (add to `DatabaseHelper._onUpgrade`):
+
 ```sql
 ALTER TABLE patients ADD COLUMN synced_at TEXT;
 ALTER TABLE visits ADD COLUMN synced_at TEXT;
@@ -183,6 +185,7 @@ ALTER TABLE invoices ADD COLUMN synced_at TEXT;
 All Dart imports in `apps/doctor_app` still use `package:clinic_emr/...` and work correctly because the files are in place. The packages (`clinic_domain`, `clinic_local_cache`, `clinic_ui_widgets`) are added as `path:` dependencies but are **not yet referenced** by the app code (additive only — no breakage).
 
 **Next step (post-merge):** Run a scoped import replacement pass:
+
 ```
 package:clinic_emr/models/ → package:clinic_domain/models/
 package:clinic_emr/theme/  → package:clinic_ui_widgets/theme/
@@ -195,26 +198,26 @@ package:clinic_emr/widgets/ → package:clinic_ui_widgets/widgets/
 
 ### Baseline (before refactor)
 
-| Check | Result |
-|---|---|
-| `flutter analyze` | ✅ No issues |
-| `flutter test` | ✅ 160/160 pass |
-| `flutter build apk --debug` | ✅ Success |
+| Check                       | Result          |
+| --------------------------- | --------------- |
+| `flutter analyze`           | ✅ No issues    |
+| `flutter test`              | ✅ 160/160 pass |
+| `flutter build apk --debug` | ✅ Success      |
 
 ### Post-refactor (apps/doctor_app)
 
-| Check | Result |
-|---|---|
-| `flutter analyze` | ✅ No errors or warnings (2 info items — see below) |
-| `flutter test` | ✅ 160/160 pass |
-| `flutter build apk --debug` | ✅ Success |
+| Check                       | Result                                              |
+| --------------------------- | --------------------------------------------------- |
+| `flutter analyze`           | ✅ No errors or warnings (2 info items — see below) |
+| `flutter test`              | ✅ 160/160 pass                                     |
+| `flutter build apk --debug` | ✅ Success                                          |
 
 #### Remaining info items
 
-| File | Line | Rule | Description |
-|---|---|---|---|
-| `lib/services/ai_proxy_client.dart` | 47 | `use_null_aware_elements` | `if (patientAge != null)` inside `jsonEncode({})` — intentional, suppressed with `// ignore:` |
-| `lib/services/ai_proxy_client.dart` | 48 | `use_null_aware_elements` | `if (patientGender != null)` — same as above |
+| File                                | Line | Rule                      | Description                                                                                   |
+| ----------------------------------- | ---- | ------------------------- | --------------------------------------------------------------------------------------------- |
+| `lib/services/ai_proxy_client.dart` | 47   | `use_null_aware_elements` | `if (patientAge != null)` inside `jsonEncode({})` — intentional, suppressed with `// ignore:` |
+| `lib/services/ai_proxy_client.dart` | 48   | `use_null_aware_elements` | `if (patientGender != null)` — same as above                                                  |
 
 These are stylistic `info` items in new code only; they do not affect functionality.
 

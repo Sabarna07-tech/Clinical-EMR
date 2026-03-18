@@ -1,5 +1,5 @@
 class MedicineMaster {
-  final int? id;
+  final String? id;
   final String brandName;
   final String genericName;
   final String strength;
@@ -49,3 +49,4 @@ class MedicineMaster {
     );
   }
 }
+

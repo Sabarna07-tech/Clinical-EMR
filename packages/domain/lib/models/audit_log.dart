@@ -1,7 +1,7 @@
 class AuditLog {
-  final int? id;
+  final String? id;
   final String entityType;
-  final int entityId;
+  final String entityId;
   final String action; // create, update, delete, restore, print, export
   final String timestamp;
   final String summary;
@@ -49,3 +49,5 @@ class AuditLog {
     }
   }
 }
+
+

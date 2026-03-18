@@ -1,7 +1,7 @@
 class PrescriptionTemplate {
-  final int? id;
-  final int diagnosisTemplateId;
-  final int medicineMasterId;
+  final String? id;
+  final String diagnosisTemplateId;
+  final String medicineMasterId;
   final String dosage;
   final String frequency;
   final String duration;
@@ -41,3 +41,5 @@ class PrescriptionTemplate {
     );
   }
 }
+
+

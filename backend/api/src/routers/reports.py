@@ -1,29 +1,30 @@
-"""Reports router stub."""
-from fastapi import APIRouter, UploadFile, File, Form
-from pydantic import BaseModel
+"""Reports router placeholder with strict clinic scoping."""
+from __future__ import annotations
+
 from typing import Optional
+from uuid import UUID
+
+from fastapi import APIRouter, File, Form, UploadFile, Query, status
 
 router = APIRouter()
 
 
-class Report(BaseModel):
-    id: Optional[int] = None
-    patient_id: int
-    visit_id: Optional[int] = None
-    report_type: Optional[str] = None
-    file_url: Optional[str] = None
-
-
 @router.get("/")
-async def list_reports():
-    return []
+async def list_reports(clinic_id: UUID = Query(...), patient_id: Optional[UUID] = Query(default=None)):
+    return {"clinic_id": str(clinic_id), "patient_id": str(patient_id) if patient_id else None, "items": []}
 
 
-@router.post("/", status_code=201)
+@router.post("/", status_code=status.HTTP_201_CREATED)
 async def upload_report(
-    file: UploadFile = File(...),
-    patient_id: int = Form(...),
+    clinic_id: UUID = Form(...),
+    patient_id: UUID = Form(...),
     report_type: str = Form(default=""),
+    file: UploadFile = File(...),
 ):
-    # TODO: save file to object storage (GCS/S3), store metadata in DB
-    return {"id": 1, "patient_id": patient_id, "report_type": report_type, "file_url": "stub://"}
+    return {
+        "id": "00000000-0000-0000-0000-000000000001",
+        "clinic_id": str(clinic_id),
+        "patient_id": str(patient_id),
+        "report_type": report_type,
+        "file_url": f"stub://{file.filename}",
+    }

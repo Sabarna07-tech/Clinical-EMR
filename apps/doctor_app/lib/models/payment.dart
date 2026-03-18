@@ -1,6 +1,6 @@
 class Payment {
-  final int? id;
-  final int invoiceId;
+  final String? id;
+  final String invoiceId;
   final double amount;
   final String paymentMode; // cash, card, upi, other
   final String paymentDate;
@@ -37,3 +37,5 @@ class Payment {
     );
   }
 }
+
+

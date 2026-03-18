@@ -1,5 +1,5 @@
 class Patient {
-  final int? patientId;
+  final String? patientId;
   final String name;
   final int age;
   final String sex;
@@ -20,7 +20,8 @@ class Patient {
   final String? pincode;
   final String? emergencyContact;
   final String? emergencyPhone;
-  final String profileSource; // entered_by_doctor, entered_by_staff, future_patient_app, imported
+  final String
+  profileSource; // entered_by_doctor, entered_by_staff, future_patient_app, imported
 
   Patient({
     this.patientId,
@@ -72,7 +73,7 @@ class Patient {
 
   factory Patient.fromMap(Map<String, dynamic> map) {
     return Patient(
-      patientId: map['patient_id'],
+      patientId: map['patient_id']?.toString(),
       name: map['name'],
       age: map['age'],
       sex: map['sex'],
@@ -97,7 +98,7 @@ class Patient {
 
   /// Create a copy with updated fields
   Patient copyWith({
-    int? patientId,
+    String? patientId,
     String? name,
     int? age,
     String? sex,

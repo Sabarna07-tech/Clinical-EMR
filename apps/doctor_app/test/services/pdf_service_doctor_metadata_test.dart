@@ -45,7 +45,7 @@ void main() {
     await db.saveDoctorProfile(doctor);
 
     final patient = Patient(
-      patientId: 1,
+      patientId: '1',
       name: 'PDF Patient',
       age: 30,
       sex: 'Male',
@@ -55,7 +55,7 @@ void main() {
     );
 
     final visit = Visit(
-      patientId: 1,
+      patientId: '1',
       date: now,
       diagnosis: 'Test Diagnosis',
       symptoms: 'Test Symptoms',
@@ -71,3 +71,4 @@ void main() {
     expect(bytes.length, greaterThan(100)); // Minimal valid PDF size
   });
 }
+

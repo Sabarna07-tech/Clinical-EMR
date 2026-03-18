@@ -1,7 +1,7 @@
 /// Base class providing standard intake fields for all inbound requests/records
 abstract class InboundEntity {
-  int? id;
-  int? patientId; // nullable if the patient record isn't linked yet
+  String? id;
+  String? patientId; // nullable if the patient record isn't linked yet
   String? externalReference;
   String payloadJson;
   String sourceType;
@@ -182,3 +182,5 @@ class CommunicationEvent extends InboundEntity {
     return entity;
   }
 }
+
+

@@ -17,7 +17,7 @@ void main() {
   group('PatientVital model', () {
     test('toMap and fromMap round-trip', () {
       final v = PatientVital(
-        patientId: 1, vitalType: 'blood_pressure', value: 140, value2: 90,
+        patientId: '1', vitalType: 'blood_pressure', value: 140, value2: 90,
         unit: 'mmHg', recordedAt: '2026-03-12', reviewStatus: 'unreviewed',
       );
       final map = v.toMap();
@@ -35,7 +35,7 @@ void main() {
   group('BloodGlucoseLog model', () {
     test('toMap and fromMap round-trip', () {
       final g = BloodGlucoseLog(
-        patientId: 1, glucoseType: 'fasting', value: 130,
+        patientId: '1', glucoseType: 'fasting', value: 130,
         recordedAt: '2026-03-12', reviewStatus: 'unreviewed',
       );
       final map = g.toMap();
@@ -57,7 +57,7 @@ void main() {
 
     test('toMap and fromMap round-trip', () {
       final b = BmiLog(
-        patientId: 1, weight: 70, height: 170, bmi: 24.2,
+        patientId: '1', weight: 70, height: 170, bmi: 24.2,
         recordedAt: '2026-03-12',
       );
       final restored = BmiLog.fromMap(b.toMap());
@@ -69,7 +69,7 @@ void main() {
   group('InsulinLog model', () {
     test('toMap and fromMap round-trip', () {
       final i = InsulinLog(
-        patientId: 1, insulinType: 'basal', dose: 10.5,
+        patientId: '1', insulinType: 'basal', dose: 10.5,
         brandName: 'Lantus', recordedAt: '2026-03-12',
       );
       final restored = InsulinLog.fromMap(i.toMap());
@@ -82,7 +82,7 @@ void main() {
   group('HealthReminder model', () {
     test('toMap and fromMap round-trip', () {
       final r = HealthReminder(
-        patientId: 1, reminderType: 'medication',
+        patientId: '1', reminderType: 'medication',
         title: 'Take Metformin', scheduledAt: '2026-03-12T08:00:00',
       );
       final restored = HealthReminder.fromMap(r.toMap());
@@ -237,3 +237,4 @@ void main() {
     });
   });
 }
+

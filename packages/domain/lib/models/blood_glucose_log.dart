@@ -1,6 +1,6 @@
 class BloodGlucoseLog {
-  int? id;
-  int patientId;
+  String? id;
+  String patientId;
   String glucoseType; // fasting, postprandial, random
   double value; // mg/dL
   String sourceType;
@@ -49,3 +49,5 @@ class BloodGlucoseLog {
     isDeleted: map['is_deleted'] ?? 0,
   );
 }
+
+

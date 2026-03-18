@@ -10,6 +10,10 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
+  http: ^1.2.2
+  provider: ^6.1.5+1
+  uuid: ^4.5.1
+  logger: ^2.0.0
   clinic_domain:
     path: ../../packages/domain
   clinic_ui_widgets:

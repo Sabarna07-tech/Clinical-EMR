@@ -35,8 +35,8 @@ void main() {
     test('toMap and fromMap round-trip with all Phase 25 fields', () {
       final now = DateTime.now().toIso8601String();
       final record = InboundRecord(
-        id: 1,
-        patientId: 42,
+        id: '1',
+        patientId: '42',
         sourceType: 'patient_app',
         title: 'Blood Test Results',
         category: 'lab_test',
@@ -70,7 +70,7 @@ void main() {
     test('copyWith creates correct copy', () {
       final now = DateTime.now().toIso8601String();
       final original = InboundRecord(
-        id: 1,
+        id: '1',
         sourceType: 'patient_app',
         title: 'Old Title',
         category: 'other',
@@ -82,14 +82,14 @@ void main() {
         title: 'New Title',
         category: 'scan',
         reviewStatus: 'rejected',
-        patientId: 99,
+        patientId: '99',
       );
 
-      expect(updated.id, 1);
+      expect(updated.id, '1');
       expect(updated.title, 'New Title');
       expect(updated.category, 'scan');
       expect(updated.reviewStatus, 'rejected');
-      expect(updated.patientId, 99);
+      expect(updated.patientId, '99');
       expect(updated.sourceType, 'patient_app');
     });
   });
@@ -133,54 +133,69 @@ void main() {
       await db.close();
     });
 
-    test('inbound_records table supports new Phase 25 columns and CRUD', () async {
-      final now = DateTime.now().toIso8601String();
-      
-      // CREATE
-      final id = await db.insert('inbound_records', {
-        'source_type': 'patient_app',
-        'payload_json': '{}',
-        'title': 'Test MRI Scan',
-        'category': 'scan',
-        'file_path': 'import:123',
-        'extracted_summary': 'No anomalies detected.',
-        'created_at': now,
-        'updated_at': now,
-      });
+    test(
+      'inbound_records table supports new Phase 25 columns and CRUD',
+      () async {
+        final now = DateTime.now().toIso8601String();
 
-      expect(id, greaterThan(0));
+        // CREATE
+        final id = await db.insert('inbound_records', {
+          'source_type': 'patient_app',
+          'payload_json': '{}',
+          'title': 'Test MRI Scan',
+          'category': 'scan',
+          'file_path': 'import:123',
+          'extracted_summary': 'No anomalies detected.',
+          'created_at': now,
+          'updated_at': now,
+        });
 
-      // READ
-      final rows = await db.query('inbound_records', where: 'id = ?', whereArgs: [id]);
-      expect(rows.length, 1);
-      expect(rows.first['title'], 'Test MRI Scan');
-      expect(rows.first['category'], 'scan');
-      expect(rows.first['file_path'], 'import:123');
-      expect(rows.first['extracted_summary'], 'No anomalies detected.');
-      expect(rows.first['review_status'], 'pending');
+        expect(id, greaterThan(0));
 
-      // UPDATE
-      await db.update(
-        'inbound_records',
-        {'review_status': 'linked', 'patient_id': 42},
-        where: 'id = ?',
-        whereArgs: [id],
-      );
+        // READ
+        final rows = await db.query(
+          'inbound_records',
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        expect(rows.length, 1);
+        expect(rows.first['title'], 'Test MRI Scan');
+        expect(rows.first['category'], 'scan');
+        expect(rows.first['file_path'], 'import:123');
+        expect(rows.first['extracted_summary'], 'No anomalies detected.');
+        expect(rows.first['review_status'], 'pending');
 
-      final updated = await db.query('inbound_records', where: 'id = ?', whereArgs: [id]);
-      expect(updated.first['review_status'], 'linked');
-      expect(updated.first['patient_id'], 42);
+        // UPDATE
+        await db.update(
+          'inbound_records',
+          {'review_status': 'linked', 'patient_id': 42},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
 
-      // DELETE (Soft delete)
-      await db.update(
-        'inbound_records',
-        {'is_deleted': 1},
-        where: 'id = ?',
-        whereArgs: [id],
-      );
+        final updated = await db.query(
+          'inbound_records',
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        expect(updated.first['review_status'], 'linked');
+        expect(updated.first['patient_id'], 42);
 
-      final deleted = await db.query('inbound_records', where: 'id = ?', whereArgs: [id]);
-      expect(deleted.first['is_deleted'], 1);
-    });
+        // DELETE (Soft delete)
+        await db.update(
+          'inbound_records',
+          {'is_deleted': 1},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+
+        final deleted = await db.query(
+          'inbound_records',
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        expect(deleted.first['is_deleted'], 1);
+      },
+    );
   });
 }

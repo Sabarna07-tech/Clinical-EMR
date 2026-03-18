@@ -470,7 +470,7 @@ class _LocalIntegrationSimulatorScreenState
       // Log the simulation action
       await AuditService.logAction(
         entityType: 'simulator_action',
-        entityId: recordId ?? 0,
+        entityId: recordId?.toString() ?? '0',
         action: 'inject_payload',
         summary:
             'Simulator injected ${payload.payloadType} payload. Record ID: $recordId',

@@ -1,7 +1,7 @@
 class Invoice {
-  final int? id;
-  final int patientId;
-  final int? visitId;
+  final String? id;
+  final String patientId;
+  final String? visitId;
   final String invoiceDate;
   final double subtotal;
   final double discountAmount;
@@ -49,3 +49,5 @@ class Invoice {
     );
   }
 }
+
+

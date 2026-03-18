@@ -19,7 +19,7 @@ void main() {
   testWidgets('Add Visit screen loads UI', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
-        home: AddVisitScreen(patientId: 1),
+        home: AddVisitScreen(patientId: '1'),
       ),
     );
 
@@ -34,3 +34,4 @@ void main() {
     expect(find.text('Add Medicine'), findsOneWidget);
   });
 }
+

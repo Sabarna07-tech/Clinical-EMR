@@ -194,9 +194,10 @@ class _DailySummaryScreenState extends State<DailySummaryScreen> {
     );
   }
 
-  Future<String> _getPatientName(int patientId) async {
+  Future<String> _getPatientName(String patientId) async {
     final patients = await DatabaseHelper.instance.getAllPatients();
     final match = patients.where((p) => p.patientId == patientId);
     return match.isNotEmpty ? match.first.name : 'Unknown';
   }
 }
+

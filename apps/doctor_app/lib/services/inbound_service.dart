@@ -34,12 +34,15 @@ class InboundService {
     // 2. Parse payload to create an Appointment
     // In a real scenario, the JSON would be strictly typed
     Map<String, dynamic> payload = jsonDecode(req.payloadJson);
-    String appointmentDate = payload['appointment_date'] ?? now.substring(0, 10);
+    String appointmentDate =
+        payload['appointment_date'] ?? now.substring(0, 10);
     String appointmentTime = payload['appointment_time'] ?? '10:00';
     String reason = payload['reason'] ?? 'Requested via app';
 
     final appointment = Appointment(
-      patientId: req.patientId ?? 0, // 0 as fallback, should be linked before accept in real UX
+      patientId:
+          req.patientId ??
+          '0', // 0 as fallback, should be linked before accept in real UX
       appointmentDate: appointmentDate,
       appointmentTime: appointmentTime,
       status: 'booked',
@@ -53,7 +56,7 @@ class InboundService {
     );
 
     final newApptId = await db.insert('appointments', appointment.toMap());
-    
+
     // 3. Log Audit
     await AuditService.logAction(
       entityType: 'patient_request',
@@ -66,7 +69,7 @@ class InboundService {
   Future<void> rejectPatientRequest(PatientRequest req, String reason) async {
     final db = await DatabaseHelper.instance.database;
     final now = DateTime.now().toIso8601String();
-    
+
     // Inject rejection reason back into payload or just update status
     Map<String, dynamic> payload = jsonDecode(req.payloadJson);
     payload['rejection_reason'] = reason;
@@ -91,7 +94,11 @@ class InboundService {
     );
   }
 
-  Future<void> linkInboundDataToPatient({required int inboundRecordId, required String table, required int patientId}) async {
+  Future<void> linkInboundDataToPatient({
+    required String inboundRecordId,
+    required String table,
+    required String patientId,
+  }) async {
     final db = await DatabaseHelper.instance.database;
     final now = DateTime.now().toIso8601String();
 
@@ -114,17 +121,13 @@ class InboundService {
     );
   }
 
-  Future<void> archiveInboundItem(int id, String table) async {
+  Future<void> archiveInboundItem(String id, String table) async {
     final db = await DatabaseHelper.instance.database;
     final now = DateTime.now().toIso8601String();
 
     await db.update(
       table,
-      {
-        'review_status': 'archived',
-        'is_deleted': 1,
-        'updated_at': now,
-      },
+      {'review_status': 'archived', 'is_deleted': 1, 'updated_at': now},
       where: 'id = ?',
       whereArgs: [id],
     );

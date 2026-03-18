@@ -1,5 +1,5 @@
 class Patient {
-  final int? patientId;
+  final String? patientId;
   final String name;
   final int age;
   final String sex;
@@ -97,7 +97,7 @@ class Patient {
 
   /// Create a copy with updated fields
   Patient copyWith({
-    int? patientId,
+    String? patientId,
     String? name,
     int? age,
     String? sex,
@@ -142,3 +142,4 @@ class Patient {
     );
   }
 }
+

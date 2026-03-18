@@ -1,7 +1,7 @@
 class Report {
-  final int? reportId;
-  final int patientId;
-  final int? visitId;
+  final String? reportId;
+  final String patientId;
+  final String? visitId;
   final String filePath;
   final String reportType;
   final String date;
@@ -97,3 +97,4 @@ class Report {
     }
   }
 }
+

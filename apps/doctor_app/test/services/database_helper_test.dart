@@ -11,7 +11,7 @@ void main() {
   group('Patient Model', () {
     test('toMap and fromMap roundtrip', () {
       final p = Patient(
-        patientId: 1,
+        patientId: '1',
         name: 'Test Patient',
         age: 30,
         sex: 'Male',
@@ -31,8 +31,12 @@ void main() {
 
     test('allergies defaults to empty string', () {
       final p = Patient(
-        name: 'Test', age: 25, sex: 'Female',
-        phone: '123', address: 'Addr', createdAt: '2026-01-01',
+        name: 'Test',
+        age: 25,
+        sex: 'Female',
+        phone: '123',
+        address: 'Addr',
+        createdAt: '2026-01-01',
       );
       expect(p.allergies, '');
     });
@@ -41,8 +45,8 @@ void main() {
   group('Visit Model', () {
     test('toMap and fromMap roundtrip', () {
       final v = Visit(
-        visitId: 1,
-        patientId: 1,
+        visitId: '1',
+        patientId: '1',
         date: '2026-01-15',
         symptoms: 'Fever',
         diagnosis: 'Viral Fever',
@@ -62,7 +66,12 @@ void main() {
     });
 
     test('optional fields default to empty', () {
-      final v = Visit(patientId: 1, date: '2026-01-01', symptoms: 'S', diagnosis: 'D');
+      final v = Visit(
+        patientId: '1',
+        date: '2026-01-01',
+        symptoms: 'S',
+        diagnosis: 'D',
+      );
       expect(v.notes, '');
       expect(v.advice, '');
       expect(v.investigation, '');
@@ -72,8 +81,8 @@ void main() {
   group('Medicine Model', () {
     test('toMap and fromMap roundtrip', () {
       final m = Medicine(
-        medicineId: 1,
-        visitId: 1,
+        medicineId: '1',
+        visitId: '1',
         medicineName: 'Paracetamol',
         dosage: '1-0-1',
         frequency: '1-0-1',
@@ -90,8 +99,12 @@ void main() {
   group('Report Model', () {
     test('isImage returns true for jpg', () {
       final r = Report(
-        reportId: 1, patientId: 1, visitId: 1,
-        filePath: '/test/photo.jpg', reportType: 'image', date: '2026-01-01',
+        reportId: '1',
+        patientId: '1',
+        visitId: '1',
+        filePath: '/test/photo.jpg',
+        reportType: 'image',
+        date: '2026-01-01',
       );
       expect(r.isImage, true);
       expect(r.isPdf, false);
@@ -99,8 +112,11 @@ void main() {
 
     test('isPdf returns true for pdf', () {
       final r = Report(
-        reportId: 1, patientId: 1,
-        filePath: '/test/report.pdf', reportType: 'pdf', date: '2026-01-01',
+        reportId: '1',
+        patientId: '1',
+        filePath: '/test/report.pdf',
+        reportType: 'pdf',
+        date: '2026-01-01',
       );
       expect(r.isPdf, true);
       expect(r.isImage, false);
@@ -114,8 +130,11 @@ void main() {
 
     test('visitId is nullable', () {
       final r = Report(
-        reportId: 1, patientId: 1,
-        filePath: '/test/file.png', reportType: 'image', date: '2026-01-01',
+        reportId: '1',
+        patientId: '1',
+        filePath: '/test/file.png',
+        reportType: 'image',
+        date: '2026-01-01',
       );
       expect(r.visitId, isNull);
     });
@@ -123,13 +142,31 @@ void main() {
 
   group('AuditLog Model', () {
     test('actionIcon returns correct icons', () {
-      final log = AuditLog(entityType: 'patient', entityId: 1, action: 'create', timestamp: '', summary: '');
+      final log = AuditLog(
+        entityType: 'patient',
+        entityId: '1',
+        action: 'create',
+        timestamp: '',
+        summary: '',
+      );
       expect(log.actionIcon, '➕');
 
-      final del = AuditLog(entityType: 'patient', entityId: 1, action: 'delete', timestamp: '', summary: '');
+      final del = AuditLog(
+        entityType: 'patient',
+        entityId: '1',
+        action: 'delete',
+        timestamp: '',
+        summary: '',
+      );
       expect(del.actionIcon, '🗑️');
 
-      final res = AuditLog(entityType: 'patient', entityId: 1, action: 'restore', timestamp: '', summary: '');
+      final res = AuditLog(
+        entityType: 'patient',
+        entityId: '1',
+        action: 'restore',
+        timestamp: '',
+        summary: '',
+      );
       expect(res.actionIcon, '♻️');
     });
   });
@@ -137,8 +174,12 @@ void main() {
   group('Invoice Model', () {
     test('toMap and fromMap roundtrip', () {
       final inv = Invoice(
-        id: 1, patientId: 1, visitId: 1,
-        invoiceDate: '2026-01-01', subtotal: 500.0, totalAmount: 500.0,
+        id: '1',
+        patientId: '1',
+        visitId: '1',
+        invoiceDate: '2026-01-01',
+        subtotal: 500.0,
+        totalAmount: 500.0,
         discountAmount: 50.0,
         status: 'paid',
       );
@@ -153,14 +194,18 @@ void main() {
   group('Appointment Model', () {
     test('status defaults to booked', () {
       final a = Appointment(
-        patientId: 1, appointmentDate: '2026-01-01', appointmentTime: '10:00',
+        patientId: '1',
+        appointmentDate: '2026-01-01',
+        appointmentTime: '10:00',
       );
       expect(a.status, 'booked');
     });
 
     test('followUpFromVisitId is nullable', () {
       final a = Appointment(
-        patientId: 1, appointmentDate: '2026-01-01', appointmentTime: '10:00',
+        patientId: '1',
+        appointmentDate: '2026-01-01',
+        appointmentTime: '10:00',
       );
       expect(a.followUpFromVisitId, isNull);
     });

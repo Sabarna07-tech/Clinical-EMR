@@ -1,6 +1,6 @@
 class InsulinLog {
-  int? id;
-  int patientId;
+  String? id;
+  String patientId;
   String insulinType; // basal, bolus, mixed, other
   double dose; // units
   String? brandName;
@@ -53,3 +53,5 @@ class InsulinLog {
     isDeleted: map['is_deleted'] ?? 0,
   );
 }
+
+

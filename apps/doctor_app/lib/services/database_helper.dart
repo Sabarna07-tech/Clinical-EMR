@@ -152,14 +152,14 @@ class DatabaseHelper {
     if (oldVersion < 6) {
       await db.execute('''
         CREATE TABLE appointments (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          patient_id INTEGER NOT NULL,
+          id TEXT PRIMARY KEY,
+          patient_id TEXT NOT NULL,
           appointment_date TEXT NOT NULL,
           appointment_time TEXT NOT NULL,
           status TEXT NOT NULL,
           reason TEXT,
           notes TEXT,
-          follow_up_from_visit_id INTEGER,
+          follow_up_from_visit_id TEXT,
           FOREIGN KEY (patient_id) REFERENCES patients (patient_id) ON DELETE CASCADE
         )
       ''');
@@ -172,9 +172,9 @@ class DatabaseHelper {
       await db.execute('ALTER TABLE reports RENAME TO reports_old');
       await db.execute('''
         CREATE TABLE reports (
-          report_id INTEGER PRIMARY KEY AUTOINCREMENT,
-          patient_id INTEGER NOT NULL DEFAULT 0,
-          visit_id INTEGER,
+          report_id TEXT PRIMARY KEY,
+          patient_id TEXT NOT NULL DEFAULT 0,
+          visit_id TEXT,
           file_path TEXT NOT NULL,
           report_type TEXT NOT NULL,
           date TEXT NOT NULL,
@@ -204,9 +204,9 @@ class DatabaseHelper {
       // Create audit_log table
       await db.execute('''
         CREATE TABLE IF NOT EXISTS audit_log (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          id TEXT PRIMARY KEY,
           entity_type TEXT NOT NULL,
-          entity_id INTEGER NOT NULL,
+          entity_id TEXT NOT NULL,
           action TEXT NOT NULL,
           timestamp TEXT NOT NULL,
           summary TEXT DEFAULT ''
@@ -353,8 +353,8 @@ class DatabaseHelper {
 
   Future _createInboundTables(Database db) async {
     const inboundFields = '''
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      patient_id INTEGER,
+      id TEXT PRIMARY KEY,
+      patient_id TEXT,
       external_reference TEXT,
       payload_json TEXT NOT NULL,
       source_type TEXT NOT NULL,
@@ -440,7 +440,7 @@ class DatabaseHelper {
     ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS sync_outbox (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT PRIMARY KEY,
         entity_type TEXT NOT NULL,
         entity_id TEXT NOT NULL,
         action TEXT NOT NULL,
@@ -452,7 +452,7 @@ class DatabaseHelper {
   }
 
   Future _createMasterTables(Database db) async {
-    const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    const idType = 'TEXT PRIMARY KEY';
     const textType = 'TEXT NOT NULL';
     const integerType = 'INTEGER NOT NULL';
 
@@ -527,7 +527,7 @@ class DatabaseHelper {
   }
 
   Future _createDB(Database db, int version) async {
-    const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    const idType = 'TEXT PRIMARY KEY';
     const textType = 'TEXT NOT NULL';
     const integerType = 'INTEGER NOT NULL';
 
@@ -596,7 +596,7 @@ class DatabaseHelper {
       CREATE TABLE reports (
         report_id $idType,
         patient_id $integerType,
-        visit_id INTEGER,
+        visit_id TEXT,
         file_path $textType,
         report_type $textType,
         date $textType,
@@ -625,7 +625,7 @@ class DatabaseHelper {
         status $textType,
         reason TEXT,
         notes TEXT,
-        follow_up_from_visit_id INTEGER,
+        follow_up_from_visit_id TEXT,
         source_type TEXT DEFAULT 'doctor_app',
         source_reference_id TEXT,
         sync_status TEXT DEFAULT 'local_only',
@@ -641,9 +641,9 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS audit_log (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT PRIMARY KEY,
         entity_type TEXT NOT NULL,
-        entity_id INTEGER NOT NULL,
+        entity_id TEXT NOT NULL,
         action TEXT NOT NULL,
         timestamp TEXT NOT NULL,
         summary TEXT DEFAULT ''
@@ -665,8 +665,8 @@ class DatabaseHelper {
   Future _createPatientPreferencesTable(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS patient_preferences (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         preferred_language TEXT DEFAULT 'en',
         communication_mode TEXT DEFAULT 'phone',
         allow_reminders INTEGER DEFAULT 1,
@@ -684,8 +684,8 @@ class DatabaseHelper {
   Future _createAppointmentRequestTables(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS appointment_requests (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT,
         requester_name TEXT NOT NULL,
         requester_phone TEXT NOT NULL,
         preferred_date TEXT NOT NULL,
@@ -695,7 +695,7 @@ class DatabaseHelper {
         source_type TEXT DEFAULT 'patient_app',
         status TEXT DEFAULT 'pending',
         notes TEXT,
-        linked_appointment_id INTEGER,
+        linked_appointment_id TEXT,
         proposed_new_slot TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -703,7 +703,7 @@ class DatabaseHelper {
     ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS doctor_availability (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT PRIMARY KEY,
         doctor_id TEXT NOT NULL,
         working_days TEXT DEFAULT '["Mon","Tue","Wed","Thu","Fri","Sat"]',
         clinic_timings TEXT DEFAULT '{"start":"09:00","end":"17:00"}',
@@ -721,9 +721,9 @@ class DatabaseHelper {
   Future _createBillingTables(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS invoices (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
-        visit_id INTEGER,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
+        visit_id TEXT,
         invoice_date TEXT NOT NULL,
         subtotal REAL NOT NULL,
         discount_amount REAL DEFAULT 0,
@@ -739,8 +739,8 @@ class DatabaseHelper {
     ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS invoice_items (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        invoice_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        invoice_id TEXT NOT NULL,
         description TEXT NOT NULL,
         item_type TEXT NOT NULL,
         amount REAL NOT NULL,
@@ -750,8 +750,8 @@ class DatabaseHelper {
     ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS payments (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        invoice_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        invoice_id TEXT NOT NULL,
         amount REAL NOT NULL,
         payment_mode TEXT NOT NULL,
         payment_date TEXT NOT NULL,
@@ -801,7 +801,7 @@ class DatabaseHelper {
     return await db.insert('visits', visit.toMap());
   }
 
-  Future<List<Visit>> getVisitsForPatient(int patientId) async {
+  Future<List<Visit>> getVisitsForPatient(String patientId) async {
     final db = await instance.database;
     final result = await db.query(
       'visits',
@@ -818,7 +818,7 @@ class DatabaseHelper {
     return await db.insert('medicines', medicine.toMap());
   }
 
-  Future<List<Medicine>> getMedicinesForVisit(int visitId) async {
+  Future<List<Medicine>> getMedicinesForVisit(String visitId) async {
     final db = await instance.database;
     final result = await db.query(
       'medicines',
@@ -834,7 +834,7 @@ class DatabaseHelper {
     return await db.insert('reports', report.toMap());
   }
 
-  Future<List<Report>> getReportsForVisit(int visitId) async {
+  Future<List<Report>> getReportsForVisit(String visitId) async {
     final db = await instance.database;
     final result = await db.query(
       'reports',
@@ -845,7 +845,7 @@ class DatabaseHelper {
     return result.map((map) => Report.fromMap(map)).toList();
   }
 
-  Future<List<Report>> getReportsForPatient(int patientId) async {
+  Future<List<Report>> getReportsForPatient(String patientId) async {
     final db = await instance.database;
     final result = await db.query(
       'reports',
@@ -856,7 +856,7 @@ class DatabaseHelper {
     return result.map((map) => Report.fromMap(map)).toList();
   }
 
-  Future<List<Report>> getReportsFiltered({required int patientId, String? category}) async {
+  Future<List<Report>> getReportsFiltered({required String patientId, String? category}) async {
     final db = await instance.database;
     String where = 'patient_id = ? AND is_deleted = 0';
     List<dynamic> args = [patientId];
@@ -887,7 +887,7 @@ class DatabaseHelper {
     return result.map((map) => MedicineMaster.fromMap(map)).toList();
   }
 
-  Future<MedicineMaster?> getMedicineMasterById(int id) async {
+  Future<MedicineMaster?> getMedicineMasterById(String id) async {
     final db = await instance.database;
     final result = await db.query(
       'medicine_master',
@@ -918,7 +918,7 @@ class DatabaseHelper {
     return result.map((map) => DiagnosisTemplate.fromMap(map)).toList();
   }
 
-  Future<List<PrescriptionTemplate>> getPrescriptionTemplates(int diagnosisTemplateId) async {
+  Future<List<PrescriptionTemplate>> getPrescriptionTemplates(String diagnosisTemplateId) async {
     final db = await instance.database;
     final result = await db.query(
       'prescription_template',
@@ -960,7 +960,7 @@ class DatabaseHelper {
     return result.map((map) => Appointment.fromMap(map)).toList();
   }
 
-  Future<List<Appointment>> getAppointmentsForPatient(int patientId) async {
+  Future<List<Appointment>> getAppointmentsForPatient(String patientId) async {
     final db = await instance.database;
     final result = await db.query(
       'appointments',
@@ -991,14 +991,14 @@ class DatabaseHelper {
     return await db.insert('invoices', invoice.toMap());
   }
 
-  Future<Invoice?> getInvoice(int id) async {
+  Future<Invoice?> getInvoice(String id) async {
     final db = await instance.database;
     final result = await db.query('invoices', where: 'id = ?', whereArgs: [id]);
     if (result.isNotEmpty) return Invoice.fromMap(result.first);
     return null;
   }
 
-  Future<List<Invoice>> getInvoicesForPatient(int patientId) async {
+  Future<List<Invoice>> getInvoicesForPatient(String patientId) async {
     final db = await instance.database;
     final result = await db.query(
       'invoices',
@@ -1041,7 +1041,7 @@ class DatabaseHelper {
     return await db.insert('invoice_items', item.toMap());
   }
 
-  Future<List<InvoiceItem>> getItemsForInvoice(int invoiceId) async {
+  Future<List<InvoiceItem>> getItemsForInvoice(String invoiceId) async {
     final db = await instance.database;
     final result = await db.query(
       'invoice_items',
@@ -1056,7 +1056,7 @@ class DatabaseHelper {
     return await db.insert('payments', payment.toMap());
   }
 
-  Future<List<Payment>> getPaymentsForInvoice(int invoiceId) async {
+  Future<List<Payment>> getPaymentsForInvoice(String invoiceId) async {
     final db = await instance.database;
     final result = await db.query(
       'payments',
@@ -1111,7 +1111,7 @@ class DatabaseHelper {
     };
   }
 
-  Future<Invoice?> getInvoiceForVisit(int visitId) async {
+  Future<Invoice?> getInvoiceForVisit(String visitId) async {
     final db = await instance.database;
     final result = await db.query(
       'invoices',
@@ -1124,7 +1124,7 @@ class DatabaseHelper {
 
   // ---- Soft Delete & Restore ----
 
-  Future<void> softDelete(String table, String idColumn, int id) async {
+  Future<void> softDelete(String table, String idColumn, String id) async {
     final db = await instance.database;
     final now = DateTime.now().toIso8601String();
     await db.update(
@@ -1135,7 +1135,7 @@ class DatabaseHelper {
     );
   }
 
-  Future<void> restoreRecord(String table, String idColumn, int id) async {
+  Future<void> restoreRecord(String table, String idColumn, String id) async {
     final db = await instance.database;
     final now = DateTime.now().toIso8601String();
     await db.update(
@@ -1146,7 +1146,7 @@ class DatabaseHelper {
     );
   }
 
-  Future<void> permanentDelete(String table, String idColumn, int id) async {
+  Future<void> permanentDelete(String table, String idColumn, String id) async {
     final db = await instance.database;
     await db.delete(table, where: '$idColumn = ?', whereArgs: [id]);
   }
@@ -1158,7 +1158,7 @@ class DatabaseHelper {
 
   // ---- Guard: check active records ----
 
-  Future<bool> hasActiveRecords(int patientId) async {
+  Future<bool> hasActiveRecords(String patientId) async {
     final db = await instance.database;
     final visits = await db.query('visits',
       where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], limit: 1);
@@ -1175,7 +1175,7 @@ class DatabaseHelper {
 
   Future<int> insertAuditLog({
     required String entityType,
-    required int entityId,
+    required String entityId,
     required String action,
     required String summary,
   }) async {
@@ -1365,7 +1365,7 @@ class DatabaseHelper {
     );
   }
 
-  Future<PatientPreferences?> getPatientPreferences(int patientId) async {
+  Future<PatientPreferences?> getPatientPreferences(String patientId) async {
     final db = await instance.database;
     final res = await db.query(
       'patient_preferences',
@@ -1417,7 +1417,7 @@ class DatabaseHelper {
     return Sqflite.firstIntValue(res) ?? 0;
   }
 
-  Future<InboundRecord?> getInboundRecordById(int id) async {
+  Future<InboundRecord?> getInboundRecordById(String id) async {
     final db = await instance.database;
     final res = await db.query('inbound_records', where: 'id = ?', whereArgs: [id]);
     if (res.isNotEmpty) return InboundRecord.fromMap(res.first);
@@ -1434,7 +1434,7 @@ class DatabaseHelper {
     );
   }
 
-  Future<int> deleteInboundRecord(int id) async {
+  Future<int> deleteInboundRecord(String id) async {
     final db = await instance.database;
     return await db.update(
       'inbound_records',
@@ -1451,8 +1451,8 @@ class DatabaseHelper {
   Future _createMonitoringTables(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS patient_vitals (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         vital_type TEXT NOT NULL,
         value REAL NOT NULL,
         value2 REAL,
@@ -1469,8 +1469,8 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS blood_glucose_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         glucose_type TEXT NOT NULL,
         value REAL NOT NULL,
         source_type TEXT DEFAULT 'doctor_app',
@@ -1485,8 +1485,8 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS bmi_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         weight REAL NOT NULL,
         height REAL NOT NULL,
         bmi REAL NOT NULL,
@@ -1502,8 +1502,8 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS insulin_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         insulin_type TEXT NOT NULL,
         dose REAL NOT NULL,
         brand_name TEXT,
@@ -1519,8 +1519,8 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS patient_health_reminders (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         reminder_type TEXT NOT NULL,
         title TEXT NOT NULL,
         description TEXT,
@@ -1541,13 +1541,13 @@ class DatabaseHelper {
     return await db.insert('patient_vitals', map);
   }
 
-  Future<List<PatientVital>> getVitalsForPatient(int patientId) async {
+  Future<List<PatientVital>> getVitalsForPatient(String patientId) async {
     final db = await instance.database;
     final res = await db.query('patient_vitals', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'recorded_at DESC');
     return res.map((m) => PatientVital.fromMap(m)).toList();
   }
 
-  Future<int> updateVitalReviewStatus(int id, String status) async {
+  Future<int> updateVitalReviewStatus(String id, String status) async {
     final db = await instance.database;
     return await db.update('patient_vitals', {'review_status': status}, where: 'id = ?', whereArgs: [id]);
   }
@@ -1559,13 +1559,13 @@ class DatabaseHelper {
     return await db.insert('blood_glucose_logs', map);
   }
 
-  Future<List<BloodGlucoseLog>> getGlucoseLogsForPatient(int patientId) async {
+  Future<List<BloodGlucoseLog>> getGlucoseLogsForPatient(String patientId) async {
     final db = await instance.database;
     final res = await db.query('blood_glucose_logs', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'recorded_at DESC');
     return res.map((m) => BloodGlucoseLog.fromMap(m)).toList();
   }
 
-  Future<int> updateGlucoseReviewStatus(int id, String status) async {
+  Future<int> updateGlucoseReviewStatus(String id, String status) async {
     final db = await instance.database;
     return await db.update('blood_glucose_logs', {'review_status': status}, where: 'id = ?', whereArgs: [id]);
   }
@@ -1577,7 +1577,7 @@ class DatabaseHelper {
     return await db.insert('bmi_logs', map);
   }
 
-  Future<List<BmiLog>> getBmiLogsForPatient(int patientId) async {
+  Future<List<BmiLog>> getBmiLogsForPatient(String patientId) async {
     final db = await instance.database;
     final res = await db.query('bmi_logs', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'recorded_at DESC');
     return res.map((m) => BmiLog.fromMap(m)).toList();
@@ -1590,7 +1590,7 @@ class DatabaseHelper {
     return await db.insert('insulin_logs', map);
   }
 
-  Future<List<InsulinLog>> getInsulinLogsForPatient(int patientId) async {
+  Future<List<InsulinLog>> getInsulinLogsForPatient(String patientId) async {
     final db = await instance.database;
     final res = await db.query('insulin_logs', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'recorded_at DESC');
     return res.map((m) => InsulinLog.fromMap(m)).toList();
@@ -1603,7 +1603,7 @@ class DatabaseHelper {
     return await db.insert('patient_health_reminders', map);
   }
 
-  Future<List<HealthReminder>> getRemindersForPatient(int patientId) async {
+  Future<List<HealthReminder>> getRemindersForPatient(String patientId) async {
     final db = await instance.database;
     final res = await db.query('patient_health_reminders', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'scheduled_at DESC');
     return res.map((m) => HealthReminder.fromMap(m)).toList();
@@ -1649,8 +1649,8 @@ class DatabaseHelper {
   Future _createCommunicationsTable(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS patient_communications (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         type TEXT NOT NULL,
         title TEXT NOT NULL,
         body TEXT NOT NULL,
@@ -1671,7 +1671,7 @@ class DatabaseHelper {
     return await db.insert('patient_communications', map);
   }
 
-  Future<List<PatientCommunication>> getCommunicationsForPatient(int patientId) async {
+  Future<List<PatientCommunication>> getCommunicationsForPatient(String patientId) async {
     final db = await instance.database;
     final res = await db.query('patient_communications', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'created_at DESC');
     return res.map((m) => PatientCommunication.fromMap(m)).toList();
@@ -1692,3 +1692,5 @@ class DatabaseHelper {
     return Sqflite.firstIntValue(res) ?? 0;
   }
 }
+
+

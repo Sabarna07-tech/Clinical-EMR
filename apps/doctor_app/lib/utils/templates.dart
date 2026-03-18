@@ -22,7 +22,7 @@ class PrescriptionTemplates {
       diagnosis: 'Viral Fever',
       medicines: [
         Medicine(
-          visitId: 0,
+          visitId: '0',
           medicineName: 'Paracetamol',
           dosage: '500mg',
           frequency: 'TDS',
@@ -37,7 +37,7 @@ class PrescriptionTemplates {
       diagnosis: 'Common Cold',
       medicines: [
         Medicine(
-          visitId: 0,
+          visitId: '0',
           medicineName: 'Cetirizine',
           dosage: '10mg',
           frequency: 'OD',
@@ -45,7 +45,7 @@ class PrescriptionTemplates {
           instructions: 'At night',
         ),
         Medicine(
-          visitId: 0,
+          visitId: '0',
           medicineName: 'Cough Syrup',
           dosage: '2 tsp',
           frequency: 'TDS',
@@ -60,7 +60,7 @@ class PrescriptionTemplates {
       diagnosis: 'Type 2 Diabetes Mellitus',
       medicines: [
         Medicine(
-          visitId: 0,
+          visitId: '0',
           medicineName: 'Metformin',
           dosage: '500mg',
           frequency: 'BD',
@@ -75,7 +75,7 @@ class PrescriptionTemplates {
       diagnosis: 'Essential Hypertension',
       medicines: [
         Medicine(
-          visitId: 0,
+          visitId: '0',
           medicineName: 'Amlodipine',
           dosage: '5mg',
           frequency: 'OD',
@@ -86,3 +86,4 @@ class PrescriptionTemplates {
     ),
   ];
 }
+

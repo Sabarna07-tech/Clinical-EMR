@@ -245,7 +245,7 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
 
     await AuditService.logAction(
       entityType: 'settings',
-      entityId: 0,
+      entityId: '0',
       action: 'update',
       summary: 'Updated clinic & doctor settings profiles',
     );
@@ -733,3 +733,4 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
     );
   }
 }
+

@@ -1,6 +1,6 @@
 class BmiLog {
-  int? id;
-  int patientId;
+  String? id;
+  String patientId;
   double weight; // kg
   double height; // cm
   double bmi; // computed
@@ -59,3 +59,5 @@ class BmiLog {
     isDeleted: map['is_deleted'] ?? 0,
   );
 }
+
+

@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import '../models/appointment.dart';
-import '../services/database_helper.dart';
-import 'add_visit_screen.dart';
-import 'appointment_request_inbox_screen.dart';
+import 'package:clinic_domain/models/appointment.dart';
+import 'package:provider/provider.dart';
+import '../providers/appointment_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/common/buttons.dart';
@@ -18,12 +17,13 @@ class AppointmentsScreen extends StatefulWidget {
   State<AppointmentsScreen> createState() => _AppointmentsScreenState();
 }
 
-class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTickerProviderStateMixin {
+class _AppointmentsScreenState extends State<AppointmentsScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   DateTime _selectedDate = DateTime.now();
   List<Appointment> _appointments = [];
   bool _isLoading = false;
-  
+
   final _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -60,42 +60,26 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
     });
 
     try {
+      final provider = context.read<AppointmentProvider>();
+      await provider.loadAppointments();
+
       final dateStr = _formatDate(_selectedDate);
-      List<Appointment> results = [];
-      
-      if (_searchQuery.isNotEmpty) {
-        results = await DatabaseHelper.instance.searchAppointmentsByPatientNameOrPhone(_searchQuery, dateStr);
-      } else {
-        results = await DatabaseHelper.instance.getAppointmentsByDate(dateStr);
-      }
-      
-      // Also automatically mark missed appointments for past days as no_show
-      final now = DateTime.now();
-      if (_selectedDate.year <= now.year && _selectedDate.month <= now.month && _selectedDate.day < now.day) {
-         for(var app in results) {
-           if (app.status == 'booked') {
-             app.status = 'no_show';
-             await DatabaseHelper.instance.updateAppointment(app);
-           }
-         }
-      } else if (_selectedDate.day == now.day) {
-        // Mark past times today as no_show if still "booked"
-        for(var app in results) {
-           if (app.status == 'booked') {
-             final timeParts = app.appointmentTime.split(':');
-             if (timeParts.length == 2) {
-               final hour = int.parse(timeParts[0]);
-               final minute = int.parse(timeParts[1]);
-               final appTime = DateTime.now().copyWith(hour: hour, minute: minute);
-               // Give 1 hour grace period before marking no_show automatically
-               if (now.isAfter(appTime.add(const Duration(hours: 1)))) {
-                 app.status = 'no_show';
-                 await DatabaseHelper.instance.updateAppointment(app);
-               }
-             }
-           }
-         }
-      }
+      final all = provider.appointments;
+      final filteredByDate = all
+          .where((item) => item.appointmentDate == dateStr)
+          .toList();
+      final query = _searchQuery.trim().toLowerCase();
+
+      final results = query.isEmpty
+          ? filteredByDate
+          : filteredByDate.where((item) {
+              final reason = (item.reason ?? '').toLowerCase();
+              final notes = (item.notes ?? '').toLowerCase();
+              final patientTag = 'patient ${item.patientId}'.toLowerCase();
+              return reason.contains(query) ||
+                  notes.contains(query) ||
+                  patientTag.contains(query);
+            }).toList();
 
       if (mounted) {
         setState(() {
@@ -108,7 +92,9 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
         setState(() {
           _isLoading = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error loading appointments: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error loading appointments: $e')),
+        );
       }
     }
   }
@@ -142,42 +128,55 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
   }
 
   Future<void> _updateStatus(Appointment appointment, String newStatus) async {
-    appointment.status = newStatus;
-    await DatabaseHelper.instance.updateAppointment(appointment);
-    _loadAppointments();
+    final provider = context.read<AppointmentProvider>();
+    final id = appointment.id;
+    if (id == null) return;
+
+    final ok = newStatus == 'approved'
+        ? await provider.approveAppointment(id)
+        : await provider.rejectAppointment(id);
+
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to update appointment request status.'),
+        ),
+      );
+    }
+
+    await _loadAppointments();
   }
 
   Widget _buildStatusChip(String status) {
     switch (status) {
-      case 'booked': return StatusChip.info('BOOKED');
-      case 'arrived': return StatusChip.warning('ARRIVED');
-      case 'in_consultation': return StatusChip(label: 'IN CONSULT', color: AppColors.secondary, backgroundColor: AppColors.secondary.withValues(alpha: 0.1));
-      case 'completed': return StatusChip.success('COMPLETED');
-      case 'cancelled': return StatusChip.error('CANCELLED');
-      case 'no_show': return StatusChip(label: 'NO SHOW', color: AppColors.textTertiary, backgroundColor: AppColors.textTertiary.withValues(alpha: 0.1));
-      default: return StatusChip.info('BOOKED');
-    }
-  }
-
-  Future<void> _startConsultation(Appointment appointment) async {
-    // Navigate to Add Visit Screen directly and pass patient ID
-    // Transition status to in_consultation
-    if (appointment.status == 'booked' || appointment.status == 'arrived') {
-      await _updateStatus(appointment, 'in_consultation');
-    }
-    
-    if (mounted) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => AddVisitScreen(patientId: appointment.patientId),
-        ),
-      ).then((_) {
-        // When coming back, maybe it's completed now
-        // A smarter way would pass a callback, but for simplicity we reload
-        // and let doctor manually mark complete or we assume complete.
-        _loadAppointments();
-      });
+      case 'booked':
+        return StatusChip.info('BOOKED');
+      case 'pending':
+        return StatusChip.warning('PENDING');
+      case 'approved':
+        return StatusChip.success('APPROVED');
+      case 'rejected':
+        return StatusChip.error('REJECTED');
+      case 'arrived':
+        return StatusChip.warning('ARRIVED');
+      case 'in_consultation':
+        return StatusChip(
+          label: 'IN CONSULT',
+          color: AppColors.secondary,
+          backgroundColor: AppColors.secondary.withValues(alpha: 0.1),
+        );
+      case 'completed':
+        return StatusChip.success('COMPLETED');
+      case 'cancelled':
+        return StatusChip.error('CANCELLED');
+      case 'no_show':
+        return StatusChip(
+          label: 'NO SHOW',
+          color: AppColors.textTertiary,
+          backgroundColor: AppColors.textTertiary.withValues(alpha: 0.1),
+        );
+      default:
+        return StatusChip.info('BOOKED');
     }
   }
 
@@ -209,92 +208,79 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
               child: DashboardCard(
                 padding: EdgeInsets.zero,
                 child: ExpansionTile(
-                leading: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                const Icon(Icons.access_time, color: AppColors.primary),
-                const SizedBox(height: 4),
-                Text(
-                  appointment.appointmentTime,
-                  style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary),
-                ),
-              ],
-            ),
-            title: FutureBuilder(
-              future: DatabaseHelper.instance.getAllPatients(), // For simplicity, we fetch all and find
-              builder: (context, AsyncSnapshot<List<dynamic>> snapshot) {
-                if (snapshot.hasData) {
-                  final patient = snapshot.data!.cast<dynamic>().where(
-                    (p) => p.patientId == appointment.patientId,
-                  ).firstOrNull;
-                  return Text(
-                    patient != null ? patient.name : 'Unknown Patient',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                  );
-                }
-                return const Text('Loading...');
-              }
-            ),
-            subtitle: Row(
-              children: [
-                _buildStatusChip(appointment.status),
-              ],
-            ),
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (appointment.reason != null && appointment.reason!.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text('Reason: ${appointment.reason}'),
+                  leading: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.access_time, color: AppColors.primary),
+                      const SizedBox(height: 4),
+                      Text(
+                        appointment.appointmentTime,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
                       ),
-                    if (appointment.notes != null && appointment.notes!.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16.0),
-                        child: Text('Notes: ${appointment.notes}'),
+                    ],
+                  ),
+                  title: Text(
+                    'Patient ${appointment.patientId}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  subtitle: Row(
+                    children: [_buildStatusChip(appointment.status)],
+                  ),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (appointment.reason != null &&
+                              appointment.reason!.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8.0),
+                              child: Text('Reason: ${appointment.reason}'),
+                            ),
+                          if (appointment.notes != null &&
+                              appointment.notes!.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 16.0),
+                              child: Text('Notes: ${appointment.notes}'),
+                            ),
+                          Wrap(
+                            spacing: 8.0,
+                            runSpacing: 8.0,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              if (appointment.status == 'pending')
+                                PrimaryButton(
+                                  onPressed: () =>
+                                      _updateStatus(appointment, 'approved'),
+                                  text: 'Approve',
+                                ),
+                              if (appointment.status == 'pending')
+                                SecondaryButton(
+                                  onPressed: () =>
+                                      _updateStatus(appointment, 'rejected'),
+                                  text: 'Reject',
+                                  foregroundColor: AppColors.error,
+                                  sideColor: AppColors.errorBg,
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
-                    Wrap(
-                      spacing: 8.0,
-                      runSpacing: 8.0,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        if (appointment.status == 'booked')
-                          PrimaryButton(
-                            onPressed: () => _updateStatus(appointment, 'arrived'),
-                            text: 'Mark Arrived',
-                          ),
-                        if (appointment.status == 'booked' || appointment.status == 'arrived')
-                          PrimaryButton(
-                            onPressed: () => _startConsultation(appointment),
-                            text: 'Start Consultation',
-                          ),
-                        if (appointment.status == 'in_consultation')
-                          PrimaryButton(
-                            onPressed: () => _updateStatus(appointment, 'completed'),
-                            text: 'Mark Completed',
-                          ),
-                        if (appointment.status != 'cancelled' && appointment.status != 'completed')
-                          SecondaryButton(
-                            onPressed: () => _updateStatus(appointment, 'cancelled'),
-                            text: 'Cancel',
-                            foregroundColor: AppColors.error,
-                            sideColor: AppColors.errorBg,
-                          ),
-                      ],
-                    )
-                  ],
-                ),
-              )
-            ], // ExpansionTile children
-          ), // ExpansionTile
-         ), // DashboardCard
-        ), // Padding
-       ); // AnimatedEntrance
-      }, // itemBuilder
-     ), // ListView.builder
+                    ),
+                  ], // ExpansionTile children
+                ), // ExpansionTile
+              ), // DashboardCard
+            ), // Padding
+          ); // AnimatedEntrance
+        }, // itemBuilder
+      ), // ListView.builder
     ); // RefreshIndicator
   }
 
@@ -303,15 +289,26 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
     // Split appointments for Queue view
     final todayStr = _formatDate(DateTime.now());
     final isToday = _formatDate(_selectedDate) == todayStr;
-    
-    // In queue view, we might only want to see booked, arrived, in_consultation
-    final activeQueue = _appointments.where((a) => 
-      a.status == 'booked' || a.status == 'arrived' || a.status == 'in_consultation'
-    ).toList();
-    
-    // Sort so arrived sits on top, then booked, then in_con
+
+    // In queue view, include pending requests plus active consultation flow statuses
+    final activeQueue = _appointments
+        .where(
+          (a) =>
+              a.status == 'pending' ||
+              a.status == 'booked' ||
+              a.status == 'arrived' ||
+              a.status == 'in_consultation',
+        )
+        .toList();
+
+    // Sort so pending requests appear first, then in-consultation and queued items.
     activeQueue.sort((a, b) {
-      const order = {'in_consultation': 0, 'arrived': 1, 'booked': 2};
+      const order = {
+        'pending': 0,
+        'in_consultation': 1,
+        'arrived': 2,
+        'booked': 3,
+      };
       final aOrd = order[a.status] ?? 3;
       final bOrd = order[b.status] ?? 3;
       return aOrd.compareTo(bOrd);
@@ -320,117 +317,124 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> with SingleTick
     return Scaffold(
       appBar: AppBar(title: const Text('Appointments')),
       body: Column(
-      children: [
-        Material(
-          color: AppColors.primary,
-          child: Column(
-            children: [
-              TabBar(
-                controller: _tabController,
-                labelColor: Colors.white,
-                unselectedLabelColor: Colors.white70,
-                indicatorColor: Colors.white,
-                tabs: const [
-                  Tab(text: "Today's Queue", icon: Icon(Icons.people)),
-                  Tab(text: 'Calendar', icon: Icon(Icons.calendar_month)),
-                ],
-              ),
-              GestureDetector(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const AppointmentRequestInboxScreen()),
-                  ).then((_) => _loadAppointments());
-                },
-                child: Container(
+        children: [
+          Material(
+            color: AppColors.primary,
+            child: Column(
+              children: [
+                TabBar(
+                  controller: _tabController,
+                  labelColor: Colors.white,
+                  unselectedLabelColor: Colors.white70,
+                  indicatorColor: Colors.white,
+                  tabs: const [
+                    Tab(text: "Today's Queue", icon: Icon(Icons.people)),
+                    Tab(text: 'Calendar', icon: Icon(Icons.calendar_month)),
+                  ],
+                ),
+                Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
                   color: AppColors.warning,
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.inbox, color: AppColors.textPrimary, size: 18),
+                      Icon(
+                        Icons.cloud_done,
+                        color: AppColors.textPrimary,
+                        size: 18,
+                      ),
                       SizedBox(width: AppSpacing.xs),
-                      Text('View Appointment Requests', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
-                      SizedBox(width: 4),
-                      Icon(Icons.chevron_right, color: AppColors.textPrimary, size: 18),
+                      Text(
+                        'Live backend appointments connected',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        Expanded(
-          child: TabBarView(
-            controller: _tabController,
-            children: [
-              // Tab 1: Today's Queue
-              Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: SearchBarInput(
-                      controller: _searchController,
-                      hintText: 'Search by patient name...',
-                      onChanged: (val) {
-                        _searchQuery = val;
-                        if (isToday) {
-                           _selectedDate = DateTime.now();
-                        }
-                        _loadAppointments();
-                      },
-                    ),
-                  ),
-                  if (!isToday && _searchQuery.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      color: Colors.orange.shade100,
-                      width: double.infinity,
-                      child: const Text(
-                        "You are viewing a past/future date. Showing active queue for that date.",
-                        textAlign: TextAlign.center,
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                // Tab 1: Today's Queue
+                Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: SearchBarInput(
+                        controller: _searchController,
+                        hintText: 'Search by patient name...',
+                        onChanged: (val) {
+                          _searchQuery = val;
+                          if (isToday) {
+                            _selectedDate = DateTime.now();
+                          }
+                          _loadAppointments();
+                        },
                       ),
                     ),
-                  Expanded(
-                    child: _buildAppointmentList(activeQueue),
-                  ),
-                ],
-              ),
-              
-              // Tab 2: Calendar View
-              Column(
-                children: [
-                  DashboardCard(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.calendar_today, color: AppColors.primary),
-                            const SizedBox(width: AppSpacing.sm),
-                            Text(
-                              _formatDate(_selectedDate),
-                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                            ),
-                          ],
+                    if (!isToday && _searchQuery.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        color: Colors.orange.shade100,
+                        width: double.infinity,
+                        child: const Text(
+                          "You are viewing a past/future date. Showing active queue for that date.",
+                          textAlign: TextAlign.center,
                         ),
-                        GhostButton(
-                          onPressed: () => _selectDate(context),
-                          text: 'Change Date',
-                        ),
-                      ],
+                      ),
+                    Expanded(child: _buildAppointmentList(activeQueue)),
+                  ],
+                ),
+
+                // Tab 2: Calendar View
+                Column(
+                  children: [
+                    DashboardCard(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.calendar_today,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(
+                                _formatDate(_selectedDate),
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                          GhostButton(
+                            onPressed: () => _selectDate(context),
+                            text: 'Change Date',
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: _buildAppointmentList(_appointments),
-                  ),
-                ],
-              ),
-            ],
+                    Expanded(child: _buildAppointmentList(_appointments)),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
-    ));
+        ],
+      ),
+    );
   }
 }

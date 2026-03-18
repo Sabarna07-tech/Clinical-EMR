@@ -1,5 +1,5 @@
 class DoctorAvailability {
-  int? id;
+  String? id;
   String doctorId;
   String workingDays; // JSON list e.g. '["Mon","Tue","Wed","Thu","Fri","Sat"]'
   String clinicTimings; // JSON e.g. '{"start":"09:00","end":"17:00"}'
@@ -57,3 +57,4 @@ class DoctorAvailability {
     );
   }
 }
+

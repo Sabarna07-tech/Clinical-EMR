@@ -1,6 +1,6 @@
 class InvoiceItem {
-  final int? id;
-  final int invoiceId;
+  final String? id;
+  final String invoiceId;
   final String description;
   final String itemType; // consultation, procedure, test, other
   final double amount;
@@ -33,3 +33,5 @@ class InvoiceItem {
     );
   }
 }
+
+

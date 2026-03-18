@@ -7,6 +7,7 @@ class ClinicProvider with ChangeNotifier {
   List<Patient> _patients = [];
   List<Patient> _searchResults = [];
   bool _isLoading = false;
+  bool _isDisposed = false;
   Locale _locale = const Locale('en');
   ThemeMode _themeMode = ThemeMode.system;
 
@@ -16,7 +17,10 @@ class ClinicProvider with ChangeNotifier {
   Locale get locale => _locale;
   ThemeMode get themeMode => _themeMode;
 
-  ClinicProvider({String initialLanguageCode = 'en', ThemeMode initialThemeMode = ThemeMode.system}) {
+  ClinicProvider({
+    String initialLanguageCode = 'en',
+    ThemeMode initialThemeMode = ThemeMode.system,
+  }) {
     _locale = Locale(initialLanguageCode);
     _themeMode = initialThemeMode;
     loadPatients();
@@ -25,24 +29,24 @@ class ClinicProvider with ChangeNotifier {
   Future<void> changeThemeMode(ThemeMode mode) async {
     _themeMode = mode;
     await SettingsService.setThemeMode(mode);
-    notifyListeners();
+    _notifyIfActive();
   }
 
   Future<void> changeLocale(String languageCode) async {
     _locale = Locale(languageCode);
     await SettingsService.setLocale(languageCode);
-    notifyListeners();
+    _notifyIfActive();
   }
 
   Future<void> loadPatients() async {
     _isLoading = true;
-    notifyListeners();
+    _notifyIfActive();
 
     _patients = await DatabaseHelper.instance.getAllPatients();
     _searchResults = _patients;
 
     _isLoading = false;
-    notifyListeners();
+    _notifyIfActive();
   }
 
   Future<void> searchPatients(String query) async {
@@ -51,7 +55,7 @@ class ClinicProvider with ChangeNotifier {
     } else {
       _searchResults = await DatabaseHelper.instance.searchPatients(query);
     }
-    notifyListeners();
+    _notifyIfActive();
   }
 
   Future<void> addPatient(Patient patient) async {
@@ -62,5 +66,17 @@ class ClinicProvider with ChangeNotifier {
   Future<void> updatePatient(Patient patient) async {
     await DatabaseHelper.instance.updatePatient(patient);
     await loadPatients();
+  }
+
+  void _notifyIfActive() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
   }
 }

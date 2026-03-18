@@ -1,6 +1,6 @@
 class Visit {
-  final int? visitId;
-  final int patientId;
+  final String? visitId;
+  final String patientId;
   final String date;
   final String symptoms;
   final String diagnosis;
@@ -45,3 +45,4 @@ class Visit {
     );
   }
 }
+

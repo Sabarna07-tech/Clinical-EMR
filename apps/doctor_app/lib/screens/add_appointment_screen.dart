@@ -8,9 +8,9 @@ import '../widgets/common/buttons.dart';
 import '../widgets/common/cards.dart';
 
 class AddAppointmentScreen extends StatefulWidget {
-  final int patientId;
+  final String patientId;
   final String patientName;
-  final int? followUpFromVisitId;
+  final String? followUpFromVisitId;
 
   const AddAppointmentScreen({
     super.key,
@@ -25,10 +25,10 @@ class AddAppointmentScreen extends StatefulWidget {
 
 class _AddAppointmentScreenState extends State<AddAppointmentScreen> {
   final _formKey = GlobalKey<FormState>();
-  
+
   DateTime _selectedDate = DateTime.now();
   TimeOfDay _selectedTime = TimeOfDay.now();
-  
+
   final _reasonController = TextEditingController();
   final _notesController = TextEditingController();
 
@@ -93,7 +93,7 @@ class _AddAppointmentScreenState extends State<AddAppointmentScreen> {
       );
 
       final id = await DatabaseHelper.instance.insertAppointment(appointment);
-      appointment.id = id;
+      appointment.id = id.toString();
 
       // Schedule local notification
       await NotificationService().scheduleAppointmentNotification(appointment);
@@ -110,9 +110,7 @@ class _AddAppointmentScreenState extends State<AddAppointmentScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Book Appointment'),
-      ),
+      appBar: AppBar(title: const Text('Book Appointment')),
       body: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Form(
@@ -121,27 +119,38 @@ class _AddAppointmentScreenState extends State<AddAppointmentScreen> {
             children: [
               Text(
                 'Patient: ${widget.patientName}',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
-              
+
               // Date Picker
               DashboardCard(
                 padding: EdgeInsets.zero,
                 child: ListTile(
-                  title: Text('Date: ${_selectedDate.toLocal().toString().split(' ')[0]}'),
-                  trailing: const Icon(Icons.calendar_today, color: AppColors.primary),
+                  title: Text(
+                    'Date: ${_selectedDate.toLocal().toString().split(' ')[0]}',
+                  ),
+                  trailing: const Icon(
+                    Icons.calendar_today,
+                    color: AppColors.primary,
+                  ),
                   onTap: _pickDate,
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              
+
               // Time Picker
               DashboardCard(
                 padding: EdgeInsets.zero,
                 child: ListTile(
                   title: Text('Time: ${_selectedTime.format(context)}'),
-                  trailing: const Icon(Icons.access_time, color: AppColors.primary),
+                  trailing: const Icon(
+                    Icons.access_time,
+                    color: AppColors.primary,
+                  ),
                   onTap: _pickTime,
                 ),
               ),
@@ -156,7 +165,7 @@ class _AddAppointmentScreenState extends State<AddAppointmentScreen> {
                 textInputAction: TextInputAction.next,
               ),
               const SizedBox(height: 16),
-              
+
               TextFormField(
                 controller: _notesController,
                 decoration: const InputDecoration(
@@ -167,7 +176,7 @@ class _AddAppointmentScreenState extends State<AddAppointmentScreen> {
                 maxLines: 3,
                 textInputAction: TextInputAction.done,
               ),
-              
+
               const SizedBox(height: AppSpacing.xl),
               PrimaryButton(
                 onPressed: _saveAppointment,

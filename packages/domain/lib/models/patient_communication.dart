@@ -1,6 +1,6 @@
 class PatientCommunication {
-  int? id;
-  int patientId;
+  String? id;
+  String patientId;
   String type; // appointment, follow_up, medication, lab_test, education, general
   String title;
   String body;
@@ -54,8 +54,8 @@ class PatientCommunication {
   );
 
   PatientCommunication copyWith({
-    int? id,
-    int? patientId,
+    String? id,
+    String? patientId,
     String? type,
     String? title,
     String? body,
@@ -79,3 +79,5 @@ class PatientCommunication {
     isDeleted: isDeleted ?? this.isDeleted,
   );
 }
+
+

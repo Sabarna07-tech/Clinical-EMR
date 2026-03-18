@@ -22,7 +22,15 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
   String _doctorId = '';
 
   // Working days
-  final List<String> _allDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  final List<String> _allDays = [
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
+  ];
   List<String> _selectedDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   // Clinic timings
@@ -60,7 +68,9 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
     }
     _doctorId = doctor.id;
 
-    final existing = await DatabaseHelper.instance.getDoctorAvailability(doctor.id);
+    final existing = await DatabaseHelper.instance.getDoctorAvailability(
+      doctor.id,
+    );
     if (existing != null) {
       _availability = existing;
       // Parse working days
@@ -71,11 +81,18 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
 
       // Parse clinic timings
       try {
-        final timings = jsonDecode(existing.clinicTimings) as Map<String, dynamic>;
+        final timings =
+            jsonDecode(existing.clinicTimings) as Map<String, dynamic>;
         final startParts = (timings['start'] as String).split(':');
         final endParts = (timings['end'] as String).split(':');
-        _startTime = TimeOfDay(hour: int.parse(startParts[0]), minute: int.parse(startParts[1]));
-        _endTime = TimeOfDay(hour: int.parse(endParts[0]), minute: int.parse(endParts[1]));
+        _startTime = TimeOfDay(
+          hour: int.parse(startParts[0]),
+          minute: int.parse(startParts[1]),
+        );
+        _endTime = TimeOfDay(
+          hour: int.parse(endParts[0]),
+          minute: int.parse(endParts[1]),
+        );
       } catch (_) {}
 
       _slotDurationController.text = existing.slotDurationMinutes.toString();
@@ -85,12 +102,16 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
       // Parse blocked dates
       if (existing.blockedDates != null) {
         try {
-          _blockedDates = List<String>.from(jsonDecode(existing.blockedDates!)).map((s) => DateTime.parse(s)).toList();
+          _blockedDates = List<String>.from(
+            jsonDecode(existing.blockedDates!),
+          ).map((s) => DateTime.parse(s)).toList();
         } catch (_) {}
       }
       if (existing.leaveDates != null) {
         try {
-          _leaveDates = List<String>.from(jsonDecode(existing.leaveDates!)).map((s) => DateTime.parse(s)).toList();
+          _leaveDates = List<String>.from(
+            jsonDecode(existing.leaveDates!),
+          ).map((s) => DateTime.parse(s)).toList();
         } catch (_) {}
       }
     }
@@ -121,8 +142,12 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
       slotDurationMinutes: int.tryParse(_slotDurationController.text) ?? 15,
       bufferTimeMinutes: int.tryParse(_bufferTimeController.text) ?? 5,
       maxAppointmentsPerSlot: int.tryParse(_maxPerSlotController.text) ?? 1,
-      blockedDates: _blockedDates.isNotEmpty ? jsonEncode(_blockedDates.map(_formatDate).toList()) : null,
-      leaveDates: _leaveDates.isNotEmpty ? jsonEncode(_leaveDates.map(_formatDate).toList()) : null,
+      blockedDates: _blockedDates.isNotEmpty
+          ? jsonEncode(_blockedDates.map(_formatDate).toList())
+          : null,
+      leaveDates: _leaveDates.isNotEmpty
+          ? jsonEncode(_leaveDates.map(_formatDate).toList())
+          : null,
       createdAt: _availability?.createdAt ?? now,
       updatedAt: now,
     );
@@ -135,9 +160,10 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
 
     await AuditService.logAction(
       entityType: 'doctor_availability',
-      entityId: _availability?.id ?? 0,
+      entityId: _availability?.id ?? '0',
       action: 'update',
-      summary: 'Updated slot configuration. Slot: ${availability.slotDurationMinutes}min, Buffer: ${availability.bufferTimeMinutes}min',
+      summary:
+          'Updated slot configuration. Slot: ${availability.slotDurationMinutes}min, Buffer: ${availability.bufferTimeMinutes}min',
     );
 
     if (mounted) {
@@ -155,7 +181,13 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
       firstDate: DateTime.now(),
       lastDate: DateTime(2101),
     );
-    if (picked != null && !dateList.any((d) => d.year == picked.year && d.month == picked.month && d.day == picked.day)) {
+    if (picked != null &&
+        !dateList.any(
+          (d) =>
+              d.year == picked.year &&
+              d.month == picked.month &&
+              d.day == picked.day,
+        )) {
       setState(() => dateList.add(picked));
     }
   }
@@ -218,9 +250,15 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
                 Expanded(
                   child: ListTile(
                     title: Text('Start: ${_startTime.format(context)}'),
-                    trailing: const Icon(Icons.access_time, color: AppColors.primary),
+                    trailing: const Icon(
+                      Icons.access_time,
+                      color: AppColors.primary,
+                    ),
                     onTap: () async {
-                      final picked = await showTimePicker(context: context, initialTime: _startTime);
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: _startTime,
+                      );
                       if (picked != null) setState(() => _startTime = picked);
                     },
                   ),
@@ -228,9 +266,15 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
                 Expanded(
                   child: ListTile(
                     title: Text('End: ${_endTime.format(context)}'),
-                    trailing: const Icon(Icons.access_time, color: AppColors.primary),
+                    trailing: const Icon(
+                      Icons.access_time,
+                      color: AppColors.primary,
+                    ),
                     onTap: () async {
-                      final picked = await showTimePicker(context: context, initialTime: _endTime);
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: _endTime,
+                      );
                       if (picked != null) setState(() => _endTime = picked);
                     },
                   ),
@@ -285,7 +329,10 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
           SectionHeader(
             title: 'Blocked Dates',
             actionWidget: IconButton(
-              icon: const Icon(Icons.add_circle_outline, color: AppColors.error),
+              icon: const Icon(
+                Icons.add_circle_outline,
+                color: AppColors.error,
+              ),
               onPressed: () => _pickDateForList(_blockedDates, 'Blocked'),
             ),
           ),
@@ -294,11 +341,15 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
           else
             Wrap(
               spacing: 6,
-              children: _blockedDates.map((d) => Chip(
-                label: Text(_formatDate(d)),
-                deleteIcon: const Icon(Icons.close, size: 16),
-                onDeleted: () => setState(() => _blockedDates.remove(d)),
-              )).toList(),
+              children: _blockedDates
+                  .map(
+                    (d) => Chip(
+                      label: Text(_formatDate(d)),
+                      deleteIcon: const Icon(Icons.close, size: 16),
+                      onDeleted: () => setState(() => _blockedDates.remove(d)),
+                    ),
+                  )
+                  .toList(),
             ),
           const SizedBox(height: AppSpacing.md),
 
@@ -306,7 +357,10 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
           SectionHeader(
             title: 'Leave Dates',
             actionWidget: IconButton(
-              icon: const Icon(Icons.add_circle_outline, color: AppColors.warning),
+              icon: const Icon(
+                Icons.add_circle_outline,
+                color: AppColors.warning,
+              ),
               onPressed: () => _pickDateForList(_leaveDates, 'Leave'),
             ),
           ),
@@ -315,11 +369,15 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
           else
             Wrap(
               spacing: 6,
-              children: _leaveDates.map((d) => Chip(
-                label: Text(_formatDate(d)),
-                deleteIcon: const Icon(Icons.close, size: 16),
-                onDeleted: () => setState(() => _leaveDates.remove(d)),
-              )).toList(),
+              children: _leaveDates
+                  .map(
+                    (d) => Chip(
+                      label: Text(_formatDate(d)),
+                      deleteIcon: const Icon(Icons.close, size: 16),
+                      onDeleted: () => setState(() => _leaveDates.remove(d)),
+                    ),
+                  )
+                  .toList(),
             ),
           const SizedBox(height: AppSpacing.xl),
 

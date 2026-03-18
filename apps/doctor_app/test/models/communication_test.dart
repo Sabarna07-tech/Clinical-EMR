@@ -12,7 +12,7 @@ void main() {
   group('PatientCommunication model', () {
     test('toMap and fromMap round-trip', () {
       final c = PatientCommunication(
-        patientId: 1, type: 'follow_up', title: 'Follow-Up',
+        patientId: '1', type: 'follow_up', title: 'Follow-Up',
         body: 'Please visit.', language: 'hi', status: 'draft',
         channel: 'sms_future', createdAt: '2026-03-12T10:00:00',
       );
@@ -29,7 +29,7 @@ void main() {
 
     test('copyWith updates fields correctly', () {
       final c = PatientCommunication(
-        patientId: 1, type: 'general', title: 'Hello',
+        patientId: '1', type: 'general', title: 'Hello',
         body: 'World', createdAt: '2026-03-12',
       );
       final updated = c.copyWith(status: 'queued', channel: 'whatsapp_future');
@@ -40,7 +40,7 @@ void main() {
 
     test('defaults are applied', () {
       final c = PatientCommunication(
-        patientId: 1, type: 'general', title: 'T', body: 'B',
+        patientId: '1', type: 'general', title: 'T', body: 'B',
         createdAt: '2026-03-12',
       );
       expect(c.language, 'en');
@@ -145,3 +145,4 @@ void main() {
     });
   });
 }
+

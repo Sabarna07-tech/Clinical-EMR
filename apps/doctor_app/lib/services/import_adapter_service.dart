@@ -40,30 +40,15 @@ class ImportAdapterService {
     try {
       switch (payload) {
         case PatientProfileUpdateRequest p:
-          return _processPatientProfileUpdate(
-            p,
-            sourceReference,
-          );
+          return _processPatientProfileUpdate(p, sourceReference);
         case AppointmentRequestPayload p:
-          return _processAppointmentRequest(
-            p,
-            sourceReference,
-          );
+          return _processAppointmentRequest(p, sourceReference);
         case UploadedRecordPayload p:
-          return _processUploadedRecord(
-            p,
-            sourceReference,
-          );
+          return _processUploadedRecord(p, sourceReference);
         case PatientVitalsPayload p:
-          return _processPatientVitals(
-            p,
-            sourceReference,
-          );
+          return _processPatientVitals(p, sourceReference);
         case ReminderEventPayload p:
-          return _processReminderEvent(
-            p,
-            sourceReference,
-          );
+          return _processReminderEvent(p, sourceReference);
         default:
           throw AdapterException(
             'Unknown payload type: ${payload.runtimeType}',
@@ -72,7 +57,7 @@ class ImportAdapterService {
     } catch (e) {
       await AuditService.logAction(
         entityType: 'contract_payload',
-        entityId: 0,
+        entityId: '0',
         action: 'import_failed',
         summary: 'Failed to process ${payload.payloadType}: ${e.toString()}',
       );
@@ -88,7 +73,7 @@ class ImportAdapterService {
     final now = DateTime.now().toIso8601String();
 
     // Try to link to existing patient by external ID or phone
-    int? linkedPatientId;
+    String? linkedPatientId;
     if (payload.externalPatientId != null) {
       linkedPatientId = await _findPatientByExternalId(
         payload.externalPatientId!,
@@ -116,7 +101,7 @@ class ImportAdapterService {
 
     await AuditService.logAction(
       entityType: 'patient_profile_update',
-      entityId: recordId,
+      entityId: recordId.toString(),
       action: 'create',
       summary:
           'Ingested patient profile update via contract interface. Linked to patient $linkedPatientId',
@@ -133,7 +118,7 @@ class ImportAdapterService {
     final now = DateTime.now().toIso8601String();
 
     // Try to link to existing patient
-    int? linkedPatientId;
+    String? linkedPatientId;
     if (payload.externalPatientId != null) {
       linkedPatientId = await _findPatientByExternalId(
         payload.externalPatientId!,
@@ -158,7 +143,7 @@ class ImportAdapterService {
 
     await AuditService.logAction(
       entityType: 'appointment_request',
-      entityId: recordId,
+      entityId: recordId.toString(),
       action: 'create',
       summary:
           'Ingested appointment request. Date: ${payload.preferredDate}, Reason: ${payload.reasonForVisit}',
@@ -175,7 +160,7 @@ class ImportAdapterService {
     final now = DateTime.now().toIso8601String();
 
     // Try to link to existing patient
-    int? linkedPatientId;
+    String? linkedPatientId;
     if (payload.externalPatientId != null) {
       linkedPatientId = await _findPatientByExternalId(
         payload.externalPatientId!,
@@ -202,7 +187,7 @@ class ImportAdapterService {
 
     await AuditService.logAction(
       entityType: 'inbound_record',
-      entityId: recordId,
+      entityId: recordId.toString(),
       action: 'create',
       summary:
           'Ingested uploaded record: ${payload.title} (${payload.category})',
@@ -219,7 +204,7 @@ class ImportAdapterService {
     final now = DateTime.now().toIso8601String();
 
     // Try to link to existing patient
-    int? linkedPatientId;
+    String? linkedPatientId;
     if (payload.externalPatientId != null) {
       linkedPatientId = await _findPatientByExternalId(
         payload.externalPatientId!,
@@ -249,7 +234,7 @@ class ImportAdapterService {
 
     await AuditService.logAction(
       entityType: 'inbound_vitals',
-      entityId: inboundRecordId,
+      entityId: inboundRecordId.toString(),
       action: 'create',
       summary:
           'Ingested patient vital: ${payload.vitalType} = ${payload.value} ${payload.unit} from ${payload.sourceDevice ?? "app"}',
@@ -266,7 +251,7 @@ class ImportAdapterService {
     final now = DateTime.now().toIso8601String();
 
     // Try to link to existing patient
-    int? linkedPatientId;
+    String? linkedPatientId;
     if (payload.externalPatientId != null) {
       linkedPatientId = await _findPatientByExternalId(
         payload.externalPatientId!,
@@ -290,7 +275,7 @@ class ImportAdapterService {
 
     await AuditService.logAction(
       entityType: 'reminder_event',
-      entityId: recordId,
+      entityId: recordId.toString(),
       action: 'create',
       summary:
           'Ingested reminder event: ${payload.reminderTitle} - ${payload.eventType}',
@@ -303,13 +288,13 @@ class ImportAdapterService {
 
   /// Find patient by external patient ID (phone-based lookup for now)
   /// In a real system, you'd have an external_patient_id field in patients table
-  Future<int?> _findPatientByExternalId(String externalId) async {
+  Future<String?> _findPatientByExternalId(String externalId) async {
     // For now, use phone as external ID
     return _findPatientByPhone(externalId);
   }
 
   /// Find patient by phone number
-  Future<int?> _findPatientByPhone(String phone) async {
+  Future<String?> _findPatientByPhone(String phone) async {
     if (phone.isEmpty) return null;
 
     final db = await DatabaseHelper.instance.database;
@@ -321,7 +306,7 @@ class ImportAdapterService {
     );
 
     if (result.isNotEmpty) {
-      return result.first['patient_id'] as int?;
+      return result.first['patient_id']?.toString();
     }
     return null;
   }
@@ -329,8 +314,8 @@ class ImportAdapterService {
   /// Use this to manually link an inbound record to a patient
   Future<void> linkInboundRecordToPatient({
     required String tableName,
-    required int recordId,
-    required int patientId,
+    required String recordId,
+    required String patientId,
   }) async {
     final db = await DatabaseHelper.instance.database;
     final now = DateTime.now().toIso8601String();
@@ -352,7 +337,7 @@ class ImportAdapterService {
 
   /// Accept an inbound record and promote it to a real entity
   /// This is called by the doctor via the UI after review
-  Future<int?> acceptPatientProfileUpdate(int recordId) async {
+  Future<String?> acceptPatientProfileUpdate(String recordId) async {
     final db = await DatabaseHelper.instance.database;
     final now = DateTime.now().toIso8601String();
 
@@ -370,11 +355,11 @@ class ImportAdapterService {
     final payload = PatientProfileUpdateRequest.fromJson(
       jsonDecode(payloadJson),
     );
-    final patientId = record['patient_id'] as int?;
+    final patientId = record['patient_id']?.toString();
 
     // Update patient or create new one
-    int finalPatientId;
-    if (patientId != null && patientId > 0) {
+    String finalPatientId;
+    if (patientId != null && patientId.isNotEmpty) {
       // Update existing patient
       final existingPatient = await DatabaseHelper.instance
           .searchPatients(patientId.toString())
@@ -426,7 +411,9 @@ class ImportAdapterService {
         emergencyPhone: payload.emergencyPhone,
         profileSource: 'imported_from_patient_app',
       );
-      finalPatientId = await DatabaseHelper.instance.insertPatient(newPatient);
+      finalPatientId = (await DatabaseHelper.instance.insertPatient(
+        newPatient,
+      )).toString();
     }
 
     // Mark inbound record as accepted
@@ -449,7 +436,7 @@ class ImportAdapterService {
   }
 
   /// Accept an inbound vital and store it as a real vital record
-  Future<int?> acceptPatientVital(int recordId) async {
+  Future<String?> acceptPatientVital(String recordId) async {
     final db = await DatabaseHelper.instance.database;
     final now = DateTime.now().toIso8601String();
 
@@ -464,9 +451,9 @@ class ImportAdapterService {
     final record = result.first;
     final payloadJson = record['payload_json'] as String;
     final payload = PatientVitalsPayload.fromJson(jsonDecode(payloadJson));
-    final patientId = record['patient_id'] as int?;
+    final patientId = record['patient_id']?.toString();
 
-    if (patientId == null || patientId <= 0) {
+    if (patientId == null || patientId.isEmpty) {
       throw AdapterException('Cannot accept vital without linked patient');
     }
 
@@ -501,13 +488,13 @@ class ImportAdapterService {
       summary: 'Accepted patient vital and created record $vitalId',
     );
 
-    return vitalId;
+    return vitalId.toString();
   }
 
   /// Reject an inbound record
   Future<void> rejectInboundRecord({
     required String tableName,
-    required int recordId,
+    required String recordId,
     required String rejectionReason,
   }) async {
     final db = await DatabaseHelper.instance.database;

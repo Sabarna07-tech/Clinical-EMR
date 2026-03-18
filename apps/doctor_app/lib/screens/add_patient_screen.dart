@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 import '../models/patient.dart';
 import '../services/clinic_provider.dart';
 import '../theme/app_spacing.dart';
@@ -15,6 +16,7 @@ class AddPatientScreen extends StatefulWidget {
 }
 
 class _AddPatientScreenState extends State<AddPatientScreen> {
+  static const Uuid _uuid = Uuid();
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _ageController = TextEditingController();
@@ -71,7 +73,9 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            items: ['Male', 'Female', 'Other'].map((String value) {
+                            items: ['Male', 'Female', 'Other'].map((
+                              String value,
+                            ) {
                               return DropdownMenuItem<String>(
                                 value: value,
                                 child: Text(value),
@@ -167,7 +171,9 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                             decoration: InputDecoration(
                               labelText: 'Date of Birth',
                               prefixIcon: const Icon(Icons.cake),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                               suffixIcon: IconButton(
                                 icon: const Icon(Icons.calendar_today),
                                 onPressed: () async {
@@ -178,7 +184,8 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                                     lastDate: DateTime.now(),
                                   );
                                   if (picked != null) {
-                                    _dobController.text = "${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}";
+                                    _dobController.text =
+                                        "${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}";
                                   }
                                 },
                               ),
@@ -192,11 +199,30 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                             decoration: InputDecoration(
                               labelText: 'Blood Group',
                               prefixIcon: const Icon(Icons.bloodtype),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
                             items: [
-                              const DropdownMenuItem<String>(value: null, child: Text('Not set')),
-                              ...['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((bg) => DropdownMenuItem(value: bg, child: Text(bg))),
+                              const DropdownMenuItem<String>(
+                                value: null,
+                                child: Text('Not set'),
+                              ),
+                              ...[
+                                'A+',
+                                'A-',
+                                'B+',
+                                'B-',
+                                'O+',
+                                'O-',
+                                'AB+',
+                                'AB-',
+                              ].map(
+                                (bg) => DropdownMenuItem(
+                                  value: bg,
+                                  child: Text(bg),
+                                ),
+                              ),
                             ],
                             onChanged: (v) => setState(() => _bloodGroup = v),
                           ),
@@ -207,7 +233,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.xxl),
-              
+
               PrimaryButton(
                 onPressed: _savePatient,
                 text: 'Save Patient',
@@ -251,6 +277,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
   void _savePatient() {
     if (_formKey.currentState!.validate()) {
       final patient = Patient(
+        patientId: _uuid.v4(),
         name: _nameController.text.trim(),
         age: int.tryParse(_ageController.text.trim()) ?? 0,
         sex: _selectedSex,
@@ -258,11 +285,19 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
         address: _addressController.text.trim(),
         allergies: _allergiesController.text.trim(),
         createdAt: DateTime.now().toIso8601String(),
-        alternateMobile: _alternateMobileController.text.trim().isEmpty ? null : _alternateMobileController.text.trim(),
-        dateOfBirth: _dobController.text.trim().isEmpty ? null : _dobController.text.trim(),
+        alternateMobile: _alternateMobileController.text.trim().isEmpty
+            ? null
+            : _alternateMobileController.text.trim(),
+        dateOfBirth: _dobController.text.trim().isEmpty
+            ? null
+            : _dobController.text.trim(),
         bloodGroup: _bloodGroup,
-        city: _cityController.text.trim().isEmpty ? null : _cityController.text.trim(),
-        pincode: _pincodeController.text.trim().isEmpty ? null : _pincodeController.text.trim(),
+        city: _cityController.text.trim().isEmpty
+            ? null
+            : _cityController.text.trim(),
+        pincode: _pincodeController.text.trim().isEmpty
+            ? null
+            : _pincodeController.text.trim(),
       );
 
       context.read<ClinicProvider>().addPatient(patient);

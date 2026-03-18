@@ -1,6 +1,6 @@
 class HealthReminder {
-  int? id;
-  int patientId;
+  String? id;
+  String patientId;
   String reminderType; // medication, glucose_check, bp_check, follow_up, custom
   String title;
   String? description;
@@ -49,3 +49,5 @@ class HealthReminder {
     isDeleted: map['is_deleted'] ?? 0,
   );
 }
+
+

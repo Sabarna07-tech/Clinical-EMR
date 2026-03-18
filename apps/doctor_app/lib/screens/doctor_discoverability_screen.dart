@@ -14,12 +14,14 @@ class DoctorDiscoverabilityScreen extends StatefulWidget {
   const DoctorDiscoverabilityScreen({super.key});
 
   @override
-  State<DoctorDiscoverabilityScreen> createState() => _DoctorDiscoverabilityScreenState();
+  State<DoctorDiscoverabilityScreen> createState() =>
+      _DoctorDiscoverabilityScreenState();
 }
 
-class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScreen> {
+class _DoctorDiscoverabilityScreenState
+    extends State<DoctorDiscoverabilityScreen> {
   final _formKey = GlobalKey<FormState>();
-  
+
   // Controllers
   final _displayNameCtrl = TextEditingController();
   final _bioCtrl = TextEditingController();
@@ -34,11 +36,11 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
   bool _isDiscoverable = false;
   bool _acceptingNewPatients = true;
   String _consultationMode = 'in_person'; // in_person, teleconsult, both
-  
+
   // Tag caches
   List<String> _languages = [];
   final _languageCtrl = TextEditingController();
-  
+
   Doctor? _currentDoctor;
   Clinic? _currentClinic;
   bool _isLoading = true;
@@ -63,11 +65,12 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
         _bioCtrl.text = doctor.professionalBio;
         _doctorCodeCtrl.text = doctor.doctorCode;
         _experienceCtrl.text = doctor.yearsOfExperience?.toString() ?? '';
-        _durationCtrl.text = doctor.defaultConsultationDurationMinutes.toString();
+        _durationCtrl.text = doctor.defaultConsultationDurationMinutes
+            .toString();
         _isDiscoverable = doctor.discoverableFlag == 1;
         _acceptingNewPatients = doctor.acceptingNewPatientsFlag == 1;
         _consultationMode = doctor.consultationModes;
-        
+
         try {
           final decodedLangs = jsonDecode(doctor.languagesSupported);
           if (decodedLangs is List) {
@@ -86,7 +89,7 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
 
   Future<void> _saveData() async {
     if (!_formKey.currentState!.validate()) return;
-    
+
     // Quick validation for discovery flag
     if (_isDiscoverable) {
       if (_displayNameCtrl.text.isEmpty ||
@@ -94,7 +97,11 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
           _cityCtrl.text.isEmpty ||
           _languages.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('To be discoverable, you must set a Display Name, Bio, City, and at least one Language.')),
+          const SnackBar(
+            content: Text(
+              'To be discoverable, you must set a Display Name, Bio, City, and at least one Language.',
+            ),
+          ),
         );
         setState(() => _isDiscoverable = false); // toggle it back off
         return;
@@ -102,7 +109,7 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
     }
 
     setState(() => _isLoading = true);
-    
+
     try {
       if (_currentDoctor != null) {
         final newDoctor = Doctor(
@@ -119,7 +126,8 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
           professionalBio: _bioCtrl.text.trim(),
           doctorCode: _doctorCodeCtrl.text.trim(),
           yearsOfExperience: int.tryParse(_experienceCtrl.text.trim()),
-          defaultConsultationDurationMinutes: int.tryParse(_durationCtrl.text.trim()) ?? 15,
+          defaultConsultationDurationMinutes:
+              int.tryParse(_durationCtrl.text.trim()) ?? 15,
           discoverableFlag: _isDiscoverable ? 1 : 0,
           acceptingNewPatientsFlag: _acceptingNewPatients ? 1 : 0,
           consultationModes: _consultationMode,
@@ -128,11 +136,16 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
           phone: _currentDoctor!.phone,
           email: _currentDoctor!.email,
           signaturePath: _currentDoctor!.signaturePath,
-          preferredPrescriptionLanguage: _currentDoctor!.preferredPrescriptionLanguage,
+          preferredPrescriptionLanguage:
+              _currentDoctor!.preferredPrescriptionLanguage,
         );
-        
+
         await DatabaseHelper.instance.updateDoctorProfile(newDoctor);
-        await AuditService.logUpdate('Doctor', 0, 'Updated discoverability settings: Discoverable=Old(\${_currentDoctor!.discoverableFlag}) -> New(\${newDoctor.discoverableFlag})');
+        await AuditService.logUpdate(
+          'Doctor',
+          '0',
+          'Updated discoverability settings: Discoverable=Old(\${_currentDoctor!.discoverableFlag}) -> New(\${newDoctor.discoverableFlag})',
+        );
       }
 
       if (_currentClinic != null) {
@@ -143,7 +156,9 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
           clinicPhone: _currentClinic!.clinicPhone,
           createdAt: _currentClinic!.createdAt,
           updatedAt: DateTime.now().toIso8601String(),
-          mapDisplayAddress: _mapAddressCtrl.text.trim().isEmpty ? null : _mapAddressCtrl.text.trim(),
+          mapDisplayAddress: _mapAddressCtrl.text.trim().isEmpty
+              ? null
+              : _mapAddressCtrl.text.trim(),
           city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
           state: _stateCtrl.text.trim().isEmpty ? null : _stateCtrl.text.trim(),
           email: _currentClinic!.email,
@@ -155,12 +170,16 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
       }
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Public Profile Saved')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Public Profile Saved')));
         Navigator.pop(context);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: \$e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: \$e')));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -179,7 +198,9 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
       registrationNumber: baseDoctor.registrationNumber,
       createdAt: baseDoctor.createdAt,
       updatedAt: baseDoctor.updatedAt,
-      displayName: _displayNameCtrl.text.isEmpty ? baseDoctor.fullName : _displayNameCtrl.text,
+      displayName: _displayNameCtrl.text.isEmpty
+          ? baseDoctor.fullName
+          : _displayNameCtrl.text,
       professionalBio: _bioCtrl.text,
       yearsOfExperience: int.tryParse(_experienceCtrl.text),
       consultationModes: _consultationMode,
@@ -221,12 +242,17 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
         title: const Text('Public Profile Settings'),
         actions: [
           if (_isLoading)
-            const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: CircularProgressIndicator(),
+              ),
+            )
           else
             TextButton(
               onPressed: _saveData,
               child: const Text('SAVE', style: TextStyle(color: Colors.white)),
-            )
+            ),
         ],
       ),
       body: Form(
@@ -249,8 +275,13 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
             DashboardCard(
               padding: EdgeInsets.zero,
               child: SwitchListTile(
-                title: const Text('Make Profile Discoverable', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Allows patients to search and find you via public listings.'),
+                title: const Text(
+                  'Make Profile Discoverable',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: const Text(
+                  'Allows patients to search and find you via public listings.',
+                ),
                 value: _isDiscoverable,
                 onChanged: (val) {
                   setState(() => _isDiscoverable = val);
@@ -264,26 +295,40 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
             const SizedBox(height: AppSpacing.sm),
             TextFormField(
               controller: _displayNameCtrl,
-              decoration: const InputDecoration(labelText: 'Display Name (e.g. Dr. John D) *', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                labelText: 'Display Name (e.g. Dr. John D) *',
+                border: OutlineInputBorder(),
+              ),
               onChanged: (_) => setState(() {}),
-              validator: (v) => _isDiscoverable && (v == null || v.isEmpty) ? 'Required for discoverability' : null,
+              validator: (v) => _isDiscoverable && (v == null || v.isEmpty)
+                  ? 'Required for discoverability'
+                  : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _doctorCodeCtrl,
-              decoration: const InputDecoration(labelText: 'Search Code (Optional)', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                labelText: 'Search Code (Optional)',
+                border: OutlineInputBorder(),
+              ),
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _experienceCtrl,
-              decoration: const InputDecoration(labelText: 'Years of Experience', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                labelText: 'Years of Experience',
+                border: OutlineInputBorder(),
+              ),
               keyboardType: TextInputType.number,
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _bioCtrl,
-              decoration: const InputDecoration(labelText: 'Professional Bio *', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                labelText: 'Professional Bio *',
+                border: OutlineInputBorder(),
+              ),
               maxLines: 3,
               onChanged: (_) => setState(() {}),
             ),
@@ -298,14 +343,27 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
               onChanged: (val) => setState(() => _acceptingNewPatients = val),
             ),
             DropdownButtonFormField<String>(
-              decoration: const InputDecoration(labelText: 'Consultation Modes', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                labelText: 'Consultation Modes',
+                border: OutlineInputBorder(),
+              ),
               initialValue: _consultationMode,
               items: const [
-                DropdownMenuItem(value: 'in_person', child: Text('In-Person Only')),
-                DropdownMenuItem(value: 'teleconsult', child: Text('Teleconsult Only')),
-                DropdownMenuItem(value: 'both', child: Text('Both In-Person & Teleconsult')),
+                DropdownMenuItem(
+                  value: 'in_person',
+                  child: Text('In-Person Only'),
+                ),
+                DropdownMenuItem(
+                  value: 'teleconsult',
+                  child: Text('Teleconsult Only'),
+                ),
+                DropdownMenuItem(
+                  value: 'both',
+                  child: Text('Both In-Person & Teleconsult'),
+                ),
               ],
-              onChanged: (val) => setState(() => _consultationMode = val ?? 'in_person'),
+              onChanged: (val) =>
+                  setState(() => _consultationMode = val ?? 'in_person'),
             ),
 
             const SizedBox(height: AppSpacing.lg),
@@ -327,16 +385,20 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
                   onPressed: _addLanguage,
                   text: 'Add',
                   isFullWidth: false,
-                )
+                ),
               ],
             ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
-              children: _languages.map((lang) => Chip(
-                label: Text(lang),
-                onDeleted: () => setState(() => _languages.remove(lang)),
-              )).toList(),
+              children: _languages
+                  .map(
+                    (lang) => Chip(
+                      label: Text(lang),
+                      onDeleted: () => setState(() => _languages.remove(lang)),
+                    ),
+                  )
+                  .toList(),
             ),
 
             const SizedBox(height: AppSpacing.lg),
@@ -344,7 +406,10 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
             const SizedBox(height: AppSpacing.sm),
             TextFormField(
               controller: _mapAddressCtrl,
-              decoration: const InputDecoration(labelText: 'Map Display Address', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                labelText: 'Map Display Address',
+                border: OutlineInputBorder(),
+              ),
               maxLines: 2,
               onChanged: (_) => setState(() {}),
             ),
@@ -354,7 +419,10 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
                 Expanded(
                   child: TextFormField(
                     controller: _cityCtrl,
-                    decoration: const InputDecoration(labelText: 'City *', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                      labelText: 'City *',
+                      border: OutlineInputBorder(),
+                    ),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
@@ -362,7 +430,10 @@ class _DoctorDiscoverabilityScreenState extends State<DoctorDiscoverabilityScree
                 Expanded(
                   child: TextFormField(
                     controller: _stateCtrl,
-                    decoration: const InputDecoration(labelText: 'State / Province', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                      labelText: 'State / Province',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
               ],

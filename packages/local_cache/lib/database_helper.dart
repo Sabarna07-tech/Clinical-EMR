@@ -1,32 +1,32 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
-import '../models/patient.dart';
-import '../models/visit.dart';
-import '../models/medicine.dart';
-import '../models/report.dart';
-import '../models/medicine_master.dart';
-import '../models/investigation_master.dart';
-import '../models/advice_master.dart';
-import '../models/diagnosis_template.dart';
-import '../models/prescription_template.dart';
-import '../models/appointment.dart';
-import '../models/invoice.dart';
-import '../models/invoice_item.dart';
-import '../models/payment.dart';
-import '../models/audit_log.dart';
-import '../models/clinic.dart';
-import '../models/doctor.dart';
-import '../models/appointment_request.dart';
-import '../models/doctor_availability.dart';
-import '../models/patient_preferences.dart';
-import '../models/inbound_record.dart';
-import '../models/patient_vital.dart';
-import '../models/blood_glucose_log.dart';
-import '../models/bmi_log.dart';
-import '../models/insulin_log.dart';
-import '../models/health_reminder.dart';
-import '../models/patient_communication.dart';
-import '../utils/master_data_seeder.dart';
+import 'package:clinic_domain/models/patient.dart';
+import 'package:clinic_domain/models/visit.dart';
+import 'package:clinic_domain/models/medicine.dart';
+import 'package:clinic_domain/models/report.dart';
+import 'package:clinic_domain/models/medicine_master.dart';
+import 'package:clinic_domain/models/investigation_master.dart';
+import 'package:clinic_domain/models/advice_master.dart';
+import 'package:clinic_domain/models/diagnosis_template.dart';
+import 'package:clinic_domain/models/prescription_template.dart';
+import 'package:clinic_domain/models/appointment.dart';
+import 'package:clinic_domain/models/invoice.dart';
+import 'package:clinic_domain/models/invoice_item.dart';
+import 'package:clinic_domain/models/payment.dart';
+import 'package:clinic_domain/models/audit_log.dart';
+import 'package:clinic_domain/models/clinic.dart';
+import 'package:clinic_domain/models/doctor.dart';
+import 'package:clinic_domain/models/appointment_request.dart';
+import 'package:clinic_domain/models/doctor_availability.dart';
+import 'package:clinic_domain/models/patient_preferences.dart';
+import 'package:clinic_domain/models/inbound_record.dart';
+import 'package:clinic_domain/models/patient_vital.dart';
+import 'package:clinic_domain/models/blood_glucose_log.dart';
+import 'package:clinic_domain/models/bmi_log.dart';
+import 'package:clinic_domain/models/insulin_log.dart';
+import 'package:clinic_domain/models/health_reminder.dart';
+import 'package:clinic_domain/models/patient_communication.dart';
+import 'package:clinic_local_cache/utils/master_data_seeder.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
@@ -64,7 +64,7 @@ class DatabaseHelper {
     try {
       // Check if clinics table exists
       final tables = await db.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='clinics'"
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='clinics'",
       );
       if (tables.isEmpty) {
         await _createMultiTenantTables(db);
@@ -81,8 +81,13 @@ class DatabaseHelper {
   /// and an already-existing column silently succeeds.
   Future<void> _ensureLegacyCompatibilityInDB(Database db) async {
     const softDeleteTables = [
-      'patients', 'visits', 'medicines', 'reports',
-      'appointments', 'invoices', 'invoice_items',
+      'patients',
+      'visits',
+      'medicines',
+      'reports',
+      'appointments',
+      'invoices',
+      'invoice_items',
     ];
     for (final table in softDeleteTables) {
       final exists = (await db.rawQuery(
@@ -97,7 +102,9 @@ class DatabaseHelper {
           .toSet();
 
       if (!existingColumns.contains('is_deleted')) {
-        await db.execute('ALTER TABLE $table ADD COLUMN is_deleted INTEGER DEFAULT 0');
+        await db.execute(
+          'ALTER TABLE $table ADD COLUMN is_deleted INTEGER DEFAULT 0',
+        );
       }
       if (!existingColumns.contains('deleted_at')) {
         await db.execute('ALTER TABLE $table ADD COLUMN deleted_at TEXT');
@@ -128,10 +135,16 @@ class DatabaseHelper {
   }
 
   /// Adds [columnName] with [definition] to [tableName] if it does not already exist.
-  Future<void> ensureColumn(String tableName, String columnName, String definition) async {
+  Future<void> ensureColumn(
+    String tableName,
+    String columnName,
+    String definition,
+  ) async {
     final db = await instance.database;
     try {
-      await db.execute('ALTER TABLE $tableName ADD COLUMN $columnName $definition');
+      await db.execute(
+        'ALTER TABLE $tableName ADD COLUMN $columnName $definition',
+      );
     } catch (_) {
       // Column already exists — safe to ignore
     }
@@ -140,26 +153,30 @@ class DatabaseHelper {
   Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 3) {
       await db.execute('ALTER TABLE visits ADD COLUMN advice TEXT DEFAULT ""');
-      await db.execute('ALTER TABLE visits ADD COLUMN investigation TEXT DEFAULT ""');
+      await db.execute(
+        'ALTER TABLE visits ADD COLUMN investigation TEXT DEFAULT ""',
+      );
     }
     if (oldVersion < 4) {
       await _createMasterTables(db);
       await _seedMasterData(db);
     }
     if (oldVersion < 5) {
-      await db.execute('ALTER TABLE patients ADD COLUMN allergies TEXT DEFAULT ""');
+      await db.execute(
+        'ALTER TABLE patients ADD COLUMN allergies TEXT DEFAULT ""',
+      );
     }
     if (oldVersion < 6) {
       await db.execute('''
         CREATE TABLE appointments (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          patient_id INTEGER NOT NULL,
+          id TEXT PRIMARY KEY,
+          patient_id TEXT NOT NULL,
           appointment_date TEXT NOT NULL,
           appointment_time TEXT NOT NULL,
           status TEXT NOT NULL,
           reason TEXT,
           notes TEXT,
-          follow_up_from_visit_id INTEGER,
+          follow_up_from_visit_id TEXT,
           FOREIGN KEY (patient_id) REFERENCES patients (patient_id) ON DELETE CASCADE
         )
       ''');
@@ -172,9 +189,9 @@ class DatabaseHelper {
       await db.execute('ALTER TABLE reports RENAME TO reports_old');
       await db.execute('''
         CREATE TABLE reports (
-          report_id INTEGER PRIMARY KEY AUTOINCREMENT,
-          patient_id INTEGER NOT NULL DEFAULT 0,
-          visit_id INTEGER,
+          report_id TEXT PRIMARY KEY,
+          patient_id TEXT NOT NULL DEFAULT 0,
+          visit_id TEXT,
           file_path TEXT NOT NULL,
           report_type TEXT NOT NULL,
           date TEXT NOT NULL,
@@ -195,18 +212,33 @@ class DatabaseHelper {
     }
     if (oldVersion < 9) {
       // Add soft delete + timestamps to all major tables
-      final tables = ['patients', 'visits', 'medicines', 'reports', 'invoices', 'appointments'];
+      final tables = [
+        'patients',
+        'visits',
+        'medicines',
+        'reports',
+        'invoices',
+        'appointments',
+      ];
       for (var table in tables) {
-        try { await db.execute('ALTER TABLE $table ADD COLUMN is_deleted INTEGER DEFAULT 0'); } catch (_) {}
-        try { await db.execute('ALTER TABLE $table ADD COLUMN deleted_at TEXT'); } catch (_) {}
-        try { await db.execute('ALTER TABLE $table ADD COLUMN updated_at TEXT'); } catch (_) {}
+        try {
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN is_deleted INTEGER DEFAULT 0',
+          );
+        } catch (_) {}
+        try {
+          await db.execute('ALTER TABLE $table ADD COLUMN deleted_at TEXT');
+        } catch (_) {}
+        try {
+          await db.execute('ALTER TABLE $table ADD COLUMN updated_at TEXT');
+        } catch (_) {}
       }
       // Create audit_log table
       await db.execute('''
         CREATE TABLE IF NOT EXISTS audit_log (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          id TEXT PRIMARY KEY,
           entity_type TEXT NOT NULL,
-          entity_id INTEGER NOT NULL,
+          entity_id TEXT NOT NULL,
           action TEXT NOT NULL,
           timestamp TEXT NOT NULL,
           summary TEXT DEFAULT ''
@@ -216,13 +248,38 @@ class DatabaseHelper {
     if (oldVersion < 10) {
       await _createMultiTenantTables(db);
       // Add multi-tenant + sync columns to all major tables
-      final tables = ['patients', 'visits', 'medicines', 'reports', 'invoices', 'appointments'];
+      final tables = [
+        'patients',
+        'visits',
+        'medicines',
+        'reports',
+        'invoices',
+        'appointments',
+      ];
       for (var table in tables) {
-        try { await db.execute('ALTER TABLE $table ADD COLUMN uuid TEXT'); } catch (_) {}
-        try { await db.execute('ALTER TABLE $table ADD COLUMN clinic_id TEXT DEFAULT \'default\''); } catch (_) {}
-        try { await db.execute('ALTER TABLE $table ADD COLUMN doctor_id TEXT DEFAULT \'default\''); } catch (_) {}
-        try { await db.execute('ALTER TABLE $table ADD COLUMN is_synced INTEGER DEFAULT 0'); } catch (_) {}
-        try { await db.execute('ALTER TABLE $table ADD COLUMN sync_status TEXT DEFAULT \'pending\''); } catch (_) {}
+        try {
+          await db.execute('ALTER TABLE $table ADD COLUMN uuid TEXT');
+        } catch (_) {}
+        try {
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN clinic_id TEXT DEFAULT \'default\'',
+          );
+        } catch (_) {}
+        try {
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN doctor_id TEXT DEFAULT \'default\'',
+          );
+        } catch (_) {}
+        try {
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN is_synced INTEGER DEFAULT 0',
+          );
+        } catch (_) {}
+        try {
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN sync_status TEXT DEFAULT \'pending\'',
+          );
+        } catch (_) {}
       }
     }
     if (oldVersion < 11) {
@@ -276,12 +333,34 @@ class DatabaseHelper {
       // Add source-aware columns to appointments and reports
       final tables = ['appointments', 'reports'];
       for (var table in tables) {
-        try { await db.execute('ALTER TABLE $table ADD COLUMN source_type TEXT DEFAULT "doctor_app"'); } catch (_) {}
-        try { await db.execute('ALTER TABLE $table ADD COLUMN source_reference_id TEXT'); } catch (_) {}
-        try { await db.execute('ALTER TABLE $table ADD COLUMN sync_status TEXT DEFAULT "local_only"'); } catch (_) {}
-        try { await db.execute('ALTER TABLE $table ADD COLUMN created_by_role TEXT'); } catch (_) {}
-        try { await db.execute('ALTER TABLE $table ADD COLUMN last_reviewed_at TEXT'); } catch (_) {}
-        try { await db.execute('ALTER TABLE $table ADD COLUMN review_status TEXT'); } catch (_) {}
+        try {
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN source_type TEXT DEFAULT "doctor_app"',
+          );
+        } catch (_) {}
+        try {
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN source_reference_id TEXT',
+          );
+        } catch (_) {}
+        try {
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN sync_status TEXT DEFAULT "local_only"',
+          );
+        } catch (_) {}
+        try {
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN created_by_role TEXT',
+          );
+        } catch (_) {}
+        try {
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN last_reviewed_at TEXT',
+          );
+        } catch (_) {}
+        try {
+          await db.execute('ALTER TABLE $table ADD COLUMN review_status TEXT');
+        } catch (_) {}
       }
 
       await _createInboundTables(db);
@@ -289,28 +368,98 @@ class DatabaseHelper {
     if (oldVersion < 13) {
       // Phase 22: Doctor Public Profile and Discoverability
       // Clinics
-      try { await db.execute('ALTER TABLE clinics ADD COLUMN map_display_address TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE clinics ADD COLUMN city TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE clinics ADD COLUMN state TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE clinics ADD COLUMN pincode TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE clinics ADD COLUMN geo_placeholder TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE clinics ADD COLUMN clinic_timings TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE clinics ADD COLUMN walk_in_supported INTEGER DEFAULT 1'); } catch (_) {}
-      try { await db.execute('ALTER TABLE clinics ADD COLUMN appointment_only_flag INTEGER DEFAULT 0'); } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE clinics ADD COLUMN map_display_address TEXT',
+        );
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE clinics ADD COLUMN city TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE clinics ADD COLUMN state TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE clinics ADD COLUMN pincode TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE clinics ADD COLUMN geo_placeholder TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE clinics ADD COLUMN clinic_timings TEXT');
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE clinics ADD COLUMN walk_in_supported INTEGER DEFAULT 1',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE clinics ADD COLUMN appointment_only_flag INTEGER DEFAULT 0',
+        );
+      } catch (_) {}
 
       // Doctors
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN doctor_code TEXT DEFAULT ""'); } catch (_) {}
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN display_name TEXT DEFAULT ""'); } catch (_) {}
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN professional_bio TEXT DEFAULT ""'); } catch (_) {}
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN profile_photo_path TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN consultation_modes TEXT DEFAULT "in_person"'); } catch (_) {}
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN years_of_experience INTEGER'); } catch (_) {}
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN languages_supported TEXT DEFAULT "[\\"en\\"]"'); } catch (_) {}
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN discoverable_flag INTEGER DEFAULT 0'); } catch (_) {}
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN accepting_new_patients_flag INTEGER DEFAULT 1'); } catch (_) {}
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN default_consultation_duration_minutes INTEGER DEFAULT 15'); } catch (_) {}
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN specialty_tags TEXT DEFAULT "[]"'); } catch (_) {}
-      try { await db.execute('ALTER TABLE doctors ADD COLUMN sub_specialty_tags TEXT'); } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN doctor_code TEXT DEFAULT ""',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN display_name TEXT DEFAULT ""',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN professional_bio TEXT DEFAULT ""',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN profile_photo_path TEXT',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN consultation_modes TEXT DEFAULT "in_person"',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN years_of_experience INTEGER',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN languages_supported TEXT DEFAULT "[\\"en\\"]"',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN discoverable_flag INTEGER DEFAULT 0',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN accepting_new_patients_flag INTEGER DEFAULT 1',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN default_consultation_duration_minutes INTEGER DEFAULT 15',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN specialty_tags TEXT DEFAULT "[]"',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE doctors ADD COLUMN sub_specialty_tags TEXT',
+        );
+      } catch (_) {}
     }
     if (oldVersion < 14) {
       // Phase 23: Appointment Request Inbox and Slot Management
@@ -318,28 +467,86 @@ class DatabaseHelper {
     }
     if (oldVersion < 15) {
       // Phase 24: Extended Patient Profile
-      try { await db.execute('ALTER TABLE patients ADD COLUMN profile_photo_path TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE patients ADD COLUMN alternate_mobile TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE patients ADD COLUMN date_of_birth TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE patients ADD COLUMN blood_group TEXT'); } catch (_) {}
-      try { await db.execute("ALTER TABLE patients ADD COLUMN preferred_language TEXT DEFAULT 'en'"); } catch (_) {}
-      try { await db.execute('ALTER TABLE patients ADD COLUMN address_line TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE patients ADD COLUMN city TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE patients ADD COLUMN state TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE patients ADD COLUMN pincode TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE patients ADD COLUMN emergency_contact TEXT'); } catch (_) {}
-      try { await db.execute('ALTER TABLE patients ADD COLUMN emergency_phone TEXT'); } catch (_) {}
-      try { await db.execute("ALTER TABLE patients ADD COLUMN profile_source TEXT DEFAULT 'entered_by_doctor'"); } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE patients ADD COLUMN profile_photo_path TEXT',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE patients ADD COLUMN alternate_mobile TEXT',
+        );
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE patients ADD COLUMN date_of_birth TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE patients ADD COLUMN blood_group TEXT');
+      } catch (_) {}
+      try {
+        await db.execute(
+          "ALTER TABLE patients ADD COLUMN preferred_language TEXT DEFAULT 'en'",
+        );
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE patients ADD COLUMN address_line TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE patients ADD COLUMN city TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE patients ADD COLUMN state TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE patients ADD COLUMN pincode TEXT');
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE patients ADD COLUMN emergency_contact TEXT',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          'ALTER TABLE patients ADD COLUMN emergency_phone TEXT',
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          "ALTER TABLE patients ADD COLUMN profile_source TEXT DEFAULT 'entered_by_doctor'",
+        );
+      } catch (_) {}
       await _createPatientPreferencesTable(db);
     }
     if (oldVersion < 16) {
       // Phase 25: Shared Records Intake Center
-      try { await db.execute("ALTER TABLE inbound_records ADD COLUMN category TEXT DEFAULT 'other'"); } catch (_) {}
-      try { await db.execute("ALTER TABLE inbound_records ADD COLUMN title TEXT DEFAULT 'Untitled Record'"); } catch (_) {}
-      try { await db.execute("ALTER TABLE inbound_records ADD COLUMN file_path TEXT"); } catch (_) {}
-      try { await db.execute("ALTER TABLE inbound_records ADD COLUMN report_date TEXT"); } catch (_) {}
-      try { await db.execute("ALTER TABLE inbound_records ADD COLUMN extracted_summary TEXT"); } catch (_) {}
-      try { await db.execute("ALTER TABLE inbound_records ADD COLUMN tags TEXT"); } catch (_) {}
+      try {
+        await db.execute(
+          "ALTER TABLE inbound_records ADD COLUMN category TEXT DEFAULT 'other'",
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          "ALTER TABLE inbound_records ADD COLUMN title TEXT DEFAULT 'Untitled Record'",
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          "ALTER TABLE inbound_records ADD COLUMN file_path TEXT",
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          "ALTER TABLE inbound_records ADD COLUMN report_date TEXT",
+        );
+      } catch (_) {}
+      try {
+        await db.execute(
+          "ALTER TABLE inbound_records ADD COLUMN extracted_summary TEXT",
+        );
+      } catch (_) {}
+      try {
+        await db.execute("ALTER TABLE inbound_records ADD COLUMN tags TEXT");
+      } catch (_) {}
     }
     if (oldVersion < 17) {
       // Phase 26: Remote Monitoring
@@ -353,8 +560,8 @@ class DatabaseHelper {
 
   Future _createInboundTables(Database db) async {
     const inboundFields = '''
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      patient_id INTEGER,
+      id TEXT PRIMARY KEY,
+      patient_id TEXT,
       external_reference TEXT,
       payload_json TEXT NOT NULL,
       source_type TEXT NOT NULL,
@@ -370,12 +577,22 @@ class DatabaseHelper {
       extracted_summary TEXT,
       tags TEXT
     ''';
-    
-    await db.execute('CREATE TABLE IF NOT EXISTS patient_requests ($inboundFields)');
-    await db.execute('CREATE TABLE IF NOT EXISTS inbound_records ($inboundFields)');
-    await db.execute('CREATE TABLE IF NOT EXISTS inbound_vitals ($inboundFields)');
-    await db.execute('CREATE TABLE IF NOT EXISTS patient_profile_updates ($inboundFields)');
-    await db.execute('CREATE TABLE IF NOT EXISTS communication_events ($inboundFields)');
+
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS patient_requests ($inboundFields)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS inbound_records ($inboundFields)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS inbound_vitals ($inboundFields)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS patient_profile_updates ($inboundFields)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS communication_events ($inboundFields)',
+    );
   }
 
   Future _createMultiTenantTables(Database db) async {
@@ -440,7 +657,7 @@ class DatabaseHelper {
     ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS sync_outbox (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT PRIMARY KEY,
         entity_type TEXT NOT NULL,
         entity_id TEXT NOT NULL,
         action TEXT NOT NULL,
@@ -452,7 +669,7 @@ class DatabaseHelper {
   }
 
   Future _createMasterTables(Database db) async {
-    const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    const idType = 'TEXT PRIMARY KEY';
     const textType = 'TEXT NOT NULL';
     const integerType = 'INTEGER NOT NULL';
 
@@ -527,7 +744,7 @@ class DatabaseHelper {
   }
 
   Future _createDB(Database db, int version) async {
-    const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    const idType = 'TEXT PRIMARY KEY';
     const textType = 'TEXT NOT NULL';
     const integerType = 'INTEGER NOT NULL';
 
@@ -596,7 +813,7 @@ class DatabaseHelper {
       CREATE TABLE reports (
         report_id $idType,
         patient_id $integerType,
-        visit_id INTEGER,
+        visit_id TEXT,
         file_path $textType,
         report_type $textType,
         date $textType,
@@ -625,7 +842,7 @@ class DatabaseHelper {
         status $textType,
         reason TEXT,
         notes TEXT,
-        follow_up_from_visit_id INTEGER,
+        follow_up_from_visit_id TEXT,
         source_type TEXT DEFAULT 'doctor_app',
         source_reference_id TEXT,
         sync_status TEXT DEFAULT 'local_only',
@@ -641,15 +858,15 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS audit_log (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT PRIMARY KEY,
         entity_type TEXT NOT NULL,
-        entity_id INTEGER NOT NULL,
+        entity_id TEXT NOT NULL,
         action TEXT NOT NULL,
         timestamp TEXT NOT NULL,
         summary TEXT DEFAULT ''
       )
     ''');
-    
+
     await _createMultiTenantTables(db);
 
     await _createMasterTables(db);
@@ -665,8 +882,8 @@ class DatabaseHelper {
   Future _createPatientPreferencesTable(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS patient_preferences (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         preferred_language TEXT DEFAULT 'en',
         communication_mode TEXT DEFAULT 'phone',
         allow_reminders INTEGER DEFAULT 1,
@@ -684,8 +901,8 @@ class DatabaseHelper {
   Future _createAppointmentRequestTables(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS appointment_requests (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT,
         requester_name TEXT NOT NULL,
         requester_phone TEXT NOT NULL,
         preferred_date TEXT NOT NULL,
@@ -695,7 +912,7 @@ class DatabaseHelper {
         source_type TEXT DEFAULT 'patient_app',
         status TEXT DEFAULT 'pending',
         notes TEXT,
-        linked_appointment_id INTEGER,
+        linked_appointment_id TEXT,
         proposed_new_slot TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -703,7 +920,7 @@ class DatabaseHelper {
     ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS doctor_availability (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT PRIMARY KEY,
         doctor_id TEXT NOT NULL,
         working_days TEXT DEFAULT '["Mon","Tue","Wed","Thu","Fri","Sat"]',
         clinic_timings TEXT DEFAULT '{"start":"09:00","end":"17:00"}',
@@ -721,9 +938,9 @@ class DatabaseHelper {
   Future _createBillingTables(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS invoices (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
-        visit_id INTEGER,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
+        visit_id TEXT,
         invoice_date TEXT NOT NULL,
         subtotal REAL NOT NULL,
         discount_amount REAL DEFAULT 0,
@@ -739,8 +956,8 @@ class DatabaseHelper {
     ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS invoice_items (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        invoice_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        invoice_id TEXT NOT NULL,
         description TEXT NOT NULL,
         item_type TEXT NOT NULL,
         amount REAL NOT NULL,
@@ -750,8 +967,8 @@ class DatabaseHelper {
     ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS payments (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        invoice_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        invoice_id TEXT NOT NULL,
         amount REAL NOT NULL,
         payment_mode TEXT NOT NULL,
         payment_date TEXT NOT NULL,
@@ -770,7 +987,11 @@ class DatabaseHelper {
 
   Future<List<Patient>> getAllPatients() async {
     final db = await instance.database;
-    final result = await db.query('patients', where: 'is_deleted = 0', orderBy: 'name ASC');
+    final result = await db.query(
+      'patients',
+      where: 'is_deleted = 0',
+      orderBy: 'name ASC',
+    );
     return result.map((map) => Patient.fromMap(map)).toList();
   }
 
@@ -801,7 +1022,7 @@ class DatabaseHelper {
     return await db.insert('visits', visit.toMap());
   }
 
-  Future<List<Visit>> getVisitsForPatient(int patientId) async {
+  Future<List<Visit>> getVisitsForPatient(String patientId) async {
     final db = await instance.database;
     final result = await db.query(
       'visits',
@@ -818,7 +1039,7 @@ class DatabaseHelper {
     return await db.insert('medicines', medicine.toMap());
   }
 
-  Future<List<Medicine>> getMedicinesForVisit(int visitId) async {
+  Future<List<Medicine>> getMedicinesForVisit(String visitId) async {
     final db = await instance.database;
     final result = await db.query(
       'medicines',
@@ -834,7 +1055,7 @@ class DatabaseHelper {
     return await db.insert('reports', report.toMap());
   }
 
-  Future<List<Report>> getReportsForVisit(int visitId) async {
+  Future<List<Report>> getReportsForVisit(String visitId) async {
     final db = await instance.database;
     final result = await db.query(
       'reports',
@@ -845,7 +1066,7 @@ class DatabaseHelper {
     return result.map((map) => Report.fromMap(map)).toList();
   }
 
-  Future<List<Report>> getReportsForPatient(int patientId) async {
+  Future<List<Report>> getReportsForPatient(String patientId) async {
     final db = await instance.database;
     final result = await db.query(
       'reports',
@@ -856,7 +1077,10 @@ class DatabaseHelper {
     return result.map((map) => Report.fromMap(map)).toList();
   }
 
-  Future<List<Report>> getReportsFiltered({required int patientId, String? category}) async {
+  Future<List<Report>> getReportsFiltered({
+    required String patientId,
+    String? category,
+  }) async {
     final db = await instance.database;
     String where = 'patient_id = ? AND is_deleted = 0';
     List<dynamic> args = [patientId];
@@ -879,7 +1103,8 @@ class DatabaseHelper {
     final String searchParam = '%$query%';
     final result = await db.query(
       'medicine_master',
-      where: 'brand_name LIKE ? OR generic_name LIKE ? OR search_keywords LIKE ?',
+      where:
+          'brand_name LIKE ? OR generic_name LIKE ? OR search_keywords LIKE ?',
       whereArgs: [searchParam, searchParam, searchParam],
       orderBy: 'brand_name ASC',
       limit: 20,
@@ -887,7 +1112,7 @@ class DatabaseHelper {
     return result.map((map) => MedicineMaster.fromMap(map)).toList();
   }
 
-  Future<MedicineMaster?> getMedicineMasterById(int id) async {
+  Future<MedicineMaster?> getMedicineMasterById(String id) async {
     final db = await instance.database;
     final result = await db.query(
       'medicine_master',
@@ -914,11 +1139,16 @@ class DatabaseHelper {
 
   Future<List<DiagnosisTemplate>> getAllDiagnosisTemplates() async {
     final db = await instance.database;
-    final result = await db.query('diagnosis_template', orderBy: 'diagnosis_name ASC');
+    final result = await db.query(
+      'diagnosis_template',
+      orderBy: 'diagnosis_name ASC',
+    );
     return result.map((map) => DiagnosisTemplate.fromMap(map)).toList();
   }
 
-  Future<List<PrescriptionTemplate>> getPrescriptionTemplates(int diagnosisTemplateId) async {
+  Future<List<PrescriptionTemplate>> getPrescriptionTemplates(
+    String diagnosisTemplateId,
+  ) async {
     final db = await instance.database;
     final result = await db.query(
       'prescription_template',
@@ -960,7 +1190,7 @@ class DatabaseHelper {
     return result.map((map) => Appointment.fromMap(map)).toList();
   }
 
-  Future<List<Appointment>> getAppointmentsForPatient(int patientId) async {
+  Future<List<Appointment>> getAppointmentsForPatient(String patientId) async {
     final db = await instance.database;
     final result = await db.query(
       'appointments',
@@ -970,17 +1200,23 @@ class DatabaseHelper {
     );
     return result.map((map) => Appointment.fromMap(map)).toList();
   }
-  
-  Future<List<Appointment>> searchAppointmentsByPatientNameOrPhone(String query, String date) async {
+
+  Future<List<Appointment>> searchAppointmentsByPatientNameOrPhone(
+    String query,
+    String date,
+  ) async {
     // Requires a JOIN with the patients table
     final db = await instance.database;
     final String searchParam = '%$query%';
-    final result = await db.rawQuery('''
+    final result = await db.rawQuery(
+      '''
       SELECT a.* FROM appointments a
       INNER JOIN patients p ON a.patient_id = p.patient_id
       WHERE a.appointment_date = ? AND a.is_deleted = 0 AND (p.name LIKE ? OR p.phone LIKE ?)
       ORDER BY a.appointment_time ASC
-    ''', [date, searchParam, searchParam]);
+    ''',
+      [date, searchParam, searchParam],
+    );
     return result.map((map) => Appointment.fromMap(map)).toList();
   }
 
@@ -991,14 +1227,14 @@ class DatabaseHelper {
     return await db.insert('invoices', invoice.toMap());
   }
 
-  Future<Invoice?> getInvoice(int id) async {
+  Future<Invoice?> getInvoice(String id) async {
     final db = await instance.database;
     final result = await db.query('invoices', where: 'id = ?', whereArgs: [id]);
     if (result.isNotEmpty) return Invoice.fromMap(result.first);
     return null;
   }
 
-  Future<List<Invoice>> getInvoicesForPatient(int patientId) async {
+  Future<List<Invoice>> getInvoicesForPatient(String patientId) async {
     final db = await instance.database;
     final result = await db.query(
       'invoices',
@@ -1022,7 +1258,11 @@ class DatabaseHelper {
 
   Future<List<Invoice>> getAllInvoices() async {
     final db = await instance.database;
-    final result = await db.query('invoices', where: 'is_deleted = 0', orderBy: 'invoice_date DESC');
+    final result = await db.query(
+      'invoices',
+      where: 'is_deleted = 0',
+      orderBy: 'invoice_date DESC',
+    );
     return result.map((m) => Invoice.fromMap(m)).toList();
   }
 
@@ -1041,7 +1281,7 @@ class DatabaseHelper {
     return await db.insert('invoice_items', item.toMap());
   }
 
-  Future<List<InvoiceItem>> getItemsForInvoice(int invoiceId) async {
+  Future<List<InvoiceItem>> getItemsForInvoice(String invoiceId) async {
     final db = await instance.database;
     final result = await db.query(
       'invoice_items',
@@ -1056,7 +1296,7 @@ class DatabaseHelper {
     return await db.insert('payments', payment.toMap());
   }
 
-  Future<List<Payment>> getPaymentsForInvoice(int invoiceId) async {
+  Future<List<Payment>> getPaymentsForInvoice(String invoiceId) async {
     final db = await instance.database;
     final result = await db.query(
       'payments',
@@ -1090,10 +1330,17 @@ class DatabaseHelper {
       for (var p in payments) {
         if (p.paymentDate == date) {
           switch (p.paymentMode) {
-            case 'cash': totalCash += p.amount; break;
-            case 'card': totalCard += p.amount; break;
-            case 'upi': totalUpi += p.amount; break;
-            default: totalOther += p.amount;
+            case 'cash':
+              totalCash += p.amount;
+              break;
+            case 'card':
+              totalCard += p.amount;
+              break;
+            case 'upi':
+              totalUpi += p.amount;
+              break;
+            default:
+              totalOther += p.amount;
           }
         }
       }
@@ -1111,7 +1358,7 @@ class DatabaseHelper {
     };
   }
 
-  Future<Invoice?> getInvoiceForVisit(int visitId) async {
+  Future<Invoice?> getInvoiceForVisit(String visitId) async {
     final db = await instance.database;
     final result = await db.query(
       'invoices',
@@ -1124,7 +1371,7 @@ class DatabaseHelper {
 
   // ---- Soft Delete & Restore ----
 
-  Future<void> softDelete(String table, String idColumn, int id) async {
+  Future<void> softDelete(String table, String idColumn, String id) async {
     final db = await instance.database;
     final now = DateTime.now().toIso8601String();
     await db.update(
@@ -1135,7 +1382,7 @@ class DatabaseHelper {
     );
   }
 
-  Future<void> restoreRecord(String table, String idColumn, int id) async {
+  Future<void> restoreRecord(String table, String idColumn, String id) async {
     final db = await instance.database;
     final now = DateTime.now().toIso8601String();
     await db.update(
@@ -1146,28 +1393,44 @@ class DatabaseHelper {
     );
   }
 
-  Future<void> permanentDelete(String table, String idColumn, int id) async {
+  Future<void> permanentDelete(String table, String idColumn, String id) async {
     final db = await instance.database;
     await db.delete(table, where: '$idColumn = ?', whereArgs: [id]);
   }
 
   Future<List<Map<String, dynamic>>> getDeletedRecords(String table) async {
     final db = await instance.database;
-    return await db.query(table, where: 'is_deleted = 1', orderBy: 'deleted_at DESC');
+    return await db.query(
+      table,
+      where: 'is_deleted = 1',
+      orderBy: 'deleted_at DESC',
+    );
   }
 
   // ---- Guard: check active records ----
 
-  Future<bool> hasActiveRecords(int patientId) async {
+  Future<bool> hasActiveRecords(String patientId) async {
     final db = await instance.database;
-    final visits = await db.query('visits',
-      where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], limit: 1);
+    final visits = await db.query(
+      'visits',
+      where: 'patient_id = ? AND is_deleted = 0',
+      whereArgs: [patientId],
+      limit: 1,
+    );
     if (visits.isNotEmpty) return true;
-    final invoices = await db.query('invoices',
-      where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], limit: 1);
+    final invoices = await db.query(
+      'invoices',
+      where: 'patient_id = ? AND is_deleted = 0',
+      whereArgs: [patientId],
+      limit: 1,
+    );
     if (invoices.isNotEmpty) return true;
-    final appts = await db.query('appointments',
-      where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], limit: 1);
+    final appts = await db.query(
+      'appointments',
+      where: 'patient_id = ? AND is_deleted = 0',
+      whereArgs: [patientId],
+      limit: 1,
+    );
     return appts.isNotEmpty;
   }
 
@@ -1175,7 +1438,7 @@ class DatabaseHelper {
 
   Future<int> insertAuditLog({
     required String entityType,
-    required int entityId,
+    required String entityId,
     required String action,
     required String summary,
   }) async {
@@ -1191,12 +1454,16 @@ class DatabaseHelper {
 
   Future<List<AuditLog>> getAuditLogs({int limit = 100}) async {
     final db = await instance.database;
-    final result = await db.query('audit_log', orderBy: 'timestamp DESC', limit: limit);
+    final result = await db.query(
+      'audit_log',
+      orderBy: 'timestamp DESC',
+      limit: limit,
+    );
     return result.map((m) => AuditLog.fromMap(m)).toList();
   }
 
   // ---- Clinic & Doctor Profiles ----
-  
+
   Future<Clinic?> getClinicProfile() async {
     try {
       final db = await instance.database;
@@ -1284,7 +1551,9 @@ class DatabaseHelper {
     return await db.insert('appointment_requests', map);
   }
 
-  Future<List<AppointmentRequest>> getAppointmentRequestsByStatus(String status) async {
+  Future<List<AppointmentRequest>> getAppointmentRequestsByStatus(
+    String status,
+  ) async {
     final db = await instance.database;
     final result = await db.query(
       'appointment_requests',
@@ -1297,7 +1566,10 @@ class DatabaseHelper {
 
   Future<List<AppointmentRequest>> getAllAppointmentRequests() async {
     final db = await instance.database;
-    final result = await db.query('appointment_requests', orderBy: 'created_at DESC');
+    final result = await db.query(
+      'appointment_requests',
+      orderBy: 'created_at DESC',
+    );
     return result.map((map) => AppointmentRequest.fromMap(map)).toList();
   }
 
@@ -1365,7 +1637,7 @@ class DatabaseHelper {
     );
   }
 
-  Future<PatientPreferences?> getPatientPreferences(int patientId) async {
+  Future<PatientPreferences?> getPatientPreferences(String patientId) async {
     final db = await instance.database;
     final res = await db.query(
       'patient_preferences',
@@ -1399,9 +1671,11 @@ class DatabaseHelper {
 
   Future<List<InboundRecord>> getInboundRecords({String? status}) async {
     final db = await instance.database;
-    final where = status != null ? 'is_deleted = 0 AND review_status = ?' : 'is_deleted = 0';
+    final where = status != null
+        ? 'is_deleted = 0 AND review_status = ?'
+        : 'is_deleted = 0';
     final args = status != null ? [status] : null;
-    
+
     final result = await db.query(
       'inbound_records',
       where: where,
@@ -1413,13 +1687,19 @@ class DatabaseHelper {
 
   Future<int> getPendingInboundRecordCount() async {
     final db = await instance.database;
-    final res = await db.rawQuery("SELECT COUNT(*) FROM inbound_records WHERE is_deleted = 0 AND review_status = 'pending'");
+    final res = await db.rawQuery(
+      "SELECT COUNT(*) FROM inbound_records WHERE is_deleted = 0 AND review_status = 'pending'",
+    );
     return Sqflite.firstIntValue(res) ?? 0;
   }
 
-  Future<InboundRecord?> getInboundRecordById(int id) async {
+  Future<InboundRecord?> getInboundRecordById(String id) async {
     final db = await instance.database;
-    final res = await db.query('inbound_records', where: 'id = ?', whereArgs: [id]);
+    final res = await db.query(
+      'inbound_records',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     if (res.isNotEmpty) return InboundRecord.fromMap(res.first);
     return null;
   }
@@ -1434,7 +1714,7 @@ class DatabaseHelper {
     );
   }
 
-  Future<int> deleteInboundRecord(int id) async {
+  Future<int> deleteInboundRecord(String id) async {
     final db = await instance.database;
     return await db.update(
       'inbound_records',
@@ -1451,8 +1731,8 @@ class DatabaseHelper {
   Future _createMonitoringTables(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS patient_vitals (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         vital_type TEXT NOT NULL,
         value REAL NOT NULL,
         value2 REAL,
@@ -1469,8 +1749,8 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS blood_glucose_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         glucose_type TEXT NOT NULL,
         value REAL NOT NULL,
         source_type TEXT DEFAULT 'doctor_app',
@@ -1485,8 +1765,8 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS bmi_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         weight REAL NOT NULL,
         height REAL NOT NULL,
         bmi REAL NOT NULL,
@@ -1502,8 +1782,8 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS insulin_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         insulin_type TEXT NOT NULL,
         dose REAL NOT NULL,
         brand_name TEXT,
@@ -1519,8 +1799,8 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS patient_health_reminders (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         reminder_type TEXT NOT NULL,
         title TEXT NOT NULL,
         description TEXT,
@@ -1537,94 +1817,141 @@ class DatabaseHelper {
   // --- Patient Vitals ---
   Future<int> insertVital(PatientVital v) async {
     final db = await instance.database;
-    final map = v.toMap(); map.remove('id');
+    final map = v.toMap();
+    map.remove('id');
     return await db.insert('patient_vitals', map);
   }
 
-  Future<List<PatientVital>> getVitalsForPatient(int patientId) async {
+  Future<List<PatientVital>> getVitalsForPatient(String patientId) async {
     final db = await instance.database;
-    final res = await db.query('patient_vitals', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'recorded_at DESC');
+    final res = await db.query(
+      'patient_vitals',
+      where: 'patient_id = ? AND is_deleted = 0',
+      whereArgs: [patientId],
+      orderBy: 'recorded_at DESC',
+    );
     return res.map((m) => PatientVital.fromMap(m)).toList();
   }
 
-  Future<int> updateVitalReviewStatus(int id, String status) async {
+  Future<int> updateVitalReviewStatus(String id, String status) async {
     final db = await instance.database;
-    return await db.update('patient_vitals', {'review_status': status}, where: 'id = ?', whereArgs: [id]);
+    return await db.update(
+      'patient_vitals',
+      {'review_status': status},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   // --- Blood Glucose ---
   Future<int> insertGlucoseLog(BloodGlucoseLog g) async {
     final db = await instance.database;
-    final map = g.toMap(); map.remove('id');
+    final map = g.toMap();
+    map.remove('id');
     return await db.insert('blood_glucose_logs', map);
   }
 
-  Future<List<BloodGlucoseLog>> getGlucoseLogsForPatient(int patientId) async {
+  Future<List<BloodGlucoseLog>> getGlucoseLogsForPatient(
+    String patientId,
+  ) async {
     final db = await instance.database;
-    final res = await db.query('blood_glucose_logs', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'recorded_at DESC');
+    final res = await db.query(
+      'blood_glucose_logs',
+      where: 'patient_id = ? AND is_deleted = 0',
+      whereArgs: [patientId],
+      orderBy: 'recorded_at DESC',
+    );
     return res.map((m) => BloodGlucoseLog.fromMap(m)).toList();
   }
 
-  Future<int> updateGlucoseReviewStatus(int id, String status) async {
+  Future<int> updateGlucoseReviewStatus(String id, String status) async {
     final db = await instance.database;
-    return await db.update('blood_glucose_logs', {'review_status': status}, where: 'id = ?', whereArgs: [id]);
+    return await db.update(
+      'blood_glucose_logs',
+      {'review_status': status},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   // --- BMI Logs ---
   Future<int> insertBmiLog(BmiLog b) async {
     final db = await instance.database;
-    final map = b.toMap(); map.remove('id');
+    final map = b.toMap();
+    map.remove('id');
     return await db.insert('bmi_logs', map);
   }
 
-  Future<List<BmiLog>> getBmiLogsForPatient(int patientId) async {
+  Future<List<BmiLog>> getBmiLogsForPatient(String patientId) async {
     final db = await instance.database;
-    final res = await db.query('bmi_logs', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'recorded_at DESC');
+    final res = await db.query(
+      'bmi_logs',
+      where: 'patient_id = ? AND is_deleted = 0',
+      whereArgs: [patientId],
+      orderBy: 'recorded_at DESC',
+    );
     return res.map((m) => BmiLog.fromMap(m)).toList();
   }
 
   // --- Insulin Logs ---
   Future<int> insertInsulinLog(InsulinLog i) async {
     final db = await instance.database;
-    final map = i.toMap(); map.remove('id');
+    final map = i.toMap();
+    map.remove('id');
     return await db.insert('insulin_logs', map);
   }
 
-  Future<List<InsulinLog>> getInsulinLogsForPatient(int patientId) async {
+  Future<List<InsulinLog>> getInsulinLogsForPatient(String patientId) async {
     final db = await instance.database;
-    final res = await db.query('insulin_logs', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'recorded_at DESC');
+    final res = await db.query(
+      'insulin_logs',
+      where: 'patient_id = ? AND is_deleted = 0',
+      whereArgs: [patientId],
+      orderBy: 'recorded_at DESC',
+    );
     return res.map((m) => InsulinLog.fromMap(m)).toList();
   }
 
   // --- Health Reminders ---
   Future<int> insertHealthReminder(HealthReminder r) async {
     final db = await instance.database;
-    final map = r.toMap(); map.remove('id');
+    final map = r.toMap();
+    map.remove('id');
     return await db.insert('patient_health_reminders', map);
   }
 
-  Future<List<HealthReminder>> getRemindersForPatient(int patientId) async {
+  Future<List<HealthReminder>> getRemindersForPatient(String patientId) async {
     final db = await instance.database;
-    final res = await db.query('patient_health_reminders', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'scheduled_at DESC');
+    final res = await db.query(
+      'patient_health_reminders',
+      where: 'patient_id = ? AND is_deleted = 0',
+      whereArgs: [patientId],
+      orderBy: 'scheduled_at DESC',
+    );
     return res.map((m) => HealthReminder.fromMap(m)).toList();
   }
 
   // --- Monitoring Dashboard Counts ---
   Future<int> getUnreviewedVitalsCount() async {
     final db = await instance.database;
-    final res = await db.rawQuery("SELECT COUNT(*) FROM patient_vitals WHERE is_deleted = 0 AND review_status = 'unreviewed'");
+    final res = await db.rawQuery(
+      "SELECT COUNT(*) FROM patient_vitals WHERE is_deleted = 0 AND review_status = 'unreviewed'",
+    );
     return Sqflite.firstIntValue(res) ?? 0;
   }
 
   Future<int> getUnreviewedGlucoseCount() async {
     final db = await instance.database;
-    final res = await db.rawQuery("SELECT COUNT(*) FROM blood_glucose_logs WHERE is_deleted = 0 AND review_status = 'unreviewed'");
+    final res = await db.rawQuery(
+      "SELECT COUNT(*) FROM blood_glucose_logs WHERE is_deleted = 0 AND review_status = 'unreviewed'",
+    );
     return Sqflite.firstIntValue(res) ?? 0;
   }
 
   /// Returns patients who have at least one unreviewed vital or glucose log,
   /// together with a combined unreviewed count — ordered by count descending.
-  Future<List<Map<String, dynamic>>> getPatientsWithUnreviewedMonitoring() async {
+  Future<List<Map<String, dynamic>>>
+  getPatientsWithUnreviewedMonitoring() async {
     final db = await instance.database;
     final res = await db.rawQuery("""
       SELECT p.patient_id, p.name,
@@ -1649,8 +1976,8 @@ class DatabaseHelper {
   Future _createCommunicationsTable(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS patient_communications (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        patient_id INTEGER NOT NULL,
+        id TEXT PRIMARY KEY,
+        patient_id TEXT NOT NULL,
         type TEXT NOT NULL,
         title TEXT NOT NULL,
         body TEXT NOT NULL,
@@ -1667,19 +1994,32 @@ class DatabaseHelper {
 
   Future<int> insertCommunication(PatientCommunication c) async {
     final db = await instance.database;
-    final map = c.toMap(); map.remove('id');
+    final map = c.toMap();
+    map.remove('id');
     return await db.insert('patient_communications', map);
   }
 
-  Future<List<PatientCommunication>> getCommunicationsForPatient(int patientId) async {
+  Future<List<PatientCommunication>> getCommunicationsForPatient(
+    String patientId,
+  ) async {
     final db = await instance.database;
-    final res = await db.query('patient_communications', where: 'patient_id = ? AND is_deleted = 0', whereArgs: [patientId], orderBy: 'created_at DESC');
+    final res = await db.query(
+      'patient_communications',
+      where: 'patient_id = ? AND is_deleted = 0',
+      whereArgs: [patientId],
+      orderBy: 'created_at DESC',
+    );
     return res.map((m) => PatientCommunication.fromMap(m)).toList();
   }
 
   Future<int> updateCommunication(PatientCommunication c) async {
     final db = await instance.database;
-    return await db.update('patient_communications', c.toMap(), where: 'id = ?', whereArgs: [c.id]);
+    return await db.update(
+      'patient_communications',
+      c.toMap(),
+      where: 'id = ?',
+      whereArgs: [c.id],
+    );
   }
 
   Future<int> getTodaysCommunicationCount() async {

@@ -1,5 +1,5 @@
 class DiagnosisTemplate {
-  final int? id;
+  final String? id;
   final String diagnosisName;
   final String defaultAdvice;
   final String defaultInvestigation;
@@ -29,3 +29,4 @@ class DiagnosisTemplate {
     );
   }
 }
+

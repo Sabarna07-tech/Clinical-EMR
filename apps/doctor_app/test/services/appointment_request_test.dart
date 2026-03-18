@@ -14,8 +14,8 @@ void main() {
     test('toMap and fromMap round-trip', () {
       final now = DateTime.now().toIso8601String();
       final req = AppointmentRequest(
-        id: 1,
-        patientId: 42,
+        id: '1',
+        patientId: '42',
         requesterName: 'Arun Kumar',
         requesterPhone: '9876543210',
         preferredDate: '2026-03-15',
@@ -45,7 +45,7 @@ void main() {
       final restored = AppointmentRequest.fromMap(map);
       expect(restored.requesterName, 'Arun Kumar');
       expect(restored.status, 'pending');
-      expect(restored.patientId, 42);
+      expect(restored.patientId, '42');
       expect(restored.preferredTimeRange, '10:00-12:00');
     });
 
@@ -70,7 +70,7 @@ void main() {
     test('toMap and fromMap round-trip', () {
       final now = DateTime.now().toIso8601String();
       final avail = DoctorAvailability(
-        id: 1,
+        id: '1',
         doctorId: 'doc_123',
         workingDays: jsonEncode(['Mon', 'Tue', 'Wed']),
         clinicTimings: jsonEncode({'start': '09:00', 'end': '17:00'}),
@@ -98,7 +98,8 @@ void main() {
       final days = List<String>.from(jsonDecode(restored.workingDays));
       expect(days, ['Mon', 'Tue', 'Wed']);
 
-      final timings = jsonDecode(restored.clinicTimings) as Map<String, dynamic>;
+      final timings =
+          jsonDecode(restored.clinicTimings) as Map<String, dynamic>;
       expect(timings['start'], '09:00');
       expect(timings['end'], '17:00');
     });
@@ -185,13 +186,26 @@ void main() {
 
       expect(id, greaterThan(0));
 
-      final rows = await db.query('appointment_requests', where: 'id = ?', whereArgs: [id]);
+      final rows = await db.query(
+        'appointment_requests',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
       expect(rows.length, 1);
       expect(rows.first['requester_name'], 'Test Patient');
       expect(rows.first['status'], 'pending');
 
-      await db.update('appointment_requests', {'status': 'approved'}, where: 'id = ?', whereArgs: [id]);
-      final updated = await db.query('appointment_requests', where: 'id = ?', whereArgs: [id]);
+      await db.update(
+        'appointment_requests',
+        {'status': 'approved'},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      final updated = await db.query(
+        'appointment_requests',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
       expect(updated.first['status'], 'approved');
     });
 
@@ -208,7 +222,11 @@ void main() {
 
       expect(id, greaterThan(0));
 
-      final rows = await db.query('doctor_availability', where: 'id = ?', whereArgs: [id]);
+      final rows = await db.query(
+        'doctor_availability',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
       expect(rows.length, 1);
       expect(rows.first['doctor_id'], 'doc_test');
       expect(rows.first['slot_duration_minutes'], 30);

@@ -13,9 +13,9 @@ import '../widgets/common/chips.dart';
 import '../widgets/common/typography.dart';
 
 class CreateInvoiceScreen extends StatefulWidget {
-  final int patientId;
+  final String patientId;
   final String patientName;
-  final int? visitId;
+  final String? visitId;
 
   const CreateInvoiceScreen({
     super.key,
@@ -33,9 +33,12 @@ class _ItemEntry {
   final TextEditingController amountController;
   String itemType;
 
-  _ItemEntry({String desc = '', String amount = '', this.itemType = 'consultation'})
-      : descController = TextEditingController(text: desc),
-        amountController = TextEditingController(text: amount);
+  _ItemEntry({
+    String desc = '',
+    String amount = '',
+    this.itemType = 'consultation',
+  }) : descController = TextEditingController(text: desc),
+       amountController = TextEditingController(text: amount);
 
   void dispose() {
     descController.dispose();
@@ -60,11 +63,13 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   Future<void> _loadDefaults() async {
     final fee = await SettingsService.getDefaultConsultationFee();
     setState(() {
-      _items.add(_ItemEntry(
-        desc: 'Consultation Fee',
-        amount: fee.toStringAsFixed(0),
-        itemType: 'consultation',
-      ));
+      _items.add(
+        _ItemEntry(
+          desc: 'Consultation Fee',
+          amount: fee.toStringAsFixed(0),
+          itemType: 'consultation',
+        ),
+      );
       _isLoading = false;
     });
   }
@@ -112,7 +117,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     }
 
     final now = DateTime.now();
-    final dateStr = "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+    final dateStr =
+        "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
 
     final invoice = Invoice(
       patientId: widget.patientId,
@@ -133,23 +139,27 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     for (var item in _items) {
       final amt = double.tryParse(item.amountController.text) ?? 0;
       if (item.descController.text.isNotEmpty && amt > 0) {
-        await DatabaseHelper.instance.insertInvoiceItem(InvoiceItem(
-          invoiceId: invoiceId,
-          description: item.descController.text,
-          itemType: item.itemType,
-          amount: amt,
-        ));
+        await DatabaseHelper.instance.insertInvoiceItem(
+          InvoiceItem(
+            invoiceId: invoiceId.toString(),
+            description: item.descController.text,
+            itemType: item.itemType,
+            amount: amt,
+          ),
+        );
       }
     }
 
     // Insert payment if marked as paid
     if (_markAsPaid && _grandTotal > 0) {
-      await DatabaseHelper.instance.insertPayment(Payment(
-        invoiceId: invoiceId,
-        amount: _grandTotal,
-        paymentMode: _paymentMode,
-        paymentDate: dateStr,
-      ));
+      await DatabaseHelper.instance.insertPayment(
+        Payment(
+          invoiceId: invoiceId.toString(),
+          amount: _grandTotal,
+          paymentMode: _paymentMode,
+          paymentDate: dateStr,
+        ),
+      );
     }
 
     if (mounted) {
@@ -161,14 +171,22 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           content: const Text('Generate receipt PDF?'),
           actions: [
             GhostButton(onPressed: () => Navigator.pop(ctx, false), text: 'No'),
-            PrimaryButton(onPressed: () => Navigator.pop(ctx, true), text: 'Yes', isFullWidth: false),
+            PrimaryButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              text: 'Yes',
+              isFullWidth: false,
+            ),
           ],
         ),
       );
 
       if (shouldPrint == true) {
-        final savedInvoice = await DatabaseHelper.instance.getInvoice(invoiceId);
-        final savedItems = await DatabaseHelper.instance.getItemsForInvoice(invoiceId);
+        final savedInvoice = await DatabaseHelper.instance.getInvoice(
+          invoiceId.toString(),
+        );
+        final savedItems = await DatabaseHelper.instance.getItemsForInvoice(
+          invoiceId.toString(),
+        );
         if (savedInvoice != null) {
           await ReceiptPdfService.printReceipt(
             invoice: savedInvoice,
@@ -217,21 +235,40 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'Type',
                                 isDense: true,
-                                contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 8,
+                                ),
                               ),
                               items: const [
-                                DropdownMenuItem(value: 'consultation', child: Text('Consultation')),
-                                DropdownMenuItem(value: 'procedure', child: Text('Procedure')),
-                                DropdownMenuItem(value: 'test', child: Text('Test')),
-                                DropdownMenuItem(value: 'other', child: Text('Other')),
+                                DropdownMenuItem(
+                                  value: 'consultation',
+                                  child: Text('Consultation'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'procedure',
+                                  child: Text('Procedure'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'test',
+                                  child: Text('Test'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'other',
+                                  child: Text('Other'),
+                                ),
                               ],
-                              onChanged: (val) => setState(() => item.itemType = val!),
+                              onChanged: (val) =>
+                                  setState(() => item.itemType = val!),
                             ),
                           ),
                           const SizedBox(width: 8),
                           if (i > 0)
                             IconButton(
-                              icon: const Icon(Icons.remove_circle, color: AppColors.error),
+                              icon: const Icon(
+                                Icons.remove_circle,
+                                color: AppColors.error,
+                              ),
                               onPressed: () => _removeItem(i),
                             ),
                         ],
@@ -284,7 +321,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                   child: TextField(
                     controller: _discountController,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Discount (₹)'),
+                    decoration: const InputDecoration(
+                      labelText: 'Discount (₹)',
+                    ),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
@@ -293,7 +332,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                   flex: 2,
                   child: TextField(
                     controller: _discountReasonController,
-                    decoration: const InputDecoration(labelText: 'Discount Reason (optional)'),
+                    decoration: const InputDecoration(
+                      labelText: 'Discount Reason (optional)',
+                    ),
                   ),
                 ),
               ],
@@ -353,16 +394,30 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     );
   }
 
-  Widget _totalRow(String label, double amount, {bool bold = false, double size = 16}) {
+  Widget _totalRow(
+    String label,
+    double amount, {
+    bool bold = false,
+    double size = 16,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: TextStyle(fontSize: size, fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: size,
+              fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
           Text(
             '₹${amount.toStringAsFixed(2)}',
-            style: TextStyle(fontSize: size, fontWeight: bold ? FontWeight.bold : FontWeight.normal),
+            style: TextStyle(
+              fontSize: size,
+              fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+            ),
           ),
         ],
       ),

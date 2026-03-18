@@ -1,6 +1,6 @@
 class AppointmentRequest {
-  int? id;
-  int? patientId;
+  String? id;
+  String? patientId;
   String requesterName;
   String requesterPhone;
   String preferredDate; // YYYY-MM-DD
@@ -10,7 +10,7 @@ class AppointmentRequest {
   String sourceType; // patient_app, walk_in, simulated
   String status; // pending, approved, rejected, reschedule_proposed, expired
   String? notes;
-  int? linkedAppointmentId;
+  String? linkedAppointmentId;
   String? proposedNewSlot;
   String createdAt;
   String updatedAt;
@@ -73,3 +73,5 @@ class AppointmentRequest {
     );
   }
 }
+
+

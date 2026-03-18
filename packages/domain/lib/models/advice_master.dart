@@ -1,5 +1,5 @@
 class AdviceMaster {
-  final int? id;
+  final String? id;
   final String adviceText;
   final String category;
 
@@ -25,3 +25,4 @@ class AdviceMaster {
     );
   }
 }
+

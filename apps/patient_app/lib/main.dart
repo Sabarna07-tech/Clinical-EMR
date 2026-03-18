@@ -1,51 +1,79 @@
+import 'package:clinic_ui_widgets/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import 'providers/patient_auth_provider.dart';
+import 'providers/patient_dashboard_provider.dart';
+import 'screens/main_shell.dart';
+import 'screens/patient_login_screen.dart';
+import 'services/api_patient_repository.dart';
+import 'services/mock_patient_repository.dart';
 
 void main() {
   runApp(const PatientApp());
 }
 
-/// PatientApp — placeholder scaffold for the future patient-facing companion app.
-/// TODO: Implement patient registration, appointment booking, and record viewing.
 class PatientApp extends StatelessWidget {
-  const PatientApp({super.key});
+  const PatientApp({super.key, this.repository});
+
+  final MockPatientRepository? repository;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'PulseDesk Patient',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1565C0)),
-        useMaterial3: true,
+    final resolvedRepository = repository ?? ApiPatientRepository();
+
+    return MultiProvider(
+      providers: [
+        Provider<MockPatientRepository>(create: (_) => resolvedRepository),
+        ChangeNotifierProvider<PatientAuthProvider>(
+          create: (context) => PatientAuthProvider(
+            repository: context.read<MockPatientRepository>(),
+          ),
+        ),
+        ChangeNotifierProvider<PatientDashboardProvider>(
+          create: (context) => PatientDashboardProvider(
+            repository: context.read<MockPatientRepository>(),
+            authProvider: context.read<PatientAuthProvider>(),
+          ),
+        ),
+      ],
+      child: MaterialApp(
+        title: 'PulseDesk Patient',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: ThemeMode.system,
+        home: const _PatientAppRoot(),
       ),
-      home: const _ComingSoonScreen(),
     );
   }
 }
 
-class _ComingSoonScreen extends StatelessWidget {
-  const _ComingSoonScreen();
+class _PatientAppRoot extends StatelessWidget {
+  const _PatientAppRoot();
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.medical_services_outlined, size: 72, color: Color(0xFF1565C0)),
-            SizedBox(height: 24),
-            Text(
-              'PulseDesk Patient App',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-            ),
-            SizedBox(height: 8),
-            Text(
-              'Coming Soon',
-              style: TextStyle(fontSize: 16, color: Colors.grey),
-            ),
-          ],
-        ),
-      ),
+    return Consumer2<PatientAuthProvider, PatientDashboardProvider>(
+      builder: (context, authProvider, dashboardProvider, _) {
+        final currentUser = authProvider.currentUser;
+        if (currentUser == null) {
+          dashboardProvider.clearSession(notify: false);
+          return const PatientLoginScreen();
+        }
+
+        final currentDashboardPatientId = dashboardProvider.patient?.patientId;
+        if (currentDashboardPatientId != currentUser.patientId &&
+            !dashboardProvider.isLoading) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) {
+              context.read<PatientDashboardProvider>().loadDashboard();
+            }
+          });
+        }
+
+        return const MainShell();
+      },
     );
   }
 }

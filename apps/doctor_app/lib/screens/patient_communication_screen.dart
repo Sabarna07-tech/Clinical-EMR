@@ -10,7 +10,7 @@ import '../widgets/common/buttons.dart';
 import '../widgets/common/typography.dart';
 
 class PatientCommunicationScreen extends StatefulWidget {
-  final int patientId;
+  final String patientId;
   final String patientName;
   final String patientLanguage;
   const PatientCommunicationScreen({super.key, required this.patientId, required this.patientName, this.patientLanguage = 'en'});
@@ -176,7 +176,7 @@ class _PatientCommunicationScreenState extends State<PatientCommunicationScreen>
 // Reminder Composer Screen
 // ─────────────────────────────────────────────
 class _ReminderComposerScreen extends StatefulWidget {
-  final int patientId;
+  final String patientId;
   final String patientName;
   final String patientLanguage;
   const _ReminderComposerScreen({required this.patientId, required this.patientName, required this.patientLanguage});
@@ -397,3 +397,4 @@ class _ReminderComposerScreenState extends State<_ReminderComposerScreen> {
     );
   }
 }
+

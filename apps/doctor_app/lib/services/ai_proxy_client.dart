@@ -27,7 +27,8 @@ class AiProxyClient {
   static const bool useProxy = false;
 
   /// Backend AI-service URL. Override via build config / env for staging/prod.
-  static const String baseUrl = 'http://10.0.2.2:8001'; // Android emulator localhost
+  static const String baseUrl =
+      'http://10.0.2.2:8001'; // Android emulator localhost
 
   static Future<Map<String, dynamic>?> interpretReport({
     required String reportText,
@@ -37,17 +38,20 @@ class AiProxyClient {
   }) async {
     if (!useProxy) return null; // caller should fall back to direct Gemini
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/v1/ai/interpret-report'),
-        headers: {'Content-Type': 'application/json'},
-        // ignore: use_null_aware_elements
-        body: jsonEncode({
-          'report_text': reportText,
-          'report_type': reportType,
-          if (patientAge != null) 'patient_age': patientAge,
-          if (patientGender != null) 'patient_gender': patientGender,
-        }),
-      ).timeout(const Duration(seconds: 30));
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/v1/ai/interpret-report'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(
+              {
+                'report_text': reportText,
+                'report_type': reportType,
+                'patient_age': patientAge,
+                'patient_gender': patientGender,
+              }..removeWhere((key, value) => value == null),
+            ),
+          )
+          .timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
@@ -66,11 +70,13 @@ class AiProxyClient {
   }) async {
     if (!useProxy) return null;
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/v1/ai/summarize-notes'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'notes': notes, 'language': language}),
-      ).timeout(const Duration(seconds: 30));
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/v1/ai/summarize-notes'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'notes': notes, 'language': language}),
+          )
+          .timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;

@@ -90,7 +90,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
     ) ?? false;
   }
 
-  Future<void> _restore(String table, String idColumn, int id, String entityType, String name) async {
+  Future<void> _restore(String table, String idColumn, String id, String entityType, String name) async {
     await DatabaseHelper.instance.restoreRecord(table, idColumn, id);
     await AuditService.logRestore(entityType, id, 'Restored $name');
       if (!mounted) return;
@@ -98,7 +98,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
     _loadAll();
   }
 
-  Future<void> _permDelete(String table, String idColumn, int id, String entityType, String name) async {
+  Future<void> _permDelete(String table, String idColumn, String id, String entityType, String name) async {
     final confirmed = await _confirmAction(
       'Permanently Delete?',
       'This will permanently remove "$name". This cannot be undone.',
@@ -175,7 +175,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
     ),
   );
 
-  Widget _actionButtons(String table, String idCol, int id, String type, String name) {
+  Widget _actionButtons(String table, String idCol, String id, String type, String name) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -303,3 +303,4 @@ class _RecycleBinScreenState extends State<RecycleBinScreen>
     );
   }
 }
+

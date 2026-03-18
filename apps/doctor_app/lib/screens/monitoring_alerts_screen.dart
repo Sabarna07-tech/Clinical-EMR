@@ -29,8 +29,13 @@ class _MonitoringAlertsScreenState extends State<MonitoringAlertsScreen> {
 
   Future<void> _load() async {
     setState(() => _isLoading = true);
-    final data = await DatabaseHelper.instance.getPatientsWithUnreviewedMonitoring();
-    if (mounted) setState(() { _patients = data; _isLoading = false; });
+    final data = await DatabaseHelper.instance
+        .getPatientsWithUnreviewedMonitoring();
+    if (mounted)
+      setState(() {
+        _patients = data;
+        _isLoading = false;
+      });
   }
 
   @override
@@ -49,63 +54,68 @@ class _MonitoringAlertsScreenState extends State<MonitoringAlertsScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _patients.isEmpty
-              ? const Center(
-                  child: EmptyStateCard(
-                    icon: Icons.check_circle_outline,
-                    iconColor: AppColors.success,
-                    title: 'All clear!',
-                    message: 'No unreviewed monitoring entries at this time.',
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    itemCount: _patients.length,
-                    itemBuilder: (ctx, i) {
-                      final p = _patients[i];
-                      final count = (p['count'] as num?)?.toInt() ?? 0;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: DashboardCard(
-                          padding: EdgeInsets.zero,
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: AppColors.error.withValues(alpha: 0.12),
-                              child: const Icon(Icons.monitor_heart, color: AppColors.error),
-                            ),
-                            title: Text(
-                              p['name'] as String? ?? 'Unknown',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            subtitle: Text(
-                              '$count unreviewed reading${count == 1 ? '' : 's'}',
-                              style: const TextStyle(
-                                color: AppColors.error,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            trailing: const Icon(
-                              Icons.chevron_right,
-                              color: AppColors.textTertiary,
-                            ),
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => PatientMonitoringScreen(
-                                    patientId: p['patient_id'] as int,
-                                    patientName: p['name'] as String? ?? 'Patient',
-                                  ),
-                                ),
-                              ).then((_) => _load());
-                            },
+          ? const Center(
+              child: EmptyStateCard(
+                icon: Icons.check_circle_outline,
+                iconColor: AppColors.success,
+                title: 'All clear!',
+                message: 'No unreviewed monitoring entries at this time.',
+              ),
+            )
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView.builder(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                itemCount: _patients.length,
+                itemBuilder: (ctx, i) {
+                  final p = _patients[i];
+                  final count = (p['count'] as num?)?.toInt() ?? 0;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: DashboardCard(
+                      padding: EdgeInsets.zero,
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: AppColors.error.withValues(
+                            alpha: 0.12,
+                          ),
+                          child: const Icon(
+                            Icons.monitor_heart,
+                            color: AppColors.error,
                           ),
                         ),
-                      );
-                    },
-                  ),
-                ),
+                        title: Text(
+                          p['name'] as String? ?? 'Unknown',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          '$count unreviewed reading${count == 1 ? '' : 's'}',
+                          style: const TextStyle(
+                            color: AppColors.error,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: AppColors.textTertiary,
+                        ),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => PatientMonitoringScreen(
+                                patientId: p['patient_id'].toString(),
+                                patientName: p['name'] as String? ?? 'Patient',
+                              ),
+                            ),
+                          ).then((_) => _load());
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
     );
   }
 }

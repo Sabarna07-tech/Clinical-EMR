@@ -1,6 +1,6 @@
 class InboundRecord {
-  int? id;
-  int? patientId;
+  String? id;
+  String? patientId;
   String externalReference; // external_reference (from original schema)
   String payloadJson; // payload_json (from original schema)
   String sourceType; // source_type (patient_app, etc.)
@@ -80,8 +80,8 @@ class InboundRecord {
   }
 
   InboundRecord copyWith({
-    int? id,
-    int? patientId,
+    String? id,
+    String? patientId,
     String? externalReference,
     String? payloadJson,
     String? sourceType,
@@ -117,3 +117,5 @@ class InboundRecord {
     );
   }
 }
+
+

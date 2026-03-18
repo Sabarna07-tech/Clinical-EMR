@@ -101,17 +101,18 @@ class MasterDataSeeder {
 
   static List<PrescriptionTemplate> get prescriptionTemplates => [
     // Viral Fever Template
-    PrescriptionTemplate(diagnosisTemplateId: 1, medicineMasterId: 7, dosage: '500 mg', frequency: 'SOS', duration: '3 days', instructions: 'After food'),
-    PrescriptionTemplate(diagnosisTemplateId: 1, medicineMasterId: 35, dosage: '10 mg', frequency: 'OD', duration: '3 days', instructions: 'At night'),
+    PrescriptionTemplate(diagnosisTemplateId: '1', medicineMasterId: '7', dosage: '500 mg', frequency: 'SOS', duration: '3 days', instructions: 'After food'),
+    PrescriptionTemplate(diagnosisTemplateId: '1', medicineMasterId: '35', dosage: '10 mg', frequency: 'OD', duration: '3 days', instructions: 'At night'),
     // AGE Template
-    PrescriptionTemplate(diagnosisTemplateId: 2, medicineMasterId: 16, dosage: '400 mg', frequency: 'BD', duration: '5 days', instructions: 'Empty stomach'),
-    PrescriptionTemplate(diagnosisTemplateId: 2, medicineMasterId: 24, dosage: '10 mg', frequency: 'TDS', duration: '3 days', instructions: 'Before food'),
-    PrescriptionTemplate(diagnosisTemplateId: 2, medicineMasterId: 21, dosage: '40 mg', frequency: 'OD', duration: '5 days', instructions: 'Before breakfast'),
+    PrescriptionTemplate(diagnosisTemplateId: '2', medicineMasterId: '16', dosage: '400 mg', frequency: 'BD', duration: '5 days', instructions: 'Empty stomach'),
+    PrescriptionTemplate(diagnosisTemplateId: '2', medicineMasterId: '24', dosage: '10 mg', frequency: 'TDS', duration: '3 days', instructions: 'Before food'),
+    PrescriptionTemplate(diagnosisTemplateId: '2', medicineMasterId: '21', dosage: '40 mg', frequency: 'OD', duration: '5 days', instructions: 'Before breakfast'),
     // URTI
-    PrescriptionTemplate(diagnosisTemplateId: 3, medicineMasterId: 10, dosage: '625 mg', frequency: 'BD', duration: '5 days', instructions: 'After food'),
-    PrescriptionTemplate(diagnosisTemplateId: 3, medicineMasterId: 35, dosage: '10 mg', frequency: 'OD', duration: '5 days', instructions: 'At night'),
-    PrescriptionTemplate(diagnosisTemplateId: 3, medicineMasterId: 7, dosage: '500 mg', frequency: 'SOS', duration: '3 days', instructions: 'For fever'),
+    PrescriptionTemplate(diagnosisTemplateId: '3', medicineMasterId: '10', dosage: '625 mg', frequency: 'BD', duration: '5 days', instructions: 'After food'),
+    PrescriptionTemplate(diagnosisTemplateId: '3', medicineMasterId: '35', dosage: '10 mg', frequency: 'OD', duration: '5 days', instructions: 'At night'),
+    PrescriptionTemplate(diagnosisTemplateId: '3', medicineMasterId: '7', dosage: '500 mg', frequency: 'SOS', duration: '3 days', instructions: 'For fever'),
     // Hypertension
-    PrescriptionTemplate(diagnosisTemplateId: 4, medicineMasterId: 27, dosage: '5 mg', frequency: 'OD', duration: '1 month', instructions: 'Morning'),
+    PrescriptionTemplate(diagnosisTemplateId: '4', medicineMasterId: '27', dosage: '5 mg', frequency: 'OD', duration: '1 month', instructions: 'Morning'),
   ];
 }
+

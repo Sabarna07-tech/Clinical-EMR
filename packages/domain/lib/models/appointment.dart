@@ -1,12 +1,12 @@
 class Appointment {
-  int? id;
-  int patientId;
+  String? id;
+  String patientId;
   String appointmentDate; // YYYY-MM-DD
   String appointmentTime; // HH:MM (24-hour)
   String status; // booked, arrived, in_consultation, completed, cancelled, no_show
   String? reason;
   String? notes;
-  int? followUpFromVisitId;
+  String? followUpFromVisitId;
 
   // Source-Aware Fields
   String sourceType; // doctor_app, clinic_staff, patient_app, imported, ai_generated, system
@@ -71,3 +71,5 @@ class Appointment {
     );
   }
 }
+
+
