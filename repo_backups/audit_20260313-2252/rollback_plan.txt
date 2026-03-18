@@ -1,9 +1,0 @@
-Failure detected during Part A validation.
-Failing command: flutter build apk --debug
-Exit code: 1
-
-Rollback plan:
-1) Keep current branch for audit evidence.
-2) If audit commit exists, revert with: git reset --hard HEAD~1
-3) Restore pre-cleanup state with: git stash apply "stash@{0}"
-4) Re-run build after toolchain/build fixes.

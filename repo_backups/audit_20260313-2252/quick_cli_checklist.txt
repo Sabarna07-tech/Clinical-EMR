@@ -1,8 +1,0 @@
-TS=$(date -u +%Y%m%d-%H%M)
-git checkout -b maintenance/cleanup-$TS
-zip -r ../clinic_emr_backup_$TS.zip . -x ".git/*"
-git stash push -u -m "pre-cleanup-dedupe-$TS"  # if dirty
-run scans -> repo_backups/audit_$TS/
-git add repo_backups && git commit -m "chore: audit results $TS"
-produce deletions_preview.txt and stop
-wait for CONFIRM_DELETE to proceed
