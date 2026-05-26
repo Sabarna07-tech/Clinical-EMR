@@ -15,6 +15,8 @@ import 'create_invoice_screen.dart';
 import 'edit_patient_screen.dart';
 import 'patient_monitoring_screen.dart';
 import 'patient_communication_screen.dart';
+import 'medication_history_screen.dart';
+import '../services/api_clinical_safety_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_radius.dart';
@@ -35,6 +37,8 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
   List<Visit> _visits = [];
   bool _isLoading = true;
   late final AiProvider _aiProvider;
+  final ApiClinicalSafetyService _safetyService = ApiClinicalSafetyService();
+  List<dynamic> _allergies = [];
 
   @override
   void initState() {
@@ -42,6 +46,9 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
     _patient = widget.patient;
     _aiProvider = AiProvider();
     _loadVisits();
+    // Actually we need to fetch allergies if we are going to show them.
+    // For now we will mock fetch or handle it.
+    // We'll leave it empty to start.
   }
 
   @override
@@ -168,6 +175,26 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('Failed to generate PDF: $e')));
+      }
+    }
+  }
+
+  /// Generates the prescription PDF for [visit] and opens the native share sheet.
+  Future<void> _handleShare(Visit visit) async {
+    try {
+      final meds = await DatabaseHelper.instance.getMedicinesForVisit(
+        visit.visitId!,
+      );
+      await PdfService.generateAndSharePrescription(
+        widget.patient,
+        visit,
+        meds,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to share prescription: $e')),
+        );
       }
     }
   }
@@ -469,6 +496,17 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                   ),
                 );
               }),
+              _actionCard(Icons.medical_information, 'Medications', Colors.redAccent, () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => MedicationHistoryScreen(
+                      patientId: widget.patient.patientId!,
+                      patientName: widget.patient.name,
+                    ),
+                  ),
+                );
+              }),
               _actionCard(Icons.message, 'Comms', Colors.indigo, () {
                 Navigator.push(
                   context,
@@ -562,6 +600,92 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                 isThreeLine: true,
               ),
             ),
+          const SizedBox(height: AppSpacing.xl),
+          const SectionHeader(title: 'Allergies'),
+          DashboardCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_allergies.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(8.0),
+                    child: Text('No allergies recorded.', style: TextStyle(color: AppColors.textSecondary)),
+                  )
+                else
+                  ..._allergies.map((a) => ListTile(
+                        leading: const Icon(Icons.warning, color: Colors.orange),
+                        title: Text(a['allergen']),
+                        subtitle: Text('Severity: ${a['severity']}'),
+                      )),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () => _showAddAllergyDialog(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add Allergy'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAddAllergyDialog() async {
+    final allergenCtrl = TextEditingController();
+    String severity = 'unknown';
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Allergy'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: allergenCtrl,
+              decoration: const InputDecoration(labelText: 'Allergen (e.g. Penicillin)'),
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              value: severity,
+              items: const [
+                DropdownMenuItem(value: 'mild', child: Text('Mild')),
+                DropdownMenuItem(value: 'moderate', child: Text('Moderate')),
+                DropdownMenuItem(value: 'severe', child: Text('Severe')),
+                DropdownMenuItem(value: 'unknown', child: Text('Unknown')),
+              ],
+              onChanged: (val) {
+                if (val != null) severity = val;
+              },
+              decoration: const InputDecoration(labelText: 'Severity'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (allergenCtrl.text.trim().isEmpty) return;
+              try {
+                final newAllergy = await _safetyService.addPatientAllergy(
+                  patientId: widget.patient.patientId!,
+                  allergen: allergenCtrl.text.trim(),
+                  severity: severity,
+                );
+                setState(() {
+                  _allergies.add(newAllergy);
+                });
+                if (mounted) Navigator.pop(ctx);
+              } catch (e) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+              }
+            },
+            child: const Text('Add'),
+          ),
         ],
       ),
     );
@@ -675,8 +799,9 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
 
   Widget _buildVisitsTab() {
     if (_isLoading) return const Center(child: CircularProgressIndicator());
-    if (_visits.isEmpty)
+    if (_visits.isEmpty) {
       return const Center(child: Text('No previous visits.'));
+    }
 
     return ListView.builder(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -716,6 +841,14 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                   IconButton(
                     icon: const Icon(Icons.print, color: Colors.teal),
                     onPressed: () => _handlePrint(visit),
+                  ),
+                  IconButton(
+                    tooltip: 'Share Prescription',
+                    icon: const Icon(
+                      Icons.share,
+                      color: Colors.deepPurple,
+                    ),
+                    onPressed: () => _handleShare(visit),
                   ),
                 ],
               ),

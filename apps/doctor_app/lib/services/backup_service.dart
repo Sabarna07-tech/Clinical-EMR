@@ -7,10 +7,25 @@ import 'package:sqflite/sqflite.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:encrypt/encrypt.dart' as enc;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'database_helper.dart';
+import 'security_service.dart';
 
 class BackupService {
+  static const _storage = FlutterSecureStorage();
+  
+  static Future<enc.Key> _getEncryptionKey() async {
+    String? keyString = await _storage.read(key: 'backup_encryption_key');
+    if (keyString == null) {
+      final key = enc.Key.fromSecureRandom(32);
+      await _storage.write(key: 'backup_encryption_key', value: key.base64);
+      return key;
+    }
+    return enc.Key.fromBase64(keyString);
+  }
+
   static const String _autoBackupKey = 'auto_backup_enabled';
   static const String _lastBackupDateKey = 'last_backup_date';
 
@@ -112,9 +127,24 @@ class BackupService {
     // 6. Finalize ZIP
     encoder.close();
 
+    // 7. Encrypt the ZIP file
+    final zipBytes = await File(destPath).readAsBytes();
+    final key = await _getEncryptionKey();
+    final iv = enc.IV.fromSecureRandom(16);
+    final encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.gcm));
+    final encrypted = encrypter.encryptBytes(zipBytes, iv: iv);
+    
+    // Format: IV (16 bytes) + Encrypted Data
+    final finalBytes = <int>[...iv.bytes, ...encrypted.bytes];
+    final encFile = File('$destPath.enc');
+    await encFile.writeAsBytes(finalBytes);
+    
+    // Remove unencrypted zip
+    await File(destPath).delete();
+
     await _setLastBackupDate();
 
-    return File(destPath);
+    return encFile;
   }
 
   /// Restores a ZIP backup
@@ -126,9 +156,31 @@ class BackupService {
     // 1. Close active DB connections (Optional, but safe if restarting app)
     // Not explicitly calling close here since we are doing a hot replace.
     
-    // 2. Unzip into a temporary folder
+    // 2. Decrypt and Unzip
     final bytes = await backupZipFile.readAsBytes();
-    final archive = ZipDecoder().decodeBytes(bytes);
+    if (bytes.length < 16) throw Exception('Invalid backup file');
+    
+    final ivBytes = bytes.sublist(0, 16);
+    final encryptedBytes = bytes.sublist(16);
+    
+    final key = await _getEncryptionKey();
+    final iv = enc.IV(Uint8List.fromList(ivBytes));
+    final encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.gcm));
+    
+    List<int> decryptedBytes;
+    try {
+      decryptedBytes = encrypter.decryptBytes(enc.Encrypted(Uint8List.fromList(encryptedBytes)), iv: iv);
+    } catch (e) {
+      throw Exception('Failed to decrypt backup. Key mismatch or corrupted file.');
+    }
+    
+    final archive = ZipDecoder().decodeBytes(decryptedBytes);
+    
+    // Validate contents before applying
+    bool hasDb = archive.any((f) => f.name == 'clinic_emr.db');
+    if (!hasDb) {
+      throw Exception('Backup validation failed: clinic_emr.db missing');
+    }
 
     // 3. Delete existing DB and Reports to ensure clean slate
     final existingDb = File(dbPath);

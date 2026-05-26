@@ -12,42 +12,78 @@ OpenAPI spec: http://localhost:8000/openapi.json
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 import logging
+import os
 import time
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi.errors import RateLimitExceeded
+from slowapi import _rate_limit_exceeded_handler
+from asgi_correlation_id import CorrelationIdMiddleware
+import sentry_sdk
+from pythonjsonlogger import jsonlogger
+from sqlalchemy.orm import Session
 
-from .database import Base, engine
+from .security import limiter
+from .database import Base, engine, get_db
 from .routers import auth, patients, visits, appointments, prescriptions, reports, billing, ai, medicines
 from .routers import doctors
-from .routers import vitals, records, reminders
+from .routers import vitals, records, reminders, notifications
 from .routers import staff
+from .routers import clinical_safety, audit_log, diagnoses
+from .routers import admin as admin_routers
 
 
-logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
-logger = logging.getLogger(__name__)
+logger = logging.getLogger()
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    logHandler = logging.StreamHandler()
+else:
+    logHandler = logger.handlers[0]
+formatter = jsonlogger.JsonFormatter('%(asctime)s %(levelname)s %(name)s %(correlation_id)s %(message)s')
+logHandler.setFormatter(formatter)
+if not logger.handlers:
+    logger.addHandler(logHandler)
+
+# Initialize Sentry if DSN is provided
+SENTRY_DSN = os.getenv("SENTRY_DSN")
+if SENTRY_DSN:
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        traces_sample_rate=1.0,
+    )
+
+# Ensure upload directories exist
+UPLOAD_BASE = Path(__file__).resolve().parents[1] / "uploads"
+(UPLOAD_BASE / "reports").mkdir(parents=True, exist_ok=True)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create all SQLAlchemy tables on startup (no-op if they already exist).
-    Base.metadata.create_all(bind=engine)
+    # Base.metadata.create_all(bind=engine) -> removed, use alembic migrations
     yield
-    # Shutdown: nothing to clean up for SQLite; add pool.dispose() for PG.
 
 
 app = FastAPI(
     title="Clinical EMR API",
     description="PulseDesk — Lightweight EMR Backend",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
 
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+cors_origins = os.getenv("CORS_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000").split(",")
+
+app.add_middleware(CorrelationIdMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Tighten in production
+    allow_origins=["*"],
+    allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*", "X-Request-ID"],
 )
 
 
@@ -83,22 +119,45 @@ async def log_requests(request: Request, call_next):
     return response
 
 # Routers
-app.include_router(auth.router,          prefix="/v1/auth",         tags=["auth"])
-app.include_router(doctors.router,       prefix="/v1/doctors",      tags=["doctors"])
-app.include_router(patients.router,      prefix="/v1/patients",     tags=["patients"])
-app.include_router(vitals.router,        prefix="/v1/vitals",       tags=["vitals"])
-app.include_router(records.router,       prefix="/v1/records",      tags=["records"])
-app.include_router(reminders.router,     prefix="/v1/reminders",    tags=["reminders"])
-app.include_router(staff.router,         prefix="/v1/staff",        tags=["staff"])
-app.include_router(visits.router,        prefix="/v1",             tags=["visits"])
-app.include_router(appointments.router,  prefix="/v1/appointments", tags=["appointments"])
-app.include_router(prescriptions.router, prefix="/v1/prescriptions",tags=["prescriptions"])
-app.include_router(reports.router,       prefix="/v1/reports",      tags=["reports"])
-app.include_router(billing.router,       prefix="/v1/invoices",     tags=["billing"])
-app.include_router(ai.router,            prefix="/v1/ai",           tags=["ai"])
-app.include_router(medicines.router,     prefix="/v1/medicines",    tags=["medicines"])
+app.include_router(auth.router,             prefix="/v1/auth",            tags=["auth"])
+app.include_router(doctors.router,          prefix="/v1/doctors",         tags=["doctors"])
+app.include_router(patients.router,         prefix="/v1/patients",        tags=["patients"])
+app.include_router(vitals.router,           prefix="/v1/vitals",          tags=["vitals"])
+app.include_router(records.router,          prefix="/v1/records",         tags=["records"])
+app.include_router(reminders.router,        prefix="/v1/reminders",       tags=["reminders"])
+app.include_router(staff.router,            prefix="/v1/staff",           tags=["staff"])
+app.include_router(visits.router,           prefix="/v1",                tags=["visits"])
+app.include_router(appointments.router,     prefix="/v1/appointments",    tags=["appointments"])
+app.include_router(prescriptions.router,    prefix="/v1/prescriptions",   tags=["prescriptions"])
+app.include_router(reports.router,          prefix="/v1/reports",         tags=["reports"])
+app.include_router(notifications.router,    prefix="/v1/notifications",   tags=["notifications"])
+app.include_router(billing.router,          prefix="/v1/invoices",        tags=["billing"])
+app.include_router(ai.router,              prefix="/v1/ai",              tags=["ai"])
+app.include_router(medicines.router,        prefix="/v1/medicines",       tags=["medicines"])
+app.include_router(diagnoses.router,        prefix="/v1/diagnoses",       tags=["diagnoses"])
+app.include_router(clinical_safety.router,  prefix="/v1/safety",          tags=["clinical-safety"])
+app.include_router(audit_log.router,        prefix="/v1/audit-logs",      tags=["audit"])
+
+# Admin Routers
+app.include_router(admin_routers.orgs_router,         prefix="/v1/admin")
+app.include_router(admin_routers.branches_router,     prefix="/v1/admin")
+app.include_router(admin_routers.departments_router,  prefix="/v1/admin")
+app.include_router(admin_routers.facilities_router,   prefix="/v1/admin")
+app.include_router(admin_routers.staff_router,        prefix="/v1/admin")
+app.include_router(admin_routers.master_data_router,  prefix="/v1/admin")
+app.include_router(admin_routers.compliance_router,   prefix="/v1/admin")
 
 
 @app.get("/health", tags=["infra"])
-async def health():
-    return {"status": "ok", "service": "clinic-emr-api", "version": "0.2.0"}
+async def health_check():
+    return {"status": "ok", "service": "clinic-emr-api", "version": "0.3.0"}
+
+@app.get("/ready", tags=["infra"])
+async def readiness_check(db: Session = Depends(get_db)):
+    try:
+        from sqlalchemy import text
+        db.execute(text("SELECT 1"))
+        return {"status": "ready"}
+    except Exception as e:
+        logger.error(f"Readiness check failed: {e}")
+        return {"status": "not_ready", "error": str(e)}

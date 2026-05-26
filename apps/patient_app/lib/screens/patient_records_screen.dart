@@ -3,20 +3,42 @@ import 'package:clinic_ui_widgets/theme/app_colors.dart';
 import 'package:clinic_ui_widgets/theme/app_radius.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
 import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/patient_dashboard_provider.dart';
 
-class PatientRecordsScreen extends StatelessWidget {
-  const PatientRecordsScreen({super.key});
+class PatientRecordsScreen extends StatefulWidget {
+  final String? initialFilter;
+  const PatientRecordsScreen({super.key, this.initialFilter});
+
+  @override
+  State<PatientRecordsScreen> createState() => _PatientRecordsScreenState();
+}
+
+class _PatientRecordsScreenState extends State<PatientRecordsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      context.read<PatientDashboardProvider>().loadRecords();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<PatientDashboardProvider>();
+    final filteredRecords = widget.initialFilter == null 
+      ? provider.records 
+      : provider.records.where((r) => r.category == widget.initialFilter).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Health Vault')),
+      appBar: AppBar(title: Text(widget.initialFilter == 'prescription_copy' ? 'My Prescriptions' : 'Health Vault')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showUploadSheet(context),
         icon: const Icon(Icons.upload_file),
@@ -68,26 +90,27 @@ class PatientRecordsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          if (provider.records.isEmpty)
+          if (filteredRecords.isEmpty)
             const EmptyStateCard(
               icon: Icons.folder_off,
               title: 'No records yet',
               message: 'Upload your first report or prescription to begin.',
             )
           else
-            ...provider.records.map(_buildRecordCard),
+            ...filteredRecords.map((record) => _buildRecordCard(context, record)),
           const SizedBox(height: AppSpacing.xxl),
         ],
       ),
     );
   }
 
-  Widget _buildRecordCard(Report record) {
+  Widget _buildRecordCard(BuildContext context, Report record) {
     final categoryLabel = Report.categoryLabel(record.category);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: DashboardCard(
+        onTap: () => _handleRecordTap(context, record),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -128,6 +151,61 @@ class PatientRecordsScreen extends StatelessWidget {
     );
   }
 
+  void _handleRecordTap(BuildContext context, Report record) {
+    final visitId = record.visitId;
+    if (visitId == null || visitId.trim().isEmpty) {
+      return;
+    }
+
+    final translatedInstructions = _translateInstructions(record.notes);
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Visit #$visitId',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  record.reportType,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  translatedInstructions,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _translateInstructions(String input) {
+    final normalized = input.trim();
+    if (normalized.isEmpty) {
+      return 'No prescription instructions available for this visit.';
+    }
+
+    return normalized
+        .replaceAll(' OD ', ' once daily ')
+        .replaceAll(' BD ', ' twice daily ')
+        .replaceAll(' TDS ', ' three times daily ')
+        .replaceAll(' HS ', ' at bedtime ');
+  }
+
   IconData _categoryIcon(String category) {
     return switch (category) {
       'lab_report' => Icons.science,
@@ -151,7 +229,7 @@ class PatientRecordsScreen extends StatelessWidget {
   Future<void> _showUploadSheet(BuildContext context) {
     return showModalBottomSheet<void>(
       context: context,
-      builder: (context) {
+      builder: (ctx) {
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -159,17 +237,49 @@ class PatientRecordsScreen extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.camera_alt_outlined),
                 title: const Text('Take Photo'),
-                onTap: () => Navigator.of(context).pop(),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _takePhoto(context);
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.picture_as_pdf_outlined),
                 title: const Text('Upload PDF'),
-                onTap: () => Navigator.of(context).pop(),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _uploadPdf(context);
+                },
               ),
             ],
           ),
         );
       },
     );
+  }
+
+  Future<void> _takePhoto(BuildContext context) async {
+    final picker = ImagePicker();
+    final image = await picker.pickImage(source: ImageSource.camera);
+    if (image == null) return;
+
+    if (!context.mounted) return;
+    final provider = context.read<PatientDashboardProvider>();
+    
+    // In a real app we'd prompt for title/category, here we hardcode for demo
+    await provider.uploadRecord(image.path, 'Camera Upload', 'other');
+  }
+
+  Future<void> _uploadPdf(BuildContext context) async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf'],
+    );
+    
+    if (result == null || result.files.single.path == null) return;
+
+    if (!context.mounted) return;
+    final provider = context.read<PatientDashboardProvider>();
+    
+    await provider.uploadRecord(result.files.single.path!, 'Document Upload', 'other');
   }
 }

@@ -108,35 +108,6 @@ class MockPatientRepository {
     return getCurrentPatientProfile();
   }
 
-  Future<Patient?> loginWithPhone(String phone) async {
-    final normalizedPhone = phone.trim();
-    if (normalizedPhone == '+91 9876543210' ||
-        normalizedPhone == '9876543210') {
-      return getCurrentPatientProfile();
-    }
-    return null;
-  }
-
-  Future<bool> requestOtp(String phone) async {
-    final normalizedPhone = phone.trim();
-    return normalizedPhone.isNotEmpty;
-  }
-
-  Future<Patient?> verifyOtp({
-    required String phone,
-    required String otp,
-  }) async {
-    if (otp.trim() != '123456') {
-      return null;
-    }
-
-    final patient = await loginWithPhone(phone);
-    if (patient != null) {
-      _activePatientId = patient.patientId;
-    }
-    return patient;
-  }
-
   Future<Patient> getCurrentPatientProfile({String? patientId}) async {
     final resolvedId = patientId ?? _activePatientId;
     return Patient(
@@ -157,6 +128,34 @@ class MockPatientRepository {
       pincode: '700091',
       profileSource: 'future_patient_app',
     );
+  }
+
+  Future<Patient> getPatientProfile(String patientId) {
+    return getCurrentPatientProfile(patientId: patientId);
+  }
+
+  Future<bool> updatePatientProfile(Map<String, dynamic> updates) async {
+    return true;
+  }
+
+  Future<bool> linkAbhaId(String abhaId) async {
+    return true;
+  }
+
+  Future<Map<String, bool>> getConsents(String patientId) async {
+    return {
+      'data_share': false,
+      'push_notifications': true,
+      'two_factor_auth': false,
+    };
+  }
+
+  Future<bool> toggleConsent(String type, bool value) async {
+    return true;
+  }
+
+  Future<bool> uploadRecord(String filePath, String reportType, String category, {String? visitId}) async {
+    return true;
   }
 
   Future<bool> logVitalSign(PatientVital vital, {String? patientId}) async {
@@ -196,8 +195,10 @@ class MockPatientRepository {
     ];
   }
 
-  Future<List<Doctor>> getAvailableDoctors() async {
-    return List<Doctor>.from(_doctors);
+  Future<List<Doctor>> getAvailableDoctors(String clinicId) async {
+    return _doctors
+        .where((doctor) => doctor.clinicId == clinicId)
+        .toList(growable: false);
   }
 
   Future<List<Appointment>> getUpcomingAppointments({String? patientId}) async {
@@ -227,18 +228,41 @@ class MockPatientRepository {
     return ['11:30 AM', '12:00 PM', '05:00 PM', '05:30 PM'];
   }
 
-  Future<bool> bookAppointment(AppointmentRequest request) async {
-    _appointmentRequests.add(request);
+  Future<bool> bookAppointment(
+    String patientId,
+    String clinicId,
+    String doctorId,
+    DateTime slot,
+  ) async {
+    final preferredDate =
+        '${slot.year.toString().padLeft(4, '0')}-${slot.month.toString().padLeft(2, '0')}-${slot.day.toString().padLeft(2, '0')}';
+    final preferredTimeRange =
+        '${((slot.hour + 11) % 12 + 1).toString().padLeft(2, '0')}:${slot.minute.toString().padLeft(2, '0')} ${slot.hour >= 12 ? 'PM' : 'AM'}';
+
+    _appointmentRequests.add(
+      AppointmentRequest(
+        patientId: patientId,
+        requesterName: 'Patient User',
+        requesterPhone: '+91 9876543210',
+        preferredDate: preferredDate,
+        preferredTimeRange: preferredTimeRange,
+        reasonForVisit: 'General consultation',
+        sourceType: 'patient_app',
+        status: 'pending',
+        createdAt: DateTime.now().toIso8601String(),
+        updatedAt: DateTime.now().toIso8601String(),
+      ),
+    );
 
     final bookedAppointment = Appointment(
       id: (_appointments.length + 700).toString(),
-      patientId: request.patientId ?? '101',
-      appointmentDate: request.preferredDate,
-      appointmentTime: _slotTo24Hour(request.preferredTimeRange),
+      patientId: patientId,
+      appointmentDate: preferredDate,
+      appointmentTime: _slotTo24Hour(preferredTimeRange),
       status: 'booked',
-      reason: request.reasonForVisit,
-      notes: request.specialty,
-      sourceType: request.sourceType,
+      reason: 'General consultation',
+      notes: 'Doctor #$doctorId|Clinic #$clinicId',
+      sourceType: 'patient_app',
       syncStatus: 'local_only',
       createdByRole: 'patient',
       reviewStatus: 'pending',
@@ -344,6 +368,27 @@ class MockPatientRepository {
         sourceType: 'patient_app',
         syncStatus: 'local_only',
         createdByRole: 'patient',
+      ),
+    ];
+  }
+
+  Future<List<Report>> getPatientVisits(String patientId) async {
+    return [
+      Report(
+        reportId: 'visit-901',
+        patientId: patientId,
+        visitId: 'visit-901',
+        filePath: '',
+        reportType: 'Visit Summary',
+        date: '2026-02-15',
+        category: 'other',
+        notes:
+            'Take medicine after meals • Avoid sugary food • Walk 30 min daily',
+        sourceType: 'patient_app',
+        sourceReferenceId: 'visit-901',
+        syncStatus: 'local_only',
+        createdByRole: 'doctor',
+        reviewStatus: 'accepted',
       ),
     ];
   }

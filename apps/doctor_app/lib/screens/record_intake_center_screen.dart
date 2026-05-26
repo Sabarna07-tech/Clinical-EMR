@@ -6,6 +6,8 @@ import '../models/report.dart';
 import '../services/database_helper.dart';
 import '../services/audit_service.dart';
 import '../services/ai_assist_service.dart';
+import '../services/settings_service.dart';
+import '../services/api_report_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_radius.dart';
@@ -535,6 +537,28 @@ class _RecordDetailSheetState extends State<_RecordDetailSheet> {
         notes:
             "Imported via Share Center: ${updated.title}\n${updated.extractedSummary ?? ''}",
       );
+
+      final isOffline = await SettingsService.isOfflineMode();
+      if (!isOffline) {
+        try {
+          final repo = ApiReportRepository();
+          await repo.uploadReport({
+            'patient_id': newReport.patientId,
+            'report_type': newReport.reportType,
+            'date': newReport.date,
+            'category': newReport.category,
+            'notes': newReport.notes,
+            'file_path': newReport.filePath,
+          });
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to sync report to backend: $e')),
+            );
+          }
+        }
+      }
+
       await DatabaseHelper.instance.insertReport(newReport);
     }
 

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import MedicineMaster
 from ..schemas import MedicineResponse
+from ..security import get_current_user_token
 
 router = APIRouter()
 
@@ -15,6 +16,7 @@ router = APIRouter()
 def search_medicines(
     q: str = Query(..., min_length=2, description="Brand name or salt composition to search"),
     db: Session = Depends(get_db),
+    token: dict = Depends(get_current_user_token),
 ) -> list[MedicineMaster]:
     """Typeahead search through the 254k Indian medicine master records.
 

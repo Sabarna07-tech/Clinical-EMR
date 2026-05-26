@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/patient.dart';
 import '../models/visit.dart';
 import '../models/medicine.dart';
@@ -420,6 +422,39 @@ class PdfService {
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdfBytes,
       name: 'prescription_${patient.name.replaceAll(' ', '_')}_${visit.date.split('T').first}',
+    );
+  }
+
+  /// Generates the prescription PDF and immediately opens the native OS
+  /// share sheet so the doctor can send it via WhatsApp, email, etc.
+  ///
+  /// The PDF is written to the device's temporary directory before sharing.
+  static Future<void> generateAndSharePrescription(
+    Patient patient,
+    Visit visit,
+    List<Medicine> medicines, {
+    String? targetLanguage,
+  }) async {
+    final pdfBytes = await generatePrescription(
+      patient,
+      visit,
+      medicines,
+      targetLanguage: targetLanguage,
+    );
+
+    final tempDir = await getTemporaryDirectory();
+    final safeName =
+        patient.name.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_');
+    final dateStr = visit.date.split('T').first;
+    final filePath = '${tempDir.path}/prescription_${safeName}_$dateStr.pdf';
+    final file = File(filePath);
+    await file.writeAsBytes(pdfBytes);
+
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(filePath)],
+        subject: 'Prescription – ${patient.name} ($dateStr)',
+      ),
     );
   }
 }

@@ -3,6 +3,8 @@ import 'dart:convert';
 import '../models/doctor_availability.dart';
 import '../services/database_helper.dart';
 import '../services/audit_service.dart';
+import '../services/settings_service.dart';
+import '../services/api_availability_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/common/buttons.dart';
@@ -156,6 +158,31 @@ class _SlotManagementScreenState extends State<SlotManagementScreen> {
       await DatabaseHelper.instance.updateDoctorAvailability(availability);
     } else {
       await DatabaseHelper.instance.saveDoctorAvailability(availability);
+    }
+
+    final isOffline = await SettingsService.isOfflineMode();
+    if (!isOffline && _doctorId.isNotEmpty) {
+      try {
+        final repo = ApiAvailabilityRepository();
+        await repo.updateAvailability(_doctorId, {
+          'working_days': _selectedDays,
+          'clinic_timings': {
+            'start': _formatTimeOfDay(_startTime),
+            'end': _formatTimeOfDay(_endTime),
+          },
+          'slot_duration_minutes': availability.slotDurationMinutes,
+          'buffer_time_minutes': availability.bufferTimeMinutes,
+          'max_appointments_per_slot': availability.maxAppointmentsPerSlot,
+          'blocked_dates': _blockedDates.map(_formatDate).toList(),
+          'leave_dates': _leaveDates.map(_formatDate).toList(),
+        });
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to sync to backend: $e')),
+          );
+        }
+      }
     }
 
     await AuditService.logAction(

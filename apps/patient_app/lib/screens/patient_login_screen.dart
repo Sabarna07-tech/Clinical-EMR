@@ -16,18 +16,35 @@ class PatientLoginScreen extends StatefulWidget {
 class _PatientLoginScreenState extends State<PatientLoginScreen> {
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _otpController = TextEditingController();
+  
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _clinicIdController = TextEditingController();
+  final TextEditingController _dobController = TextEditingController();
+  final TextEditingController _genderController = TextEditingController();
+  
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   @override
   void dispose() {
     _phoneController.dispose();
     _otpController.dispose();
+    _nameController.dispose();
+    _clinicIdController.dispose();
+    _dobController.dispose();
+    _genderController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<PatientAuthProvider>();
+
+    String stepText = 'Step 1 of 2 • Enter your registered phone number';
+    if (authProvider.isRegistrationRequired) {
+      stepText = 'Step 2 of 3 • Enter your details to register';
+    } else if (authProvider.isOtpRequested) {
+      stepText = 'Step 2 of 2 • Enter OTP to verify your account';
+    }
 
     return Scaffold(
       body: Container(
@@ -63,20 +80,20 @@ class _PatientLoginScreenState extends State<PatientLoginScreen> {
                           ),
                           const SizedBox(height: AppSpacing.md),
                           Text(
-                            'Welcome Back',
+                            authProvider.isRegistrationRequired ? 'Patient Registration' : 'Patient Login',
                             textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.headlineSmall,
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: AppSpacing.xs),
                           Text(
-                            authProvider.isOtpRequested
-                                ? 'Enter the OTP sent to your phone to continue'
-                                : 'Log in with your registered phone number',
+                            stepText,
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
                           const SizedBox(height: AppSpacing.lg),
-                          if (!authProvider.isOtpRequested)
+                          
+                          if (!authProvider.isOtpRequested && !authProvider.isRegistrationRequired)
                             TextFormField(
                               controller: _phoneController,
                               keyboardType: TextInputType.phone,
@@ -98,6 +115,61 @@ class _PatientLoginScreenState extends State<PatientLoginScreen> {
                                 return null;
                               },
                             ),
+
+                          if (authProvider.isRegistrationRequired) ...[
+                            TextFormField(
+                              controller: _nameController,
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: 'Full Name',
+                                prefixIcon: Icon(Icons.person_outline),
+                              ),
+                              validator: (value) {
+                                if (authProvider.isRegistrationRequired && (value ?? '').trim().isEmpty) {
+                                  return 'Name is required';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            TextFormField(
+                              controller: _clinicIdController,
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: 'Clinic Invite Code',
+                                hintText: 'Enter valid Clinic ID UUID',
+                                prefixIcon: Icon(Icons.local_hospital_outlined),
+                              ),
+                              validator: (value) {
+                                if (authProvider.isRegistrationRequired && (value ?? '').trim().isEmpty) {
+                                  return 'Invite code (Clinic ID) is required';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            TextFormField(
+                              controller: _dobController,
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: 'Date of Birth (Optional)',
+                                hintText: 'YYYY-MM-DD',
+                                prefixIcon: Icon(Icons.calendar_today_outlined),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            TextFormField(
+                              controller: _genderController,
+                              textInputAction: TextInputAction.done,
+                              onFieldSubmitted: (_) => _register(context),
+                              decoration: const InputDecoration(
+                                labelText: 'Gender (Optional)',
+                                hintText: 'Male / Female / Other',
+                                prefixIcon: Icon(Icons.people_outline),
+                              ),
+                            ),
+                          ],
+
                           if (authProvider.isOtpRequested) ...[
                             Container(
                               width: double.infinity,
@@ -153,9 +225,15 @@ class _PatientLoginScreenState extends State<PatientLoginScreen> {
                             child: FilledButton(
                               onPressed: authProvider.isLoading
                                   ? null
-                                  : () => authProvider.isOtpRequested
-                                        ? _verifyOtp(context)
-                                        : _requestOtp(context),
+                                  : () {
+                                      if (authProvider.isRegistrationRequired) {
+                                        _register(context);
+                                      } else if (authProvider.isOtpRequested) {
+                                        _verifyOtp(context);
+                                      } else {
+                                        _requestOtp(context);
+                                      }
+                                    },
                               child: authProvider.isLoading
                                   ? const SizedBox(
                                       width: 22,
@@ -165,13 +243,15 @@ class _PatientLoginScreenState extends State<PatientLoginScreen> {
                                       ),
                                     )
                                   : Text(
-                                      authProvider.isOtpRequested
-                                          ? 'Verify & Login'
-                                          : 'Continue',
+                                      authProvider.isRegistrationRequired
+                                          ? 'Register'
+                                          : authProvider.isOtpRequested
+                                              ? 'Verify & Login'
+                                              : 'Request OTP',
                                     ),
                             ),
                           ),
-                          if (authProvider.isOtpRequested) ...[
+                          if (authProvider.isOtpRequested || authProvider.isRegistrationRequired) ...[
                             const SizedBox(height: AppSpacing.sm),
                             TextButton(
                               onPressed: authProvider.isLoading
@@ -203,7 +283,41 @@ class _PatientLoginScreenState extends State<PatientLoginScreen> {
       return;
     }
 
-    await context.read<PatientAuthProvider>().requestOtp(_phoneController.text);
+    final ok = await context.read<PatientAuthProvider>().requestOtp(
+      _phoneController.text,
+    );
+    if (!context.mounted) {
+      return;
+    }
+
+    if (ok && context.read<PatientAuthProvider>().isOtpRequested) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('OTP sent. Please enter it to continue.')),
+      );
+    }
+  }
+
+  Future<void> _register(BuildContext context) async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    final ok = await context.read<PatientAuthProvider>().registerPatient(
+      name: _nameController.text,
+      clinicId: _clinicIdController.text,
+      dob: _dobController.text.isNotEmpty ? _dobController.text : null,
+      gender: _genderController.text.isNotEmpty ? _genderController.text : null,
+    );
+
+    if (!context.mounted) {
+      return;
+    }
+
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Registration successful. OTP sent.')),
+      );
+    }
   }
 
   Future<void> _verifyOtp(BuildContext context) async {
@@ -211,6 +325,18 @@ class _PatientLoginScreenState extends State<PatientLoginScreen> {
       return;
     }
 
-    await context.read<PatientAuthProvider>().verifyOtp(_otpController.text);
+    final ok = await context.read<PatientAuthProvider>().verifyOtp(
+      _otpController.text,
+    );
+    if (!context.mounted || ok) {
+      return;
+    }
+
+    final provider = context.read<PatientAuthProvider>();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(provider.errorMessage ?? 'OTP verification failed'),
+      ),
+    );
   }
 }

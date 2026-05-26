@@ -75,6 +75,7 @@ class ClinicStaff {
   final String phone;
   final String email;
   final StaffPermissions permissions;
+  final String? accessToken;
 
   const ClinicStaff({
     this.id,
@@ -84,6 +85,7 @@ class ClinicStaff {
     required this.phone,
     required this.email,
     this.permissions = const StaffPermissions(),
+    this.accessToken,
   });
 
   Map<String, dynamic> toMap() {
@@ -95,6 +97,7 @@ class ClinicStaff {
       'phone': phone,
       'email': email,
       ...permissions.toMap(),
+      if (accessToken != null) 'access_token': accessToken,
     };
   }
 
@@ -112,6 +115,7 @@ class ClinicStaff {
       phone: (map['phone'] ?? '').toString(),
       email: (map['email'] ?? '').toString(),
       permissions: StaffPermissions.fromMap(mergedMap),
+      accessToken: map['access_token']?.toString(),
     );
   }
 
@@ -123,6 +127,7 @@ class ClinicStaff {
     String? phone,
     String? email,
     StaffPermissions? permissions,
+    String? accessToken,
   }) {
     return ClinicStaff(
       id: id ?? this.id,
@@ -132,6 +137,7 @@ class ClinicStaff {
       phone: phone ?? this.phone,
       email: email ?? this.email,
       permissions: permissions ?? this.permissions,
+      accessToken: accessToken ?? this.accessToken,
     );
   }
 }

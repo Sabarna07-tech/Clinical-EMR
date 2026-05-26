@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:clinic_domain/models/staff.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../core/api_config.dart';
 import '../core/logger.dart';
@@ -326,7 +327,9 @@ class ApiStaffRepository {
       throw Exception('Clinic session is invalid. Please log in again.');
     }
 
-    return _AuthenticatedSession(staffId: staff.id!, clinicId: staff.clinicId);
+    const secureStorage = FlutterSecureStorage();
+    final token = await secureStorage.read(key: 'jwt_token');
+    return _AuthenticatedSession(staffId: staff.id!, clinicId: staff.clinicId, token: token);
   }
 
   Map<String, String> _buildHeaders(
@@ -336,6 +339,7 @@ class ApiStaffRepository {
   }) {
     return {
       if (includeJsonContentType) 'Content-Type': 'application/json',
+      if (session.token != null) 'Authorization': 'Bearer ${session.token}',
       'X-Staff-Id': session.staffId,
       'X-Clinic-Id': clinicId ?? session.clinicId,
     };
@@ -353,8 +357,9 @@ class ApiStaffRepository {
 }
 
 class _AuthenticatedSession {
-  const _AuthenticatedSession({required this.staffId, required this.clinicId});
+  const _AuthenticatedSession({required this.staffId, required this.clinicId, this.token});
 
   final String staffId;
   final String clinicId;
+  final String? token;
 }

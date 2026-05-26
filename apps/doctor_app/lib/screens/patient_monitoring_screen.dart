@@ -9,6 +9,8 @@ import '../models/ai_assist_models.dart';
 import '../services/database_helper.dart';
 import '../services/audit_service.dart';
 import '../services/ai_assist_service.dart';
+import '../services/settings_service.dart';
+import '../services/api_reminder_repository.dart';
 import '../utils/health_monitoring_rules.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -63,9 +65,22 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
     _insulinLogs = await DatabaseHelper.instance.getInsulinLogsForPatient(
       widget.patientId,
     );
-    _reminders = await DatabaseHelper.instance.getRemindersForPatient(
-      widget.patientId,
-    );
+    final isOffline = await SettingsService.isOfflineMode();
+    if (!isOffline) {
+      try {
+        final repo = ApiReminderRepository();
+        final backendReminders = await repo.listReminders(patientId: widget.patientId);
+        _reminders = backendReminders.map((r) => HealthReminder.fromMap(r)).toList();
+      } catch (e) {
+        _reminders = await DatabaseHelper.instance.getRemindersForPatient(
+          widget.patientId,
+        );
+      }
+    } else {
+      _reminders = await DatabaseHelper.instance.getRemindersForPatient(
+        widget.patientId,
+      );
+    }
     if (mounted) setState(() => _isLoading = false);
   }
 
@@ -647,6 +662,26 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
                 ElevatedButton(
                   onPressed: () async {
                     if (titleCtrl.text.trim().isEmpty) return;
+                    
+                    final isOffline = await SettingsService.isOfflineMode();
+                    if (!isOffline) {
+                      try {
+                        final repo = ApiReminderRepository();
+                        await repo.createReminder({
+                          'patient_id': widget.patientId,
+                          'reminder_type': reminderType,
+                          'title': titleCtrl.text.trim(),
+                          'scheduled_at': scheduledDate.toIso8601String(),
+                        });
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(content: Text('Failed to sync reminder: $e')),
+                          );
+                        }
+                      }
+                    }
+
                     await DatabaseHelper.instance.insertHealthReminder(
                       HealthReminder(
                         patientId: widget.patientId,
@@ -1113,9 +1148,47 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
                 style: const TextStyle(color: AppColors.textSecondary),
                 overflow: TextOverflow.ellipsis,
               ),
-              trailing: (r.status == 'completed')
-                  ? StatusChip.success('COMPLETED')
-                  : StatusChip.warning(r.status.toUpperCase()),
+              trailing: (r.status == 'completed' || r.status == 'dismissed')
+                  ? StatusChip(
+                      label: r.status.toUpperCase(),
+                      color: r.status == 'completed' ? AppColors.success : AppColors.textTertiary,
+                      backgroundColor: r.status == 'completed' ? AppColors.successBg : AppColors.surface,
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        StatusChip.warning(r.status.toUpperCase()),
+                        PopupMenuButton<String>(
+                          onSelected: (val) async {
+                            final isOffline = await SettingsService.isOfflineMode();
+                            if (val == 'complete') {
+                              if (!isOffline && r.id != null) {
+                                try {
+                                  final repo = ApiReminderRepository();
+                                  await repo.completeReminder(r.id!);
+                                } catch (e) {}
+                              }
+                              r.status = 'completed';
+                              await DatabaseHelper.instance.updateHealthReminder(r);
+                            } else if (val == 'dismiss') {
+                              if (!isOffline && r.id != null) {
+                                try {
+                                  final repo = ApiReminderRepository();
+                                  await repo.dismissReminder(r.id!);
+                                } catch (e) {}
+                              }
+                              r.status = 'dismissed';
+                              await DatabaseHelper.instance.updateHealthReminder(r);
+                            }
+                            _loadAll();
+                          },
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(value: 'complete', child: Text('Complete')),
+                            const PopupMenuItem(value: 'dismiss', child: Text('Dismiss')),
+                          ],
+                        ),
+                      ],
+                    ),
             ),
           ),
         );

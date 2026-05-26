@@ -5,6 +5,7 @@ import '../models/payment.dart';
 import '../services/database_helper.dart';
 import '../services/settings_service.dart';
 import '../services/receipt_pdf_service.dart';
+import '../services/api_billing_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/common/buttons.dart';
@@ -114,6 +115,43 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         const SnackBar(content: Text('Add at least one line item')),
       );
       return;
+    }
+
+    final isOffline = await SettingsService.isOfflineMode();
+
+    if (!isOffline) {
+      try {
+        final billingRepo = ApiBillingRepository();
+        final invoicePayload = {
+          'patient_id': widget.patientId,
+          if (widget.visitId != null) 'visit_id': widget.visitId,
+          'discount_amount': _discount,
+          if (_discountReasonController.text.isNotEmpty) 'discount_reason': _discountReasonController.text,
+          'items': _items.map((item) => {
+            'item_type': item.itemType,
+            'description': item.descController.text,
+            'amount': double.tryParse(item.amountController.text) ?? 0.0,
+            'quantity': 1,
+          }).toList(),
+        };
+
+        final invoiceResp = await billingRepo.createInvoice(invoicePayload);
+        final backendInvoiceId = invoiceResp['id'];
+
+        if (_markAsPaid && _grandTotal > 0 && backendInvoiceId != null) {
+          await billingRepo.recordPayment(backendInvoiceId, {
+            'amount': _grandTotal,
+            'payment_mode': _paymentMode,
+          });
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('API Error: $e')),
+          );
+        }
+        return;
+      }
     }
 
     final now = DateTime.now();

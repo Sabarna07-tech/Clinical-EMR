@@ -14,10 +14,15 @@ dependencies:
   provider: ^6.1.5+1
   uuid: ^4.5.1
   logger: ^2.0.0
+  shared_preferences: ^2.5.3
+  image_picker: ^1.1.2
+  file_picker: ^8.1.2
   clinic_domain:
     path: ../../packages/domain
   clinic_ui_widgets:
     path: ../../packages/ui_widgets
+  flutter_secure_storage: ^10.3.0
+  flutter_dotenv: ^6.0.1
 
 dev_dependencies:
   flutter_test:

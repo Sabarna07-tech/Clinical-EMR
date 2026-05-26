@@ -10,13 +10,17 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import ClinicStaff, Patient, Visit
 from ..schemas import VisitCreate, VisitResponse
+from ..security import get_current_user_token, verify_patient_access
 
 router = APIRouter()
 
 
 @router.post("/visits", response_model=VisitResponse, status_code=status.HTTP_201_CREATED)
-def create_visit(visit_input: VisitCreate, db: Session = Depends(get_db)):
+def create_visit(visit_input: VisitCreate, db: Session = Depends(get_db), token: dict = Depends(get_current_user_token)):
+    visit_input.clinic_id = UUID(str(token.get("clinic_id")))
+    verify_patient_access(token, visit_input.patient_id, visit_input.clinic_id)
     patient = (
+
         db.query(Patient)
         .filter(Patient.id == visit_input.patient_id, Patient.clinic_id == visit_input.clinic_id)
         .first()
@@ -51,10 +55,12 @@ def create_visit(visit_input: VisitCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/patients/{patient_id}/visits", response_model=list[VisitResponse])
-def list_patient_visits(patient_id: UUID, clinic_id: UUID = Query(...), db: Session = Depends(get_db)):
+def list_patient_visits(patient_id: UUID, clinic_id: UUID | None = Query(default=None), db: Session = Depends(get_db), token: dict = Depends(get_current_user_token)):
+    actual_clinic_id = token.get("clinic_id")
+    verify_patient_access(token, patient_id, actual_clinic_id)
     patient = (
         db.query(Patient)
-        .filter(Patient.id == patient_id, Patient.clinic_id == clinic_id)
+        .filter(Patient.id == patient_id, Patient.clinic_id == actual_clinic_id)
         .first()
     )
     if not patient:
@@ -62,7 +68,7 @@ def list_patient_visits(patient_id: UUID, clinic_id: UUID = Query(...), db: Sess
 
     visits = (
         db.query(Visit)
-        .filter(Visit.clinic_id == clinic_id, Visit.patient_id == patient_id)
+        .filter(Visit.clinic_id == actual_clinic_id, Visit.patient_id == patient_id)
         .order_by(Visit.visit_date.desc())
         .all()
     )
@@ -71,16 +77,22 @@ def list_patient_visits(patient_id: UUID, clinic_id: UUID = Query(...), db: Sess
 
 @router.get("/patients/me/visits", response_model=list[VisitResponse])
 def list_current_patient_visits(
-    clinic_id: UUID = Query(...),
+    clinic_id: UUID | None = Query(default=None),
     patient_id: UUID | None = Query(default=None),
     db: Session = Depends(get_db),
+    token: dict = Depends(get_current_user_token)
 ):
+    actual_clinic_id = token.get("clinic_id")
+    if token.get("sub_type") == "patient":
+        patient_id = token.get("sub")
+    
+    verify_patient_access(token, patient_id, actual_clinic_id)
     if patient_id is None:
-        patient = db.query(Patient).filter(Patient.clinic_id == clinic_id).first()
+        patient = db.query(Patient).filter(Patient.clinic_id == actual_clinic_id).first()
     else:
         patient = (
             db.query(Patient)
-            .filter(Patient.id == patient_id, Patient.clinic_id == clinic_id)
+            .filter(Patient.id == patient_id, Patient.clinic_id == actual_clinic_id)
             .first()
         )
 
@@ -90,4 +102,4 @@ def list_current_patient_visits(
             detail="No patient records found for this clinic.",
         )
 
-    return list_patient_visits(patient.id, clinic_id=clinic_id, db=db)
+    return list_patient_visits(patient.id, clinic_id=actual_clinic_id, db=db, token=token)

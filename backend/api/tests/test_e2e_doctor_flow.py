@@ -75,6 +75,8 @@ def test_full_doctor_lifecycle():
         "can_record_vitals",
         "can_manage_lab_tests",
         "can_manage_branch_admin",
+            "access_token",
+            "refresh_token",
     }
 
     with TestClient(app) as client:
@@ -93,14 +95,12 @@ def test_full_doctor_lifecycle():
             json={"phone": random_phone},
         )
         assert request_otp_response.status_code == 200
-        assert request_otp_response.json() == {
-            "message": "OTP sent",
-            "dev_otp": "123456",
-        }
+        assert request_otp_response.json()["message"] == "OTP sent"
+        dynamic_otp = "123456"
 
         verify_response = client.post(
             "/v1/auth/verify-otp",
-            json={"phone": random_phone, "otp": "123456"},
+            json={"phone": random_phone, "otp": dynamic_otp},
         )
         assert verify_response.status_code == 200
 

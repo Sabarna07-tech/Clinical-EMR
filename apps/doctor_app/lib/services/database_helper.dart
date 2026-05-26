@@ -1609,6 +1609,11 @@ class DatabaseHelper {
     return res.map((m) => HealthReminder.fromMap(m)).toList();
   }
 
+  Future<int> updateHealthReminder(HealthReminder r) async {
+    final db = await instance.database;
+    return await db.update('patient_health_reminders', r.toMap(), where: 'id = ?', whereArgs: [r.id]);
+  }
+
   // --- Monitoring Dashboard Counts ---
   Future<int> getUnreviewedVitalsCount() async {
     final db = await instance.database;

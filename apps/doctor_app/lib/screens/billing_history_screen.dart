@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../models/invoice.dart';
 import '../models/payment.dart';
 import '../services/database_helper.dart';
+import '../services/settings_service.dart';
+import '../services/api_billing_repository.dart';
 import '../services/receipt_pdf_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -46,16 +48,31 @@ class _BillingHistoryScreenState extends State<BillingHistoryScreen>
   Future<void> _loadInvoices() async {
     setState(() => _isLoading = true);
     try {
-      List<Invoice> results;
-      switch (_tabController.index) {
-        case 0:
-          results = await DatabaseHelper.instance.getInvoicesByStatus('unpaid');
-          break;
-        case 1:
-          results = await DatabaseHelper.instance.getInvoicesByStatus('paid');
-          break;
-        default:
-          results = await DatabaseHelper.instance.getAllInvoices();
+      final isOffline = await SettingsService.isOfflineMode();
+      List<Invoice> results = [];
+
+      if (!isOffline) {
+        final repo = ApiBillingRepository();
+        final List<dynamic> backendData = await repo.listInvoices();
+        results = backendData.map((e) => Invoice.fromMap(e)).toList();
+        
+        // Filter by tab
+        if (_tabController.index == 0) {
+          results = results.where((i) => i.status == 'unpaid').toList();
+        } else if (_tabController.index == 1) {
+          results = results.where((i) => i.status == 'paid').toList();
+        }
+      } else {
+        switch (_tabController.index) {
+          case 0:
+            results = await DatabaseHelper.instance.getInvoicesByStatus('unpaid');
+            break;
+          case 1:
+            results = await DatabaseHelper.instance.getInvoicesByStatus('paid');
+            break;
+          default:
+            results = await DatabaseHelper.instance.getAllInvoices();
+        }
       }
       if (mounted) setState(() { _invoices = results; _isLoading = false; });
     } catch (e) {
@@ -115,6 +132,23 @@ class _BillingHistoryScreenState extends State<BillingHistoryScreen>
 
       final now = DateTime.now();
       final dateStr = "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+
+      final isOffline = await SettingsService.isOfflineMode();
+      if (!isOffline) {
+        try {
+          final repo = ApiBillingRepository();
+          await repo.recordPayment(inv.id!, {
+            'amount': amt,
+            'payment_mode': mode,
+          });
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to record payment on server: $e')),
+            );
+          }
+        }
+      }
 
       await DatabaseHelper.instance.insertPayment(
         Payment(

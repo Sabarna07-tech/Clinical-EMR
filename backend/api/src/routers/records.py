@@ -9,15 +9,37 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import MedicalRecord
 from ..schemas import MedicalRecordResponse
+from ..security import get_current_user_token, verify_patient_access
 
 router = APIRouter()
 
 
 @router.get("/", response_model=list[MedicalRecordResponse])
-def list_records(clinic_id: UUID = Query(...), patient_id: UUID = Query(...), db: Session = Depends(get_db)):
+def list_records(
+    clinic_id: UUID | None = Query(default=None), 
+    patient_id: UUID | None = Query(default=None), 
+    db: Session = Depends(get_db),
+    token: dict = Depends(get_current_user_token)
+):
+    actual_clinic_id = token.get("clinic_id")
+    if token.get("sub_type") == "patient":
+        # Force the patient_id to be the token's subject for patients
+        patient_id = token.get("sub")
+    
+    if not patient_id:
+        from fastapi import HTTPException, status
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="patient_id is required")
+
+    verify_patient_access(token, patient_id, actual_clinic_id)
+    # Convert string UUIDs to UUID objects for SQLAlchemy filtering
+    if isinstance(actual_clinic_id, str):
+        actual_clinic_id = UUID(actual_clinic_id)
+    if isinstance(patient_id, str):
+        patient_id = UUID(patient_id)
+        
     records = (
         db.query(MedicalRecord)
-        .filter(MedicalRecord.clinic_id == clinic_id, MedicalRecord.patient_id == patient_id)
+        .filter(MedicalRecord.clinic_id == actual_clinic_id, MedicalRecord.patient_id == patient_id)
         .order_by(MedicalRecord.upload_date.desc())
         .all()
     )

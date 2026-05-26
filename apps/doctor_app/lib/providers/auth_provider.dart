@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:clinic_domain/models/staff.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../core/logger.dart';
 import '../services/api_auth_repository.dart';
@@ -22,6 +23,8 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  static const _secureStorage = FlutterSecureStorage();
+  static const String _jwtKey = 'jwt_token';
   static const String _sessionUserKey = 'doctor_auth_session_user';
   static const String _onboardedKey = 'is_onboarded';
 
@@ -251,11 +254,13 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> _persistCurrentUser(ClinicStaff staff) async {
     final prefs = await SharedPreferences.getInstance();
+    if (staff.accessToken != null) await _secureStorage.write(key: _jwtKey, value: staff.accessToken);
     await prefs.setString(_sessionUserKey, jsonEncode(staff.toMap()));
   }
 
   Future<void> _clearPersistedUser() async {
     final prefs = await SharedPreferences.getInstance();
+    await _secureStorage.delete(key: _jwtKey);
     await prefs.remove(_sessionUserKey);
   }
 

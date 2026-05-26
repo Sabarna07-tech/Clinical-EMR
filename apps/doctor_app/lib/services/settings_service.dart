@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class SettingsService {
   // Profile Keys
@@ -74,14 +75,14 @@ class SettingsService {
     await prefs.setString(_keyDefaultPrintLanguage, languageCode);
   }
 
+  static const _secureStorage = FlutterSecureStorage();
+
   static Future<String?> getGeminiApiKey() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyGeminiApiKey);
+    return await _secureStorage.read(key: _keyGeminiApiKey);
   }
 
   static Future<void> setGeminiApiKey(String apiKey) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyGeminiApiKey, apiKey);
+    await _secureStorage.write(key: _keyGeminiApiKey, value: apiKey);
   }
 
   // --- Profile Setters / Getters ---
@@ -179,5 +180,18 @@ class SettingsService {
   static Future<double> getDefaultConsultationFee() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getDouble(_keyDefaultConsultationFee) ?? 500.0;
+  }
+
+  // --- Offline Mode Settings ---
+  static const String _keyOfflineMode = 'offline_mode';
+
+  static Future<void> setOfflineMode(bool isOffline) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyOfflineMode, isOffline);
+  }
+
+  static Future<bool> isOfflineMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyOfflineMode) ?? false;
   }
 }

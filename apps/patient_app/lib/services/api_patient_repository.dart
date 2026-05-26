@@ -1,16 +1,15 @@
 import 'dart:convert';
 
 import 'package:clinic_domain/models/appointment.dart';
-import 'package:clinic_domain/models/appointment_request.dart';
 import 'package:clinic_domain/models/doctor.dart';
 import 'package:clinic_domain/models/patient.dart';
 import 'package:clinic_domain/models/patient_vital.dart';
 import 'package:clinic_domain/models/reminder_template.dart';
 import 'package:clinic_domain/models/report.dart';
 import 'package:http/http.dart' as http;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../core/api_config.dart';
-import '../core/logger.dart';
 import 'mock_patient_repository.dart';
 
 class ApiPatientRepository extends MockPatientRepository {
@@ -44,7 +43,6 @@ class ApiPatientRepository extends MockPatientRepository {
     }
   }
 
-  final List<AppointmentRequest> _appointmentRequests = [];
   final List<PatientVital> _loggedVitals = [];
   final List<Appointment> _appointments = [
     Appointment(
@@ -62,103 +60,19 @@ class ApiPatientRepository extends MockPatientRepository {
     ),
   ];
 
+
+  Future<Map<String, String>> _buildHeaders() async {
+    const storage = FlutterSecureStorage();
+    final token = await storage.read(key: 'jwt_token');
+    return {
+      'Content-Type': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+  }
+
   @override
   Future<Patient> getCurrentPatient() async {
     return getCurrentPatientProfile();
-  }
-
-  @override
-  Future<Patient?> loginWithPhone(String phone) async {
-    final requested = await requestOtp(phone);
-    if (!requested) {
-      return null;
-    }
-    return verifyOtp(phone: phone, otp: '123456');
-  }
-
-  @override
-  Future<bool> requestOtp(String phone) async {
-    final uri = Uri.parse(
-      '${ApiConfig.getBaseUrl()}/v1/auth/patient/request-otp',
-    );
-
-    try {
-      final response = await _client.post(
-        uri,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'phone': phone.trim()}),
-      );
-
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        AppLogger.e(
-          'API Error: patient/request-otp failed - ${response.statusCode} ${response.body}',
-        );
-        return false;
-      }
-
-      final decoded = jsonDecode(response.body);
-      if (decoded is Map<String, dynamic>) {
-        final clinicId = _toId(decoded['clinic_id'], fallback: _activeClinicId);
-        _activeClinicId = clinicId;
-      }
-      AppLogger.i('API Success: patient/request-otp completed');
-      return true;
-    } catch (error, stackTrace) {
-      AppLogger.e(
-        'API Error: patient/request-otp request failed',
-        error,
-        stackTrace,
-      );
-      return false;
-    }
-  }
-
-  @override
-  Future<Patient?> verifyOtp({
-    required String phone,
-    required String otp,
-  }) async {
-    final uri = Uri.parse(
-      '${ApiConfig.getBaseUrl()}/v1/auth/patient/verify-otp',
-    );
-
-    try {
-      final response = await _client.post(
-        uri,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'phone': phone.trim(),
-          'otp': otp.trim(),
-          'clinic_id': _activeClinicId,
-        }),
-      );
-
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        AppLogger.e(
-          'API Error: patient/verify-otp failed - ${response.statusCode} ${response.body}',
-        );
-        return null;
-      }
-
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
-        AppLogger.e('API Error: patient/verify-otp returned invalid JSON');
-        return null;
-      }
-
-      final patient = _toPatient(decoded);
-      _activeClinicId = _toId(decoded['clinic_id'], fallback: _activeClinicId);
-      _activePatientId = patient.patientId ?? _fallbackPatientId;
-      AppLogger.i('API Success: patient/verify-otp completed');
-      return patient;
-    } catch (error, stackTrace) {
-      AppLogger.e(
-        'API Error: patient/verify-otp request failed',
-        error,
-        stackTrace,
-      );
-      return null;
-    }
   }
 
   @override
@@ -173,30 +87,152 @@ class ApiPatientRepository extends MockPatientRepository {
     );
 
     try {
-      final response = await _client.get(uri);
+      final response = await _client.get(uri, headers: await _buildHeaders());
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        return _fallbackPatient();
+        throw Exception("Failed to load profile");
       }
 
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) {
-        return _fallbackPatient();
+        throw Exception("Invalid profile data");
       }
 
       return _toPatient(decoded);
     } catch (_) {
-      return _fallbackPatient();
+      throw Exception("Failed to load profile");
     }
   }
 
   @override
-  Future<List<Doctor>> getAvailableDoctors() async {
-    final uri = Uri.parse(
-      '${ApiConfig.getBaseUrl()}/v1/doctors',
-    ).replace(queryParameters: {'clinic_id': _activeClinicId});
+  Future<Patient> getPatientProfile(String patientId) async {
+    return getCurrentPatientProfile(patientId: patientId);
+  }
+
+  @override
+  Future<bool> updatePatientProfile(Map<String, dynamic> updates) async {
+    final patientId = _activePatientId;
+    if (patientId == _fallbackPatientId) return false;
+
+    final uri = Uri.parse('${ApiConfig.getBaseUrl()}/v1/patients/$patientId').replace(
+      queryParameters: {'clinic_id': _activeClinicId},
+    );
 
     try {
-      final response = await _client.get(uri);
+      final response = await _client.patch(
+        uri,
+        headers: await _buildHeaders(),
+        body: jsonEncode(updates),
+      );
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> linkAbhaId(String abhaId) async {
+    final patientId = _activePatientId;
+    if (patientId == _fallbackPatientId) return false;
+
+    final uri = Uri.parse('${ApiConfig.getBaseUrl()}/v1/patients/$patientId/abha/link').replace(
+      queryParameters: {'clinic_id': _activeClinicId, 'abha_id': abhaId},
+    );
+
+    try {
+      final response = await _client.post(uri, headers: await _buildHeaders());
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<Map<String, bool>> getConsents(String patientId) async {
+    final uri = Uri.parse('${ApiConfig.getBaseUrl()}/v1/patients/$patientId/consents').replace(
+      queryParameters: {'clinic_id': _activeClinicId},
+    );
+    try {
+      final response = await _client.get(uri, headers: await _buildHeaders());
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is List) {
+          final consents = <String, bool>{};
+          for (final item in decoded) {
+            if (item is Map) {
+              consents[item['consent_type']] = item['status'] == 'granted';
+            }
+          }
+          return consents;
+        }
+      }
+    } catch (_) {}
+    return super.getConsents(patientId);
+  }
+
+  @override
+  Future<bool> toggleConsent(String type, bool value) async {
+    final patientId = _activePatientId;
+    if (patientId == _fallbackPatientId) return false;
+
+    final uri = Uri.parse('${ApiConfig.getBaseUrl()}/v1/patients/$patientId/consents').replace(
+      queryParameters: {'clinic_id': _activeClinicId},
+    );
+
+    try {
+      final payload = {
+        'consent_type': type,
+        'status': value ? 'granted' : 'revoked',
+      };
+      final response = await _client.post(
+        uri,
+        headers: await _buildHeaders(),
+        body: jsonEncode(payload),
+      );
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> uploadRecord(String filePath, String reportType, String category, {String? visitId}) async {
+    final patientId = _activePatientId;
+    if (patientId == _fallbackPatientId) return false;
+
+    final uri = Uri.parse('${ApiConfig.getBaseUrl()}/v1/reports').replace(
+      queryParameters: {'clinic_id': _activeClinicId},
+    );
+
+    try {
+      final request = http.MultipartRequest('POST', uri)
+        ..fields['patient_id'] = patientId
+        ..fields['title'] = reportType
+        ..fields['record_type'] = category;
+      
+      if (visitId != null) {
+        request.fields['visit_id'] = visitId;
+      }
+      
+      request.files.add(await http.MultipartFile.fromPath('file', filePath));
+      final hdrs = await _buildHeaders();
+      if (hdrs.containsKey('Authorization')) {
+        request.headers['Authorization'] = hdrs['Authorization']!;
+      }
+      final response = await _client.send(request);
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<List<Doctor>> getAvailableDoctors(String clinicId) async {
+    final uri = Uri.parse(
+      '${ApiConfig.getBaseUrl()}/v1/doctors',
+    ).replace(queryParameters: {'clinic_id': clinicId});
+
+    try {
+      final response = await _client.get(uri, headers: await _buildHeaders());
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const <Doctor>[];
       }
@@ -227,7 +263,7 @@ class ApiPatientRepository extends MockPatientRepository {
     );
 
     try {
-      final response = await _client.get(uri);
+      final response = await _client.get(uri, headers: await _buildHeaders());
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const <Appointment>[];
       }
@@ -251,27 +287,24 @@ class ApiPatientRepository extends MockPatientRepository {
   }
 
   @override
-  Future<bool> bookAppointment(AppointmentRequest request) async {
-    _appointmentRequests.add(request);
-
-    final doctors = await getAvailableDoctors();
-    final matchedDoctor = doctors.where((doctor) {
-      return doctor.specializationLabel.toLowerCase() ==
-          (request.specialty ?? '').toLowerCase();
-    }).toList();
-
-    final doctorId = matchedDoctor.isNotEmpty
-        ? matchedDoctor.first.id
-        : (doctors.isNotEmpty ? doctors.first.id : _fallbackStaffId);
+  Future<bool> bookAppointment(
+    String patientId,
+    String clinicId,
+    String doctorId,
+    DateTime slot,
+  ) async {
+    final appointmentDate = _formatDate(slot);
+    final appointmentTime =
+        '${slot.hour.toString().padLeft(2, '0')}:${slot.minute.toString().padLeft(2, '0')}';
 
     final payload = <String, dynamic>{
-      'clinic_id': _activeClinicId,
-      'patient_id': request.patientId ?? _activePatientId,
+      'clinic_id': clinicId,
+      'patient_id': patientId,
       'doctor_id': doctorId,
-      'appointment_date': request.preferredDate,
-      'appointment_time': _slotTo24Hour(request.preferredTimeRange),
+      'appointment_date': appointmentDate,
+      'appointment_time': appointmentTime,
       'status': 'booked',
-      'reason': request.reasonForVisit ?? 'General consultation',
+      'reason': 'General consultation',
     };
 
     final uri = Uri.parse('${ApiConfig.getBaseUrl()}/v1/appointments');
@@ -279,11 +312,29 @@ class ApiPatientRepository extends MockPatientRepository {
     try {
       final response = await _client.post(
         uri,
-        headers: {'Content-Type': 'application/json'},
+        headers: await _buildHeaders(),
         body: jsonEncode(payload),
       );
 
-      return response.statusCode >= 200 && response.statusCode < 300;
+      final success = response.statusCode >= 200 && response.statusCode < 300;
+      if (success) {
+        _appointments.add(
+          Appointment(
+            id: _toId(DateTime.now().millisecondsSinceEpoch.toString()),
+            patientId: patientId,
+            appointmentDate: appointmentDate,
+            appointmentTime: appointmentTime,
+            status: 'booked',
+            reason: 'General consultation',
+            notes: 'Doctor #$doctorId',
+            sourceType: 'patient_app',
+            syncStatus: 'synced_future',
+            createdByRole: 'patient',
+            reviewStatus: 'pending',
+          ),
+        );
+      }
+      return success;
     } catch (_) {
       return false;
     }
@@ -297,7 +348,6 @@ class ApiPatientRepository extends MockPatientRepository {
     final payload = <String, dynamic>{
       'clinic_id': _activeClinicId,
       'patient_id': resolvedPatientId,
-      'recorded_by': _fallbackStaffId,
       'systolic_bp': vital.vitalType == 'blood_pressure'
           ? vital.value.round()
           : null,
@@ -312,7 +362,7 @@ class ApiPatientRepository extends MockPatientRepository {
     try {
       final response = await _client.post(
         uri,
-        headers: {'Content-Type': 'application/json'},
+        headers: await _buildHeaders(),
         body: jsonEncode(payload),
       );
 
@@ -346,7 +396,7 @@ class ApiPatientRepository extends MockPatientRepository {
     );
 
     try {
-      final response = await _client.get(uri);
+      final response = await _client.get(uri, headers: await _buildHeaders());
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const <ReminderTemplate>[];
       }
@@ -384,7 +434,7 @@ class ApiPatientRepository extends MockPatientRepository {
     );
 
     try {
-      final response = await _client.get(uri);
+      final response = await _client.get(uri, headers: await _buildHeaders());
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const <Appointment>[];
       }
@@ -426,7 +476,7 @@ class ApiPatientRepository extends MockPatientRepository {
         );
 
     try {
-      final response = await _client.get(uri);
+      final response = await _client.get(uri, headers: await _buildHeaders());
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const <String>[];
       }
@@ -477,13 +527,8 @@ class ApiPatientRepository extends MockPatientRepository {
             'patient_id': patientId,
           },
         );
-    final visitsUri = Uri.parse(
-      '${ApiConfig.getBaseUrl()}/v1/patients/$patientId/visits',
-    ).replace(queryParameters: {'clinic_id': _activeClinicId});
-
     try {
-      final recordsResponse = await _client.get(recordsUri);
-      final visitsResponse = await _client.get(visitsUri);
+      final recordsResponse = await _client.get(recordsUri, headers: await _buildHeaders());
 
       final timeline = <Report>[];
 
@@ -502,22 +547,43 @@ class ApiPatientRepository extends MockPatientRepository {
         }
       }
 
-      if (visitsResponse.statusCode >= 200 && visitsResponse.statusCode < 300) {
-        final decodedVisits = jsonDecode(visitsResponse.body);
-        if (decodedVisits is List) {
-          for (final item in decodedVisits) {
-            if (item is! Map) {
-              continue;
-            }
-
-            final visitMap = Map<String, dynamic>.from(item);
-            timeline.addAll(_toVisitReports(visitMap));
-          }
-        }
-      }
+      timeline.addAll(await getPatientVisits(patientId));
 
       timeline.sort((a, b) => b.date.compareTo(a.date));
       return timeline;
+    } catch (_) {
+      return const <Report>[];
+    }
+  }
+
+  @override
+  Future<List<Report>> getPatientVisits(String patientId) async {
+    final visitsUri = Uri.parse(
+      '${ApiConfig.getBaseUrl()}/v1/patients/$patientId/visits',
+    ).replace(queryParameters: {'clinic_id': _activeClinicId});
+
+    try {
+      final visitsResponse = await _client.get(visitsUri, headers: await _buildHeaders());
+      if (visitsResponse.statusCode < 200 || visitsResponse.statusCode >= 300) {
+        return const <Report>[];
+      }
+
+      final decodedVisits = jsonDecode(visitsResponse.body);
+      if (decodedVisits is! List) {
+        return const <Report>[];
+      }
+
+      final visitReports = <Report>[];
+      for (final item in decodedVisits) {
+        if (item is! Map) {
+          continue;
+        }
+
+        final visitMap = Map<String, dynamic>.from(item);
+        visitReports.addAll(_toVisitReports(visitMap));
+      }
+
+      return visitReports;
     } catch (_) {
       return const <Report>[];
     }
@@ -738,35 +804,6 @@ class ApiPatientRepository extends MockPatientRepository {
         DateTime.tryParse('${b.appointmentDate}T${b.appointmentTime}') ??
         DateTime.fromMillisecondsSinceEpoch(0);
     return aDateTime.compareTo(bDateTime);
-  }
-
-  String _slotTo24Hour(String slot) {
-    final parts = slot.trim().split(' ');
-    if (parts.length != 2) {
-      return slot;
-    }
-
-    final timeParts = parts[0].split(':');
-    if (timeParts.length != 2) {
-      return slot;
-    }
-
-    var hour = int.tryParse(timeParts[0]);
-    final minute = int.tryParse(timeParts[1]);
-    final period = parts[1].toUpperCase();
-    if (hour == null || minute == null) {
-      return slot;
-    }
-
-    if (period == 'PM' && hour != 12) {
-      hour += 12;
-    } else if (period == 'AM' && hour == 12) {
-      hour = 0;
-    }
-
-    final formattedHour = hour.toString().padLeft(2, '0');
-    final formattedMinute = minute.toString().padLeft(2, '0');
-    return '$formattedHour:$formattedMinute';
   }
 
   String _formatDate(DateTime date) {

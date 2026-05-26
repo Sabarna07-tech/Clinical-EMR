@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../providers/patient_dashboard_provider.dart';
 import 'log_vitals_screen.dart';
 import 'doctor_discovery_screen.dart';
+import 'patient_records_screen.dart';
 import '../widgets/next_appointment_card.dart';
 import '../widgets/quick_action_tile.dart';
 
@@ -79,9 +80,16 @@ class HomeDashboardScreen extends StatelessWidget {
                   );
                 },
               ),
-              const QuickActionTile(
+              QuickActionTile(
                 title: 'Upload Report',
                 icon: Icons.upload_file,
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PatientRecordsScreen(),
+                    ),
+                  );
+                },
               ),
               QuickActionTile(
                 title: 'Log Vitals',
@@ -94,9 +102,18 @@ class HomeDashboardScreen extends StatelessWidget {
                   );
                 },
               ),
-              const QuickActionTile(
+              QuickActionTile(
                 title: 'My Prescriptions',
                 icon: Icons.medication,
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PatientRecordsScreen(
+                        initialFilter: 'prescription_copy',
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
           ),

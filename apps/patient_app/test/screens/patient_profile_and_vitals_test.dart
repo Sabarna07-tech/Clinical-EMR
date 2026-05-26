@@ -53,7 +53,7 @@ class _FakeMockPatientRepository extends MockPatientRepository {
   }) async => [];
 
   @override
-  Future<List<Doctor>> getAvailableDoctors() async => [];
+  Future<List<Doctor>> getAvailableDoctors(String clinicId) async => [];
 
   @override
   Future<bool> logVitalSign(PatientVital vital, {String? patientId}) async =>
@@ -118,19 +118,23 @@ void main() {
       expect(find.text('ABHA ID'), findsOneWidget);
     });
 
-    testWidgets('tapping "Edit Profile" shows "Feature coming soon" snackbar', (
-      tester,
+    testWidgets('tapping "Edit Profile" shows edit profile dialog', (
+      WidgetTester tester,
     ) async {
       await tester.pumpWidget(_buildHarness(const PatientProfileScreen()));
       await tester.pumpAndSettle();
 
-      final editFinder = find.text('Edit Profile');
-      await tester.ensureVisible(editFinder);
+      final editButton = find.text('Edit Profile');
+      await tester.dragUntilVisible(
+        editButton,
+        find.byType(Scrollable).first,
+        const Offset(0, -300),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(editFinder);
+      await tester.tap(editButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('Feature coming soon'), findsOneWidget);
+      expect(find.text('SAVE'), findsOneWidget);
     });
 
     testWidgets('tapping "Log Out" clears authenticated patient', (

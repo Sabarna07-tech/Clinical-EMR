@@ -1,0 +1,41 @@
+"""Server-side audit trail utility.
+
+Every state-changing operation should call ``log_audit()`` to record
+who performed the action, on which entity, and with what details.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+
+def log_audit(
+    db: Session,
+    *,
+    staff_id: uuid.UUID,
+    clinic_id: uuid.UUID,
+    action: str,
+    entity_type: str,
+    entity_id: uuid.UUID | str | None = None,
+    details: dict[str, Any] | None = None,
+) -> None:
+    """Write a single audit-log row.
+
+    Import the model lazily to avoid circular-import issues at module level.
+    """
+    from .models import AuditLog  # deferred import
+
+    entry = AuditLog(
+        clinic_id=clinic_id,
+        staff_id=staff_id,
+        action=action,
+        entity_type=entity_type,
+        entity_id=str(entity_id) if entity_id else None,
+        details=details or {},
+    )
+    db.add(entry)
+    # Callers are expected to commit the session themselves (often
+    # together with the primary business-logic objects).

@@ -127,7 +127,11 @@ class _DoctorDiscoveryScreenState extends State<DoctorDiscoveryScreen> {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) =>
-                                    DoctorBookingScreen(doctor: doctor),
+                                    DoctorBookingScreen(
+                                      doctor: doctor,
+                                      clinicId: doctor.clinicId,
+                                      doctorId: doctor.id,
+                                    ),
                               ),
                             );
                           },

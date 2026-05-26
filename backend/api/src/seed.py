@@ -7,7 +7,15 @@ Run from backend/api:
 from datetime import date
 
 from .database import Base, SessionLocal, engine
-from .models import Appointment, Clinic, ClinicStaff, Patient, Visit
+from .models import (
+    Appointment,
+    Clinic,
+    ClinicStaff,
+    DoctorSlot,
+    Patient,
+    PatientAllergy,
+    Visit,
+)
 
 
 def seed_db() -> None:
@@ -31,6 +39,7 @@ def seed_db() -> None:
             "can_record_vitals": True,
             "can_manage_lab_tests": True,
             "can_manage_branch_admin": True,
+            "can_manage_prescriptions": True,
         }
         restricted_permissions = {
             "can_add_patient": True,
@@ -39,6 +48,7 @@ def seed_db() -> None:
             "can_record_vitals": False,
             "can_manage_lab_tests": False,
             "can_manage_branch_admin": False,
+            "can_manage_prescriptions": False,
         }
 
         doctor = db.query(ClinicStaff).filter(ClinicStaff.phone == "1234567890").first()
@@ -155,6 +165,71 @@ def seed_db() -> None:
             print("[seed] Created visit")
         else:
             print("[seed] Visit already exists for today")
+
+        # --- Seed doctor slots (weekly template) ---
+        existing_slots = (
+            db.query(DoctorSlot)
+            .filter(DoctorSlot.doctor_id == doctor.id, DoctorSlot.clinic_id == clinic.id)
+            .count()
+        )
+        if existing_slots == 0:
+            slot_times = [
+                ("09:00", "09:30"),
+                ("09:30", "10:00"),
+                ("10:00", "10:30"),
+                ("10:30", "11:00"),
+                ("11:00", "11:30"),
+                ("11:30", "12:00"),
+                ("14:00", "14:30"),
+                ("14:30", "15:00"),
+                ("15:00", "15:30"),
+                ("15:30", "16:00"),
+                ("16:00", "16:30"),
+            ]
+            # Monday through Saturday (0-5)
+            for day in range(6):
+                for start, end in slot_times:
+                    db.add(DoctorSlot(
+                        doctor_id=doctor.id,
+                        clinic_id=clinic.id,
+                        day_of_week=day,
+                        start_time=start,
+                        end_time=end,
+                        is_active=True,
+                    ))
+            print(f"[seed] Created {6 * len(slot_times)} doctor slots (Mon-Sat)")
+        else:
+            print(f"[seed] Doctor slots already exist ({existing_slots} slots)")
+
+        # --- Seed patient allergies ---
+        existing_allergies = (
+            db.query(PatientAllergy)
+            .filter(PatientAllergy.patient_id == patient.id)
+            .count()
+        )
+        if existing_allergies == 0:
+            allergies = [
+                PatientAllergy(
+                    patient_id=patient.id,
+                    clinic_id=clinic.id,
+                    allergen="Aspirin",
+                    reaction="Urticaria and bronchospasm",
+                    severity="severe",
+                    recorded_by=doctor.id,
+                ),
+                PatientAllergy(
+                    patient_id=patient.id,
+                    clinic_id=clinic.id,
+                    allergen="Penicillin",
+                    reaction="Skin rash",
+                    severity="moderate",
+                    recorded_by=doctor.id,
+                ),
+            ]
+            db.add_all(allergies)
+            print("[seed] Created 2 patient allergies (Aspirin, Penicillin)")
+        else:
+            print(f"[seed] Patient allergies already exist ({existing_allergies})")
 
         db.commit()
         print("[seed] Seed complete.")

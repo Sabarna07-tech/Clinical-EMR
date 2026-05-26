@@ -82,6 +82,8 @@ class StaffResponse(StaffBase):
     can_record_vitals: bool = False
     can_manage_lab_tests: bool = False
     can_manage_branch_admin: bool = False
+    access_token: str | None = None
+    refresh_token: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -91,15 +93,52 @@ class PatientBase(BaseModel):
     phone: str
     name: str
     dob: date | None = None
+    gender: str | None = None
     blood_group: str | None = None
+    abha_id: str | None = None
+    address_line: str | None = None
+    city: str | None = None
+    state: str | None = None
+    pincode: str | None = None
+    emergency_contact: str | None = None
+    emergency_phone: str | None = None
+    preferred_language: str = "en"
+    privacy_settings: dict[str, Any] = Field(default_factory=dict)
 
 
 class PatientCreate(PatientBase):
     pass
 
 
+class PatientRegisterRequest(BaseModel):
+    phone: str
+    name: str
+    clinic_id: UUID
+    dob: date | None = None
+    gender: str | None = None
+
+
+class PatientUpdate(BaseModel):
+    phone: str | None = None
+    name: str | None = None
+    dob: date | None = None
+    gender: str | None = None
+    blood_group: str | None = None
+    abha_id: str | None = None
+    address_line: str | None = None
+    city: str | None = None
+    state: str | None = None
+    pincode: str | None = None
+    emergency_contact: str | None = None
+    emergency_phone: str | None = None
+    preferred_language: str | None = None
+    privacy_settings: dict[str, Any] | None = None
+
+
 class PatientResponse(PatientBase):
     id: UUID
+    access_token: str | None = None
+    refresh_token: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -274,3 +313,351 @@ class DoctorRegisterRequest(BaseModel):
     clinic_name: str
     clinic_address: str | None = None
     clinic_phone: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# E-Prescription schemas
+# ---------------------------------------------------------------------------
+
+class PrescriptionItemSchema(BaseModel):
+    medicine_name: str
+    composition: str | None = None
+    dosage: str | None = None
+    frequency: str | None = None
+    duration: str | None = None
+    route: str | None = None
+    instructions: str | None = None
+
+
+class PrescriptionOrderCreate(BaseModel):
+    clinic_id: UUID
+    visit_id: UUID
+    patient_id: UUID
+    doctor_id: UUID
+    instructions: str | None = None
+    items: list[PrescriptionItemSchema] = []
+
+
+class PrescriptionItemResponse(PrescriptionItemSchema):
+    id: UUID
+    order_id: UUID
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PrescriptionOrderResponse(BaseModel):
+    id: UUID
+    clinic_id: UUID
+    visit_id: UUID
+    patient_id: UUID
+    doctor_id: UUID
+    version: int
+    parent_id: UUID | None = None
+    status: str
+    signed_by: UUID | None = None
+    signed_at: datetime | None = None
+    content_hash: str | None = None
+    pharmacy_status: str | None = None
+    pharmacy_notes: str | None = None
+    instructions: str | None = None
+    created_at: datetime
+    items: list[PrescriptionItemResponse] = []
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---------------------------------------------------------------------------
+# Billing / Invoice schemas
+# ---------------------------------------------------------------------------
+
+class InvoiceLineItemSchema(BaseModel):
+    description: str
+    quantity: int = 1
+    unit_price: float
+
+
+class InvoiceLineItemResponse(InvoiceLineItemSchema):
+    id: UUID
+    invoice_id: UUID
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class InvoiceCreateSchema(BaseModel):
+    clinic_id: UUID
+    patient_id: UUID
+    visit_id: UUID | None = None
+    notes: str | None = None
+    line_items: list[InvoiceLineItemSchema] = []
+
+
+class InvoiceResponse(BaseModel):
+    id: UUID
+    clinic_id: UUID
+    patient_id: UUID
+    visit_id: UUID | None = None
+    total_amount: float
+    paid_amount: float
+    status: str
+    notes: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    line_items: list[InvoiceLineItemResponse] = []
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class InvoicePayRequest(BaseModel):
+    amount: float = Field(..., gt=0, description="Payment amount")
+    payment_method: str | None = None  # cash, card, upi, etc.
+    notes: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Report schemas
+# ---------------------------------------------------------------------------
+
+class ReportResponse(BaseModel):
+    id: UUID
+    clinic_id: UUID
+    patient_id: UUID
+    visit_id: UUID | None = None
+    report_type: str
+    title: str
+    file_name: str | None = None
+    file_size: int | None = None
+    mime_type: str | None = None
+    is_deleted: bool = False
+    uploaded_at: datetime
+    uploaded_by: UUID | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---------------------------------------------------------------------------
+# Reminder schemas
+# ---------------------------------------------------------------------------
+
+class ReminderCreate(BaseModel):
+    clinic_id: UUID
+    patient_id: UUID
+    reminder_type: str = "custom"  # follow_up | medication | appointment | lab_test | custom
+    title: str
+    description: str | None = None
+    due_date: date
+
+
+class ReminderResponse(BaseModel):
+    id: UUID
+    clinic_id: UUID
+    patient_id: UUID
+    created_by: UUID
+    reminder_type: str
+    title: str
+    description: str | None = None
+    due_date: date
+    status: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---------------------------------------------------------------------------
+# Doctor Slot schemas
+# ---------------------------------------------------------------------------
+
+class DoctorSlotCreate(BaseModel):
+    day_of_week: int = Field(..., ge=0, le=6, description="0=Monday, 6=Sunday")
+    start_time: str  # "09:00"
+    end_time: str    # "09:30"
+
+
+class DoctorSlotResponse(BaseModel):
+    id: UUID
+    doctor_id: UUID
+    clinic_id: UUID
+    day_of_week: int
+    start_time: str
+    end_time: str
+    is_active: bool
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class WeeklyScheduleCreate(BaseModel):
+    """Bulk set of slots for a doctor's weekly schedule."""
+    clinic_id: UUID
+    slots: list[DoctorSlotCreate]
+
+
+class SlotOverrideCreate(BaseModel):
+    clinic_id: UUID
+    override_date: date
+    is_available: bool = True
+    start_time: str | None = None
+    end_time: str | None = None
+    reason: str | None = None
+
+
+class SlotOverrideResponse(BaseModel):
+    id: UUID
+    doctor_id: UUID
+    clinic_id: UUID
+    override_date: date
+    is_available: bool
+    start_time: str | None = None
+    end_time: str | None = None
+    reason: str | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AvailableSlotsResponse(BaseModel):
+    """Dynamic response: available slots for a date after removing booked ones."""
+    doctor_id: UUID
+    date: date
+    time_slots: list[str]
+    is_override: bool = False
+    override_reason: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Clinical Safety schemas
+# ---------------------------------------------------------------------------
+
+class PatientAllergyCreate(BaseModel):
+    clinic_id: UUID
+    allergen: str
+    reaction: str | None = None
+    severity: str = "unknown"  # mild | moderate | severe | unknown
+
+
+class PatientAllergyResponse(BaseModel):
+    id: UUID
+    patient_id: UUID
+    clinic_id: UUID
+    allergen: str
+    reaction: str | None = None
+    severity: str
+    recorded_by: UUID | None = None
+    recorded_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SafetyCheckRequest(BaseModel):
+    """Request to check a proposed prescription for safety issues."""
+    clinic_id: UUID
+    patient_id: UUID
+    medicines: list[PrescriptionItemSchema]
+
+
+class InteractionWarningSchema(BaseModel):
+    drug_a: str
+    drug_b: str
+    severity: str  # info | warning | critical
+    description: str
+    category: str  # drug-drug | drug-allergy | contraindication
+
+
+class SafetyCheckResponse(BaseModel):
+    patient_id: UUID
+    has_warnings: bool = False
+    warnings: list[InteractionWarningSchema] = []
+    allergies_checked: int = 0
+    medicines_checked: int = 0
+
+
+class DrugInteractionCheckRequest(BaseModel):
+    """Check a list of medicine names for known interactions."""
+    medicine_names: list[str]
+    compositions: list[str] | None = None
+
+
+# ---------------------------------------------------------------------------
+# Audit Log schemas
+# ---------------------------------------------------------------------------
+
+class AuditLogResponse(BaseModel):
+    id: UUID
+    clinic_id: UUID
+    staff_id: UUID
+    action: str
+    entity_type: str
+    entity_id: str | None = None
+    details: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---------------------------------------------------------------------------
+# Patient-Centric Architecture Schemas
+# ---------------------------------------------------------------------------
+
+class ConsentLogResponse(BaseModel):
+    id: UUID
+    patient_id: UUID
+    clinic_id: UUID
+    consent_type: str
+    status: str
+    granted_at: datetime
+    revoked_at: datetime | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PatientRelationResponse(BaseModel):
+    id: UUID
+    primary_patient_id: UUID
+    proxy_patient_id: UUID
+    relationship_type: str
+    access_level: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class TeleconsultSessionResponse(BaseModel):
+    id: UUID
+    clinic_id: UUID
+    patient_id: UUID
+    doctor_id: UUID
+    appointment_id: UUID | None = None
+    status: str
+    meeting_link: str | None = None
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class NotificationMessageResponse(BaseModel):
+    id: UUID
+    patient_id: UUID
+    title: str
+    body: str
+    is_read: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ICD10CodeResponse(BaseModel):
+    code: str
+    description: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ConsentToggleRequest(BaseModel):
+    consent_type: str
+    status: str
+
+
+class PatientRelationCreate(BaseModel):
+    proxy_patient_id: UUID | None = None
+    phone: str | None = None
+    name: str | None = None
+    relationship_type: str
+    access_level: str = "full"
+

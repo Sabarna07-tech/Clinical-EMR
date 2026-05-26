@@ -32,6 +32,7 @@ class PatientDashboardProvider extends ChangeNotifier {
   List<Doctor> _doctors = [];
   List<ReminderTemplate> _reminders = [];
   String? _bookingError;
+  Map<String, bool> _consents = {};
 
   bool get isLoading => _isLoading;
   bool get isBooking => _isBooking;
@@ -49,31 +50,31 @@ class PatientDashboardProvider extends ChangeNotifier {
   String? get bookingError => _bookingError;
 
   Future<void> loadDashboard() async {
-    final currentUser = _authProvider.currentUser;
-    if (currentUser == null || currentUser.patientId == null) {
+    final patientId = _authProvider.currentPatientId;
+    if (patientId == null || patientId.isEmpty) {
       clearSession(notify: false);
       notifyListeners();
       return;
     }
 
-    final patientId = currentUser.patientId!;
     _isLoading = true;
     notifyListeners();
 
-    final patientFuture = _repository.getCurrentPatientProfile(
-      patientId: patientId,
-    );
+    final patientFuture = _repository.getPatientProfile(patientId);
     final upcomingAppointmentsFuture = _repository.getUpcomingAppointments(
       patientId: patientId,
     );
     final pastAppointmentsFuture = _repository.getPastAppointments(
       patientId: patientId,
     );
-    final recordsFuture = _repository.getPatientRecords(patientId: patientId);
+    final recordsFuture = _loadRecordsForPatient(patientId);
     final remindersFuture = _repository.getRecentReminders(
       patientId: patientId,
     );
-    final doctorsFuture = _repository.getAvailableDoctors();
+    final doctorsFuture = _repository.getAvailableDoctors(
+      _repository.activeClinicId,
+    );
+    final consentsFuture = _repository.getConsents(patientId);
 
     _patient = await patientFuture;
     _upcomingAppointments = await upcomingAppointmentsFuture;
@@ -81,24 +82,24 @@ class PatientDashboardProvider extends ChangeNotifier {
     _records = await recordsFuture;
     _reminders = await remindersFuture;
     _doctors = await doctorsFuture;
+    _consents = await consentsFuture;
 
     _isLoading = false;
     notifyListeners();
   }
 
   Future<void> loadAvailableDoctors() async {
-    _doctors = await _repository.getAvailableDoctors();
+    _doctors = await _repository.getAvailableDoctors(_repository.activeClinicId);
     notifyListeners();
   }
 
   Future<void> loadPatientProfile() async {
-    final currentUser = _authProvider.currentUser;
-    final patientId = currentUser?.patientId;
-    if (patientId == null) {
+    final patientId = _authProvider.currentPatientId;
+    if (patientId == null || patientId.isEmpty) {
       clearSession();
       return;
     }
-    _patient = await _repository.getCurrentPatientProfile(patientId: patientId);
+    _patient = await _repository.getPatientProfile(patientId);
     notifyListeners();
   }
 
@@ -107,9 +108,8 @@ class PatientDashboardProvider extends ChangeNotifier {
   }
 
   Future<void> loadAppointments() async {
-    final currentUser = _authProvider.currentUser;
-    final patientId = currentUser?.patientId;
-    if (patientId == null) {
+    final patientId = _authProvider.currentPatientId;
+    if (patientId == null || patientId.isEmpty) {
       clearSession();
       return;
     }
@@ -123,14 +123,50 @@ class PatientDashboardProvider extends ChangeNotifier {
   }
 
   Future<void> loadRecords() async {
-    final currentUser = _authProvider.currentUser;
-    final patientId = currentUser?.patientId;
-    if (patientId == null) {
+    final patientId = _authProvider.currentPatientId;
+    if (patientId == null || patientId.isEmpty) {
       clearSession();
       return;
     }
-    _records = await _repository.getPatientRecords(patientId: patientId);
+    _records = await _loadRecordsForPatient(patientId);
     notifyListeners();
+  }
+
+  Future<bool> updateProfile(Map<String, dynamic> updates) async {
+    final success = await _repository.updatePatientProfile(updates);
+    if (success) {
+      await loadPatientProfile();
+    }
+    return success;
+  }
+
+  Future<bool> linkAbha(String abhaId) async {
+    final success = await _repository.linkAbhaId(abhaId);
+    if (success) {
+      await loadPatientProfile();
+    }
+    return success;
+  }
+
+  bool getConsentStatus(String type) {
+    return _consents[type] ?? false;
+  }
+
+  Future<bool> toggleConsent(String type, bool value) async {
+    final success = await _repository.toggleConsent(type, value);
+    if (success) {
+      _consents[type] = value;
+      notifyListeners();
+    }
+    return success;
+  }
+
+  Future<bool> uploadRecord(String filePath, String reportType, String category) async {
+    final success = await _repository.uploadRecord(filePath, reportType, category);
+    if (success) {
+      await loadRecords();
+    }
+    return success;
   }
 
   Future<bool> submitBooking({
@@ -138,6 +174,8 @@ class PatientDashboardProvider extends ChangeNotifier {
     required DateTime date,
     required String slot,
     required String reasonForVisit,
+    String? clinicId,
+    String? doctorId,
   }) async {
     _isBooking = true;
     _bookingError = null;
@@ -167,14 +205,33 @@ class PatientDashboardProvider extends ChangeNotifier {
         updatedAt: DateTime.now().toIso8601String(),
       );
 
-      final success = await _repository.bookAppointment(request);
+      final patientId =
+          selectedPatient.patientId ?? _authProvider.currentPatientId ?? '';
+      final resolvedClinicId = clinicId ?? doctor.clinicId;
+      final resolvedDoctorId = doctorId ?? doctor.id;
+      if (patientId.isEmpty ||
+          resolvedClinicId.isEmpty ||
+          resolvedDoctorId.isEmpty) {
+        _bookingError =
+            'Unable to confirm booking due to missing patient or doctor details.';
+        return false;
+      }
+
+      final slotDateTime = _slotDateTime(date, slot);
+      final success = await _repository.bookAppointment(
+        patientId,
+        resolvedClinicId,
+        resolvedDoctorId,
+        slotDateTime,
+      );
       if (!success) {
         _bookingError = 'Booking failed. Please try again.';
         return false;
       }
 
       final bookedAppointment = Appointment(
-        patientId: selectedPatient.patientId ?? '0',
+        patientId:
+            selectedPatient.patientId ?? _authProvider.currentPatientId ?? '',
         appointmentDate: _formatDate(date),
         appointmentTime: _slotTo24Hour(slot),
         status: 'booked',
@@ -208,7 +265,7 @@ class PatientDashboardProvider extends ChangeNotifier {
 
     try {
       final cancelled = await _repository.cancelAppointment(
-        appointmentId.toString(),
+        appointmentId,
       );
       if (!cancelled) {
         return false;
@@ -247,9 +304,8 @@ class PatientDashboardProvider extends ChangeNotifier {
   }
 
   Future<bool> logVitalSign(PatientVital vital) async {
-    final currentUser = _authProvider.currentUser;
-    final patientId = currentUser?.patientId;
-    if (patientId == null) {
+    final patientId = _authProvider.currentPatientId;
+    if (patientId == null || patientId.isEmpty) {
       return false;
     }
 
@@ -333,5 +389,25 @@ class PatientDashboardProvider extends ChangeNotifier {
     final formattedHour = hour.toString().padLeft(2, '0');
     final formattedMinute = minute.toString().padLeft(2, '0');
     return '$formattedHour:$formattedMinute';
+  }
+
+  DateTime _slotDateTime(DateTime date, String slot) {
+    final slot24h = _slotTo24Hour(slot);
+    final parts = slot24h.split(':');
+    if (parts.length != 2) {
+      return DateTime(date.year, date.month, date.day, 9, 0);
+    }
+
+    final hour = int.tryParse(parts[0]) ?? 9;
+    final minute = int.tryParse(parts[1]) ?? 0;
+    return DateTime(date.year, date.month, date.day, hour, minute);
+  }
+
+  Future<List<Report>> _loadRecordsForPatient(String patientId) async {
+    final records = await _repository.getPatientRecords(patientId: patientId);
+    final visits = await _repository.getPatientVisits(patientId);
+    final merged = <Report>[...records, ...visits];
+    merged.sort((a, b) => b.date.compareTo(a.date));
+    return merged;
   }
 }

@@ -64,6 +64,7 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
   int _printTemplate = 1;
   String _defaultPrintLanguage = 'en';
   String _geminiApiKey = '';
+  bool _isOfflineMode = false;
 
   bool _isLoading = true;
 
@@ -114,16 +115,18 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
       _showInstructions = printConfig['show_instructions'];
       _showSignature = printConfig['show_signature'];
       _printTemplate = printConfig['print_template'];
-
+      
       _isLoading = false;
     });
 
     final printLang = await SettingsService.getDefaultPrintLanguage();
     final apiKey = await SettingsService.getGeminiApiKey();
+    final offline = await SettingsService.isOfflineMode();
     if (mounted) {
       setState(() {
         _defaultPrintLanguage = printLang;
         _geminiApiKey = apiKey ?? '';
+        _isOfflineMode = offline;
       });
     }
   }
@@ -242,6 +245,7 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
 
     await SettingsService.setDefaultPrintLanguage(_defaultPrintLanguage);
     await SettingsService.setGeminiApiKey(_geminiApiKey);
+    await SettingsService.setOfflineMode(_isOfflineMode);
 
     await AuditService.logAction(
       entityType: 'settings',
@@ -350,6 +354,15 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
                           }
                         },
                       ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    SwitchListTile(
+                      title: const Text('Offline Mode (Local Storage Only)'),
+                      subtitle: const Text('Disable backend sync and use local SQLite database'),
+                      value: _isOfflineMode,
+                      onChanged: (v) => setState(() => _isOfflineMode = v),
+                      activeColor: AppColors.error,
+                      contentPadding: EdgeInsets.zero,
                     ),
                     const Divider(),
 

@@ -11,7 +11,8 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Patient, Visit, VitalSign
+from ..models import ClinicStaff, Patient, Visit, VitalSign
+from ..security import get_current_staff_user
 
 router = APIRouter()
 
@@ -20,7 +21,6 @@ class PatientContextRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     patient_id: str
-    clinic_id: str
 
 
 def _build_patient_context_string(
@@ -66,14 +66,18 @@ def _build_patient_context_string(
 
 
 @router.post("/generate-summary")
-def generate_summary(req: PatientContextRequest, db: Session = Depends(get_db)):
+def generate_summary(
+    req: PatientContextRequest, 
+    staff: ClinicStaff = Depends(get_current_staff_user),
+    db: Session = Depends(get_db)
+):
     try:
         patient_id = UUID(req.patient_id)
-        clinic_id = UUID(req.clinic_id)
+        clinic_id = staff.clinic_id
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid patient_id or clinic_id",
+            detail="Invalid patient_id",
         ) from exc
 
     patient = (

@@ -6,6 +6,7 @@ import 'providers/patient_auth_provider.dart';
 import 'providers/patient_dashboard_provider.dart';
 import 'screens/main_shell.dart';
 import 'screens/patient_login_screen.dart';
+import 'services/api_patient_auth_repository.dart';
 import 'services/api_patient_repository.dart';
 import 'services/mock_patient_repository.dart';
 
@@ -28,6 +29,7 @@ class PatientApp extends StatelessWidget {
         ChangeNotifierProvider<PatientAuthProvider>(
           create: (context) => PatientAuthProvider(
             repository: context.read<MockPatientRepository>(),
+            authRepository: ApiPatientAuthRepository(),
           ),
         ),
         ChangeNotifierProvider<PatientDashboardProvider>(
@@ -56,14 +58,20 @@ class _PatientAppRoot extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer2<PatientAuthProvider, PatientDashboardProvider>(
       builder: (context, authProvider, dashboardProvider, _) {
-        final currentUser = authProvider.currentUser;
-        if (currentUser == null) {
+        if (!authProvider.isHydrated) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        final currentPatientId = authProvider.currentPatientId;
+        if (currentPatientId == null || currentPatientId.isEmpty) {
           dashboardProvider.clearSession(notify: false);
           return const PatientLoginScreen();
         }
 
         final currentDashboardPatientId = dashboardProvider.patient?.patientId;
-        if (currentDashboardPatientId != currentUser.patientId &&
+        if (currentDashboardPatientId != currentPatientId &&
             !dashboardProvider.isLoading) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (context.mounted) {

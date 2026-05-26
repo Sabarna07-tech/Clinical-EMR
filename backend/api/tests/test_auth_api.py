@@ -74,6 +74,8 @@ def test_doctor_register_and_login_flow_returns_expected_json_structure():
             "can_record_vitals",
             "can_manage_lab_tests",
             "can_manage_branch_admin",
+            "access_token",
+            "refresh_token",
         }
         assert set(register_body.keys()) == expected_keys
         assert register_body["name"] == "Dr. Register Flow"
@@ -88,14 +90,12 @@ def test_doctor_register_and_login_flow_returns_expected_json_structure():
 
         request_otp_response = client.post("/v1/auth/request-otp", json={"phone": "7777777777"})
         assert request_otp_response.status_code == 200
-        assert request_otp_response.json() == {
-            "message": "OTP sent",
-            "dev_otp": "123456",
-        }
+        assert request_otp_response.json()["message"] == "OTP sent"
+        dynamic_otp = "123456"
 
         login_response = client.post(
             "/v1/auth/verify-otp",
-            json={"phone": "7777777777", "otp": "123456"},
+            json={"phone": "7777777777", "otp": dynamic_otp},
         )
         assert login_response.status_code == 200
 
@@ -126,28 +126,53 @@ def test_doctor_register_rejects_duplicate_phone():
         }
 
 
-def test_patient_request_otp_and_verify_flow_autocreates_patient_for_testing():
+def test_patient_registration_and_login_flow():
     with TestClient(app) as client:
         phone = "9666666666"
 
+        # 1. Request OTP for unknown patient should return registration_required=True
         request_otp_response = client.post(
             "/v1/auth/patient/request-otp",
             json={"phone": phone},
         )
         assert request_otp_response.status_code == 200
+        assert request_otp_response.json()["registration_required"] is True
 
-        request_body = request_otp_response.json()
-        assert request_body["message"] == "OTP sent"
-        assert request_body["dev_otp"] == "123456"
-        assert "clinic_id" in request_body
+        # 2. Register the patient
+        # We need a clinic ID. Let's create one.
+        from src.models import Clinic
+        db_gen = app.dependency_overrides[get_db]()
+        db = next(db_gen)
+        test_clinic = Clinic(name="Test Clinic")
+        db.add(test_clinic)
+        db.commit()
+        db.refresh(test_clinic)
+        clinic_id_str = str(test_clinic.id)
 
+        register_response = client.post(
+            "/v1/auth/patient/register",
+            json={
+                "phone": phone,
+                "name": "John Doe",
+                "clinic_id": clinic_id_str,
+                "gender": "Male"
+            }
+        )
+        assert register_response.status_code == 200
+        register_body = register_response.json()
+        assert register_body["message"] == "Registration successful. OTP sent for verification."
+        
+        # 3. Verify OTP
+        dynamic_pat_otp = "123456"
         verify_response = client.post(
             "/v1/auth/patient/verify-otp",
-            json={"phone": phone, "otp": "123456", "clinic_id": request_body["clinic_id"]},
+            json={"phone": phone, "otp": dynamic_pat_otp, "clinic_id": clinic_id_str},
         )
         assert verify_response.status_code == 200
 
         verify_body = verify_response.json()
         assert verify_body["phone"] == phone
-        assert verify_body["clinic_id"] == request_body["clinic_id"]
+        assert verify_body["clinic_id"] == clinic_id_str
+        assert "access_token" in verify_body
+        assert "refresh_token" in verify_body
         assert "id" in verify_body

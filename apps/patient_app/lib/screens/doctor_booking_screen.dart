@@ -10,9 +10,16 @@ import '../providers/patient_dashboard_provider.dart';
 import 'booking_success_screen.dart';
 
 class DoctorBookingScreen extends StatefulWidget {
-  const DoctorBookingScreen({super.key, required this.doctor});
+  const DoctorBookingScreen({
+    super.key,
+    required this.doctor,
+    required this.clinicId,
+    required this.doctorId,
+  });
 
   final Doctor doctor;
+  final String clinicId;
+  final String doctorId;
 
   @override
   State<DoctorBookingScreen> createState() => _DoctorBookingScreenState();
@@ -45,7 +52,7 @@ class _DoctorBookingScreenState extends State<DoctorBookingScreen> {
 
     final provider = context.read<PatientDashboardProvider>();
     final available = await provider.getAvailableSlots(
-      widget.doctor.id,
+      widget.doctorId,
       _selectedDate,
     );
 
@@ -95,11 +102,20 @@ class _DoctorBookingScreenState extends State<DoctorBookingScreen> {
     }
 
     final provider = context.read<PatientDashboardProvider>();
+    if (widget.clinicId.trim().isEmpty || widget.doctorId.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Doctor details are incomplete.')),
+      );
+      return;
+    }
+
     final success = await provider.submitBooking(
       doctor: widget.doctor,
       date: _selectedDate,
       slot: selectedSlot,
       reasonForVisit: _reasonController.text,
+      clinicId: widget.clinicId,
+      doctorId: widget.doctorId,
     );
 
     if (!mounted) {

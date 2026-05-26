@@ -122,16 +122,22 @@ def test_generate_summary_returns_json_with_mocked_gemini(monkeypatch):
 
         patient_id = str(patient.id)
         clinic_id = str(clinic.id)
+        doctor_id = str(doctor.id)
     finally:
         db.close()
 
     with TestClient(app) as client:
+        from src.security import create_access_token
+        access_token = create_access_token({"sub": doctor_id, "sub_type": "staff", "clinic_id": clinic_id})
+        
         response = client.post(
             "/v1/ai/generate-summary",
             json={"patient_id": patient_id, "clinic_id": clinic_id},
+            headers={"Authorization": f"Bearer {access_token}"}
         )
 
-    assert response.status_code == 200
+        assert response.status_code == 200
+        
     body = response.json()
     assert set(body.keys()) == {
         "clinical_summary",

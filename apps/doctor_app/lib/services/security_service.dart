@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 class SecurityService {
   static const _storage = FlutterSecureStorage();
   static const _pinKey = 'clinic_app_pin';
+  static const _backupKey = 'clinic_backup_enc_key';
   static final _localAuth = LocalAuthentication();
 
   static Future<bool> isPinSet() async {
@@ -47,6 +48,15 @@ class SecurityService {
     } on PlatformException catch (_) {
       return false;
     }
+  }
+
+  static Future<String> getBackupEncryptionKey() async {
+    String? key = await _storage.read(key: _backupKey);
+    if (key == null) {
+      key = DateTime.now().millisecondsSinceEpoch.toString() + 'backupSecret';
+      await _storage.write(key: _backupKey, value: key);
+    }
+    return key;
   }
 }
 

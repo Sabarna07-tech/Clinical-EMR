@@ -1,11 +1,9 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
 class ApiConfig {
   const ApiConfig._();
 
-  // Active localtunnel URL for backend API access.
-  static const String tunnelUrl =
-      'https://b38e-2a09-bac6-d867-16b4-00-243-9a.ngrok-free.app';
-
   static String getBaseUrl() {
-    return tunnelUrl;
+    return dotenv.env['API_BASE_URL'] ?? 'http://127.0.0.1:8000';
   }
 }

@@ -10,6 +10,7 @@ class Patient {
 
   // Extended profile fields (Phase 24)
   final String? profilePhotoPath;
+  final String? abhaId;
   final String? alternateMobile;
   final String? dateOfBirth; // YYYY-MM-DD
   final String? bloodGroup;
@@ -32,6 +33,7 @@ class Patient {
     required this.createdAt,
     this.allergies = '',
     this.profilePhotoPath,
+    this.abhaId,
     this.alternateMobile,
     this.dateOfBirth,
     this.bloodGroup,
@@ -56,6 +58,7 @@ class Patient {
       'created_at': createdAt,
       'allergies': allergies,
       'profile_photo_path': profilePhotoPath,
+      'abha_id': abhaId,
       'alternate_mobile': alternateMobile,
       'date_of_birth': dateOfBirth,
       'blood_group': bloodGroup,
@@ -81,6 +84,7 @@ class Patient {
       createdAt: map['created_at'],
       allergies: map['allergies'] ?? '',
       profilePhotoPath: map['profile_photo_path'],
+      abhaId: map['abha_id'],
       alternateMobile: map['alternate_mobile'],
       dateOfBirth: map['date_of_birth'],
       bloodGroup: map['blood_group'],
@@ -106,6 +110,7 @@ class Patient {
     String? createdAt,
     String? allergies,
     String? profilePhotoPath,
+    String? abhaId,
     String? alternateMobile,
     String? dateOfBirth,
     String? bloodGroup,
@@ -128,6 +133,7 @@ class Patient {
       createdAt: createdAt ?? this.createdAt,
       allergies: allergies ?? this.allergies,
       profilePhotoPath: profilePhotoPath ?? this.profilePhotoPath,
+      abhaId: abhaId ?? this.abhaId,
       alternateMobile: alternateMobile ?? this.alternateMobile,
       dateOfBirth: dateOfBirth ?? this.dateOfBirth,
       bloodGroup: bloodGroup ?? this.bloodGroup,

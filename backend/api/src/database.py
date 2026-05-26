@@ -8,7 +8,7 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env")
 
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/clinic_emr")
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./clinic_emr.db")
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
 

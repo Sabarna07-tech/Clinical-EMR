@@ -1,0 +1,65 @@
+name: Flutter CI
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - '.github/workflows/flutter.yml'
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+
+jobs:
+  test_patient_app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./apps/patient_app
+    steps:
+    - uses: actions/checkout@v3
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: 'stable'
+    - name: Install dependencies
+      run: flutter pub get
+    - name: Analyze
+      run: flutter analyze
+    - name: Test
+      run: flutter test
+
+  test_doctor_app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./apps/doctor_app
+    steps:
+    - uses: actions/checkout@v3
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: 'stable'
+    - name: Install dependencies
+      run: flutter pub get
+    - name: Analyze
+      run: flutter analyze
+    - name: Test
+      run: flutter test
+
+  test_packages:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: 'stable'
+    - name: Analyze Domain
+      run: |
+        cd packages/domain
+        flutter analyze
+    - name: Analyze UI Widgets
+      run: |
+        cd packages/ui_widgets
+        flutter analyze

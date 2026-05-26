@@ -40,3 +40,4 @@ export 'models/report.dart';
 export 'models/specialization_master.dart';
 export 'models/staff.dart';
 export 'models/visit.dart';
+export 'models/hospital/hospital_admin_models.dart';

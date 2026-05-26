@@ -7,6 +7,10 @@ import 'package:provider/provider.dart';
 
 import '../providers/patient_auth_provider.dart';
 import '../providers/patient_dashboard_provider.dart';
+import '../services/abdm_service.dart';
+import 'notifications_screen.dart';
+import 'family_accounts_screen.dart';
+import 'payments_screen.dart';
 
 class PatientProfileScreen extends StatelessWidget {
   const PatientProfileScreen({super.key});
@@ -76,12 +80,16 @@ class PatientProfileScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          const DashboardCard(
+          DashboardCard(
             child: ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.badge_outlined),
-              title: Text('ABHA ID'),
-              subtitle: Text('ABHA-11-4422-9988'),
+              leading: const Icon(Icons.badge_outlined),
+              title: const Text('ABHA ID'),
+              subtitle: Text(patient?.abhaId ?? 'Not Linked'),
+              trailing: patient?.abhaId == null ? TextButton(
+                onPressed: () => _showLinkAbhaDialog(context, provider),
+                child: const Text('LINK NOW'),
+              ) : const Icon(Icons.check_circle, color: AppColors.success),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -115,17 +123,44 @@ class PatientProfileScreen extends StatelessWidget {
                 _ActionTile(
                   icon: Icons.edit_outlined,
                   title: 'Edit Profile',
-                  onTap: () => _comingSoon(context),
+                  onTap: () => _showEditProfileDialog(context, provider),
                 ),
                 _ActionTile(
                   icon: Icons.language,
                   title: 'Language Preferences',
-                  onTap: () => _comingSoon(context),
+                  onTap: () => _showLanguageDialog(context, provider),
                 ),
                 _ActionTile(
                   icon: Icons.privacy_tip_outlined,
                   title: 'Privacy Settings',
-                  onTap: () => _comingSoon(context),
+                  onTap: () => _showPrivacyDialog(context, provider),
+                ),
+                _ActionTile(
+                  icon: Icons.notifications_outlined,
+                  title: 'Notifications',
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()),
+                    );
+                  },
+                ),
+                _ActionTile(
+                  icon: Icons.family_restroom_outlined,
+                  title: 'Family & Proxy Accounts',
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const FamilyAccountsScreen()),
+                    );
+                  },
+                ),
+                _ActionTile(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'Payments & Invoices',
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const PaymentsScreen()),
+                    );
+                  },
                 ),
                 _ActionTile(
                   icon: Icons.logout,
@@ -140,15 +175,161 @@ class PatientProfileScreen extends StatelessWidget {
     );
   }
 
-  void _comingSoon(BuildContext context) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Feature coming soon')));
-  }
-
   void _logout(BuildContext context) {
     context.read<PatientDashboardProvider>().clearSession();
     context.read<PatientAuthProvider>().logout();
+  }
+
+  void _showLinkAbhaDialog(BuildContext context, PatientDashboardProvider provider) {
+    final controller = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Link ABHA ID'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'ABHA Address or Number',
+            hintText: 'e.g. 12-3456-7890-1234',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('CANCEL')),
+          ElevatedButton(
+            onPressed: () async {
+              if (controller.text.isNotEmpty) {
+                final abdm = AbdmService();
+                await abdm.linkAbhaId(controller.text);
+                await provider.linkAbha(controller.text);
+                if (ctx.mounted) Navigator.pop(ctx);
+              }
+            },
+            child: const Text('LINK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showEditProfileDialog(BuildContext context, PatientDashboardProvider provider) {
+    final patient = provider.patient;
+    final nameCtrl = TextEditingController(text: patient?.name);
+    final phoneCtrl = TextEditingController(text: patient?.phone);
+    final addressCtrl = TextEditingController(text: patient?.addressLine ?? patient?.address);
+    final bloodGroupCtrl = TextEditingController(text: patient?.bloodGroup);
+    final dobCtrl = TextEditingController(text: patient?.dateOfBirth);
+    final genderCtrl = TextEditingController(text: patient?.sex);
+    final emergencyCtrl = TextEditingController(text: patient?.emergencyContact);
+    final emergencyPhoneCtrl = TextEditingController(text: patient?.emergencyPhone);
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Profile'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Name')),
+              TextField(controller: phoneCtrl, decoration: const InputDecoration(labelText: 'Phone')),
+              TextField(controller: dobCtrl, decoration: const InputDecoration(labelText: 'Date of Birth (YYYY-MM-DD)')),
+              TextField(controller: genderCtrl, decoration: const InputDecoration(labelText: 'Gender')),
+              TextField(controller: bloodGroupCtrl, decoration: const InputDecoration(labelText: 'Blood Group')),
+              TextField(controller: addressCtrl, decoration: const InputDecoration(labelText: 'Address')),
+              TextField(controller: emergencyCtrl, decoration: const InputDecoration(labelText: 'Emergency Contact Name')),
+              TextField(controller: emergencyPhoneCtrl, decoration: const InputDecoration(labelText: 'Emergency Contact Phone')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('CANCEL')),
+          ElevatedButton(
+            onPressed: () async {
+              await provider.updateProfile({
+                'name': nameCtrl.text,
+                'phone': phoneCtrl.text,
+                'address_line': addressCtrl.text,
+                'dob': dobCtrl.text.isNotEmpty ? dobCtrl.text : null,
+                'gender': genderCtrl.text,
+                'blood_group': bloodGroupCtrl.text,
+                'emergency_contact': emergencyCtrl.text,
+                'emergency_phone': emergencyPhoneCtrl.text,
+              });
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('SAVE'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showLanguageDialog(BuildContext context, PatientDashboardProvider provider) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Language Preferences'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: const Text('English'), leading: const Icon(Icons.radio_button_checked), onTap: () => Navigator.pop(ctx)),
+            ListTile(title: const Text('Hindi'), leading: const Icon(Icons.radio_button_unchecked), onTap: () => Navigator.pop(ctx)),
+            ListTile(title: const Text('Bengali'), leading: const Icon(Icons.radio_button_unchecked), onTap: () => Navigator.pop(ctx)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPrivacyDialog(BuildContext context, PatientDashboardProvider provider) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            final shareData = provider.getConsentStatus('data_share');
+            final pushNotifications = provider.getConsentStatus('push_notifications');
+            final twoFactor = provider.getConsentStatus('two_factor_auth');
+
+            return AlertDialog(
+              title: const Text('Privacy Settings'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SwitchListTile(
+                    title: const Text('Share Data with Researchers'),
+                    value: shareData,
+                    onChanged: (v) async {
+                      await provider.toggleConsent('data_share', v);
+                      setState(() {});
+                    },
+                  ),
+                  SwitchListTile(
+                    title: const Text('Allow Push Notifications'),
+                    value: pushNotifications,
+                    onChanged: (v) async {
+                      await provider.toggleConsent('push_notifications', v);
+                      setState(() {});
+                    },
+                  ),
+                  SwitchListTile(
+                    title: const Text('Enable Two-Factor Auth'),
+                    value: twoFactor,
+                    onChanged: (v) async {
+                      await provider.toggleConsent('two_factor_auth', v);
+                      setState(() {});
+                    },
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('CLOSE')),
+              ],
+            );
+          }
+        );
+      },
+    );
   }
 }
 

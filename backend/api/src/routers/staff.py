@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import ClinicStaff
 from ..schemas import StaffCreateRequest, StaffResponse, StaffUpdate
-from .auth import get_current_staff_user, require_doctor_user
+from ..security import get_current_staff_user, require_doctor_user
 
 router = APIRouter()
 
