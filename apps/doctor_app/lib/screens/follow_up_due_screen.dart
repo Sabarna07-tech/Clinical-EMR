@@ -25,11 +25,12 @@ class _FollowUpDueScreenState extends State<FollowUpDueScreen> {
 
   Future<void> _load() async {
     final data = await AnalyticsService.followUpDueList();
-    if (mounted)
+    if (mounted) {
       setState(() {
         _followUps = data;
         _isLoading = false;
       });
+    }
   }
 
   @override

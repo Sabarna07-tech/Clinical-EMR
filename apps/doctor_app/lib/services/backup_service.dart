@@ -11,11 +11,10 @@ import 'package:encrypt/encrypt.dart' as enc;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'database_helper.dart';
-import 'security_service.dart';
 
 class BackupService {
   static const _storage = FlutterSecureStorage();
-  
+
   static Future<enc.Key> _getEncryptionKey() async {
     String? keyString = await _storage.read(key: 'backup_encryption_key');
     if (keyString == null) {
@@ -58,9 +57,9 @@ class BackupService {
   static Future<void> triggerDailyBackupIfNeeded() async {
     final prefs = await SharedPreferences.getInstance();
     final isEnabled = prefs.getBool(_autoBackupKey) ?? false;
-    
+
     if (!isEnabled) return;
-    
+
     final lastBackupDateStr = prefs.getString(_lastBackupDateKey);
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
@@ -74,7 +73,7 @@ class BackupService {
     }
   }
 
-  /// Exports DB data to a raw JSON file. 
+  /// Exports DB data to a raw JSON file.
   /// Usually called explicitly by the user from Settings.
   static Future<File> exportJson(String destinationPath) async {
     final data = await DatabaseHelper.instance.exportDatabaseJson();
@@ -84,7 +83,7 @@ class BackupService {
     await _setLastBackupDate();
     return file;
   }
-  
+
   /// Gets the default expected directory where backups should be saved.
   static Future<Directory> getBackupDirectory() async {
     final Directory appDocDir = await getApplicationDocumentsDirectory();
@@ -100,7 +99,9 @@ class BackupService {
     // 1. Determine destination path
     final Directory backupDir = await getBackupDirectory();
     final dateStr = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
-    final destPath = customDestination ?? p.join(backupDir.path, 'clinic_backup_$dateStr.zip');
+    final destPath =
+        customDestination ??
+        p.join(backupDir.path, 'clinic_backup_$dateStr.zip');
 
     // 2. Fetch the Database file path
     final dbPath = p.join(await getDatabasesPath(), 'clinic_emr.db');
@@ -118,7 +119,7 @@ class BackupService {
     if (await dbFile.exists()) {
       encoder.addFile(dbFile);
     }
-    
+
     // Add the reports directory if it contains anything
     if (await reportsDir.exists()) {
       encoder.addDirectory(reportsDir);
@@ -133,12 +134,12 @@ class BackupService {
     final iv = enc.IV.fromSecureRandom(16);
     final encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.gcm));
     final encrypted = encrypter.encryptBytes(zipBytes, iv: iv);
-    
+
     // Format: IV (16 bytes) + Encrypted Data
     final finalBytes = <int>[...iv.bytes, ...encrypted.bytes];
     final encFile = File('$destPath.enc');
     await encFile.writeAsBytes(finalBytes);
-    
+
     // Remove unencrypted zip
     await File(destPath).delete();
 
@@ -155,27 +156,32 @@ class BackupService {
 
     // 1. Close active DB connections (Optional, but safe if restarting app)
     // Not explicitly calling close here since we are doing a hot replace.
-    
+
     // 2. Decrypt and Unzip
     final bytes = await backupZipFile.readAsBytes();
     if (bytes.length < 16) throw Exception('Invalid backup file');
-    
+
     final ivBytes = bytes.sublist(0, 16);
     final encryptedBytes = bytes.sublist(16);
-    
+
     final key = await _getEncryptionKey();
     final iv = enc.IV(Uint8List.fromList(ivBytes));
     final encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.gcm));
-    
+
     List<int> decryptedBytes;
     try {
-      decryptedBytes = encrypter.decryptBytes(enc.Encrypted(Uint8List.fromList(encryptedBytes)), iv: iv);
+      decryptedBytes = encrypter.decryptBytes(
+        enc.Encrypted(Uint8List.fromList(encryptedBytes)),
+        iv: iv,
+      );
     } catch (e) {
-      throw Exception('Failed to decrypt backup. Key mismatch or corrupted file.');
+      throw Exception(
+        'Failed to decrypt backup. Key mismatch or corrupted file.',
+      );
     }
-    
+
     final archive = ZipDecoder().decodeBytes(decryptedBytes);
-    
+
     // Validate contents before applying
     bool hasDb = archive.any((f) => f.name == 'clinic_emr.db');
     if (!hasDb) {
@@ -197,7 +203,7 @@ class BackupService {
       final filename = file.name;
       if (file.isFile) {
         final data = file.content as List<int>;
-        
+
         if (filename == 'clinic_emr.db') {
           // Restore DB directly
           File(dbPath)

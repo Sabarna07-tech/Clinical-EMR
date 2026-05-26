@@ -3,12 +3,17 @@ import 'package:clinic_emr/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:clinic_emr/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
   });
 
   testWidgets('ClinicApp boots to welcome screen when unauthenticated', (
@@ -19,10 +24,11 @@ void main() {
         isPinSet: true,
         initialLanguage: 'en',
         initialThemeMode: ThemeMode.light,
+        loadInitialPatients: false,
       ),
     );
 
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text('PulseDesk'), findsOneWidget);
     expect(find.text('I am a Doctor'), findsOneWidget);
@@ -37,10 +43,11 @@ void main() {
         isPinSet: true,
         initialLanguage: 'en',
         initialThemeMode: ThemeMode.light,
+        loadInitialPatients: false,
       ),
     );
 
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Continue as Staff'));
     await tester.tap(find.text('Continue as Staff'));
     await tester.pumpAndSettle();
@@ -57,10 +64,11 @@ void main() {
           isPinSet: true,
           initialLanguage: 'en',
           initialThemeMode: ThemeMode.light,
+          loadInitialPatients: false,
         ),
       );
 
-      await tester.pump();
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Continue as Doctor'));
       await tester.tap(find.text('Continue as Doctor'));
       await tester.pumpAndSettle();
@@ -84,10 +92,11 @@ void main() {
           isPinSet: true,
           initialLanguage: 'en',
           initialThemeMode: ThemeMode.light,
+          loadInitialPatients: false,
         ),
       );
 
-      await tester.pump();
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Continue as Doctor'));
       await tester.tap(find.text('Continue as Doctor'));
       await tester.pumpAndSettle();
@@ -120,10 +129,11 @@ void main() {
           initialLanguage: 'en',
           initialThemeMode: ThemeMode.light,
           authProvider: authProvider,
+          loadInitialPatients: false,
         ),
       );
 
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.text('Set Your App PIN'), findsOneWidget);
     },

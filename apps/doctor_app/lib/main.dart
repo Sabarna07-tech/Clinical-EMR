@@ -47,6 +47,7 @@ class ClinicApp extends StatelessWidget {
   final String initialLanguage;
   final ThemeMode initialThemeMode;
   final AuthProvider? authProvider;
+  final bool loadInitialPatients;
 
   const ClinicApp({
     super.key,
@@ -54,6 +55,7 @@ class ClinicApp extends StatelessWidget {
     required this.initialLanguage,
     this.initialThemeMode = ThemeMode.system,
     this.authProvider,
+    this.loadInitialPatients = true,
   });
 
   @override
@@ -64,6 +66,7 @@ class ClinicApp extends StatelessWidget {
           create: (_) => ClinicProvider(
             initialLanguageCode: initialLanguage,
             initialThemeMode: initialThemeMode,
+            loadInitialPatients: loadInitialPatients,
           ),
         ),
         if (authProvider != null)

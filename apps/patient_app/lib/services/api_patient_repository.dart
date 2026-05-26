@@ -21,7 +21,6 @@ class ApiPatientRepository extends MockPatientRepository {
       '00000000-0000-0000-0000-000000000000';
   static const String _fallbackPatientId =
       '00000000-0000-0000-0000-000000000000';
-  static const String _fallbackStaffId = '00000000-0000-0000-0000-000000000000';
 
   String _activeClinicId = _fallbackClinicId;
   String _activePatientId = _fallbackPatientId;
@@ -59,7 +58,6 @@ class ApiPatientRepository extends MockPatientRepository {
       reviewStatus: 'accepted',
     ),
   ];
-
 
   Future<Map<String, String>> _buildHeaders() async {
     const storage = FlutterSecureStorage();
@@ -113,9 +111,9 @@ class ApiPatientRepository extends MockPatientRepository {
     final patientId = _activePatientId;
     if (patientId == _fallbackPatientId) return false;
 
-    final uri = Uri.parse('${ApiConfig.getBaseUrl()}/v1/patients/$patientId').replace(
-      queryParameters: {'clinic_id': _activeClinicId},
-    );
+    final uri = Uri.parse(
+      '${ApiConfig.getBaseUrl()}/v1/patients/$patientId',
+    ).replace(queryParameters: {'clinic_id': _activeClinicId});
 
     try {
       final response = await _client.patch(
@@ -134,9 +132,12 @@ class ApiPatientRepository extends MockPatientRepository {
     final patientId = _activePatientId;
     if (patientId == _fallbackPatientId) return false;
 
-    final uri = Uri.parse('${ApiConfig.getBaseUrl()}/v1/patients/$patientId/abha/link').replace(
-      queryParameters: {'clinic_id': _activeClinicId, 'abha_id': abhaId},
-    );
+    final uri =
+        Uri.parse(
+          '${ApiConfig.getBaseUrl()}/v1/patients/$patientId/abha/link',
+        ).replace(
+          queryParameters: {'clinic_id': _activeClinicId, 'abha_id': abhaId},
+        );
 
     try {
       final response = await _client.post(uri, headers: await _buildHeaders());
@@ -148,9 +149,9 @@ class ApiPatientRepository extends MockPatientRepository {
 
   @override
   Future<Map<String, bool>> getConsents(String patientId) async {
-    final uri = Uri.parse('${ApiConfig.getBaseUrl()}/v1/patients/$patientId/consents').replace(
-      queryParameters: {'clinic_id': _activeClinicId},
-    );
+    final uri = Uri.parse(
+      '${ApiConfig.getBaseUrl()}/v1/patients/$patientId/consents',
+    ).replace(queryParameters: {'clinic_id': _activeClinicId});
     try {
       final response = await _client.get(uri, headers: await _buildHeaders());
       if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -174,9 +175,9 @@ class ApiPatientRepository extends MockPatientRepository {
     final patientId = _activePatientId;
     if (patientId == _fallbackPatientId) return false;
 
-    final uri = Uri.parse('${ApiConfig.getBaseUrl()}/v1/patients/$patientId/consents').replace(
-      queryParameters: {'clinic_id': _activeClinicId},
-    );
+    final uri = Uri.parse(
+      '${ApiConfig.getBaseUrl()}/v1/patients/$patientId/consents',
+    ).replace(queryParameters: {'clinic_id': _activeClinicId});
 
     try {
       final payload = {
@@ -195,24 +196,29 @@ class ApiPatientRepository extends MockPatientRepository {
   }
 
   @override
-  Future<bool> uploadRecord(String filePath, String reportType, String category, {String? visitId}) async {
+  Future<bool> uploadRecord(
+    String filePath,
+    String reportType,
+    String category, {
+    String? visitId,
+  }) async {
     final patientId = _activePatientId;
     if (patientId == _fallbackPatientId) return false;
 
-    final uri = Uri.parse('${ApiConfig.getBaseUrl()}/v1/reports').replace(
-      queryParameters: {'clinic_id': _activeClinicId},
-    );
+    final uri = Uri.parse(
+      '${ApiConfig.getBaseUrl()}/v1/reports',
+    ).replace(queryParameters: {'clinic_id': _activeClinicId});
 
     try {
       final request = http.MultipartRequest('POST', uri)
         ..fields['patient_id'] = patientId
         ..fields['title'] = reportType
         ..fields['record_type'] = category;
-      
+
       if (visitId != null) {
         request.fields['visit_id'] = visitId;
       }
-      
+
       request.files.add(await http.MultipartFile.fromPath('file', filePath));
       final hdrs = await _buildHeaders();
       if (hdrs.containsKey('Authorization')) {
@@ -528,7 +534,10 @@ class ApiPatientRepository extends MockPatientRepository {
           },
         );
     try {
-      final recordsResponse = await _client.get(recordsUri, headers: await _buildHeaders());
+      final recordsResponse = await _client.get(
+        recordsUri,
+        headers: await _buildHeaders(),
+      );
 
       final timeline = <Report>[];
 
@@ -563,7 +572,10 @@ class ApiPatientRepository extends MockPatientRepository {
     ).replace(queryParameters: {'clinic_id': _activeClinicId});
 
     try {
-      final visitsResponse = await _client.get(visitsUri, headers: await _buildHeaders());
+      final visitsResponse = await _client.get(
+        visitsUri,
+        headers: await _buildHeaders(),
+      );
       if (visitsResponse.statusCode < 200 || visitsResponse.statusCode >= 300) {
         return const <Report>[];
       }
@@ -772,27 +784,6 @@ class ApiPatientRepository extends MockPatientRepository {
       syncStatus: 'synced_future',
       createdByRole: 'patient',
       reviewStatus: 'accepted',
-    );
-  }
-
-  Patient _fallbackPatient() {
-    return Patient(
-      patientId: _activePatientId,
-      name: 'Aarav Mehta',
-      age: 34,
-      sex: 'Male',
-      phone: '+91 9876543210',
-      address: 'Salt Lake, Kolkata',
-      createdAt: DateTime.now().toIso8601String(),
-      bloodGroup: 'B+',
-      preferredLanguage: 'en',
-      emergencyContact: 'Neha Mehta',
-      emergencyPhone: '+91 9876501234',
-      addressLine: 'Flat 5B, Block AC-13',
-      city: 'Kolkata',
-      state: 'West Bengal',
-      pincode: '700091',
-      profileSource: 'future_patient_app',
     );
   }
 

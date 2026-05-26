@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart' as flutter_secure_storage;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart'
+    as flutter_secure_storage;
 
 import '../core/api_config.dart';
+import '../core/logger.dart';
 import '../models/medicine.dart';
 import '../models/visit.dart';
 
@@ -17,7 +19,9 @@ class ApiVisitRepository {
   String get _baseUrl => ApiConfig.getBaseUrl();
 
   void updateSession({String? clinicId}) {
-    if (clinicId == null || clinicId.trim().isEmpty || clinicId == '00000000-0000-0000-0000-000000000000') {
+    if (clinicId == null ||
+        clinicId.trim().isEmpty ||
+        clinicId == '00000000-0000-0000-0000-000000000000') {
       _sessionClinicId = null;
       return;
     }
@@ -32,7 +36,9 @@ class ApiVisitRepository {
   }) async {
     final resolvedClinicId = clinicId ?? _sessionClinicId;
     if (resolvedClinicId == null || resolvedClinicId.trim().isEmpty) {
-      print('[ApiVisitRepository] ERROR: createVisit skipped — clinicId is null or empty');
+      AppLogger.e(
+        '[ApiVisitRepository] createVisit skipped: clinicId is null or empty',
+      );
       return null;
     }
 
@@ -48,7 +54,7 @@ class ApiVisitRepository {
       'notes': visit.notes,
     };
 
-    print('[ApiVisitRepository] createVisit payload: $payload');
+    AppLogger.i('[ApiVisitRepository] createVisit payload: $payload');
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -56,30 +62,33 @@ class ApiVisitRepository {
       String? token;
       if (encoded != null && encoded.trim().isNotEmpty) {
         try {
-           final secureStorage = const flutter_secure_storage.FlutterSecureStorage();
-           token = await secureStorage.read(key: 'jwt_token');
+          final secureStorage =
+              const flutter_secure_storage.FlutterSecureStorage();
+          token = await secureStorage.read(key: 'jwt_token');
         } catch (_) {}
       }
-      
+
       final headers = {'Content-Type': 'application/json'};
       if (token != null) {
         headers['Authorization'] = 'Bearer $token';
         headers['X-Clinic-Id'] = resolvedClinicId;
         headers['X-Staff-Id'] = doctorId;
       }
-      
+
       final response = await _client.post(
         uri,
         headers: headers,
         body: jsonEncode(payload),
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        print('[ApiVisitRepository] createVisit failed: ${response.statusCode} ${response.body}');
+        AppLogger.e(
+          '[ApiVisitRepository] createVisit failed: ${response.statusCode} ${response.body}',
+        );
         return null;
       }
       return jsonDecode(response.body);
     } catch (e) {
-      print('[ApiVisitRepository] createVisit exception: $e');
+      AppLogger.e('[ApiVisitRepository] createVisit exception', e);
       return null;
     }
   }

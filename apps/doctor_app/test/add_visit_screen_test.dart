@@ -1,6 +1,8 @@
 import 'package:clinic_emr/screens/add_visit_screen.dart';
+import 'package:clinic_emr/providers/prescription_language_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -18,8 +20,9 @@ void main() {
 
   testWidgets('Add Visit screen loads UI', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: AddVisitScreen(patientId: '1'),
+      ChangeNotifierProvider(
+        create: (_) => PrescriptionLanguageProvider(),
+        child: const MaterialApp(home: AddVisitScreen(patientId: '1')),
       ),
     );
 
@@ -34,4 +37,3 @@ void main() {
     expect(find.text('Add Medicine'), findsOneWidget);
   });
 }
-

@@ -115,7 +115,7 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
       _showInstructions = printConfig['show_instructions'];
       _showSignature = printConfig['show_signature'];
       _printTemplate = printConfig['print_template'];
-      
+
       _isLoading = false;
     });
 
@@ -294,7 +294,13 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('App Theme', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                          const Text(
+                            'App Theme',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                           const SizedBox(height: AppSpacing.xs),
                           SegmentedButton<ThemeMode>(
                             segments: const [
@@ -314,10 +320,14 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
                                 label: Text('Dark'),
                               ),
                             ],
-                            selected: {context.watch<ClinicProvider>().themeMode},
+                            selected: {
+                              context.watch<ClinicProvider>().themeMode,
+                            },
                             onSelectionChanged: (Set<ThemeMode> val) {
                               if (val.isNotEmpty) {
-                                context.read<ClinicProvider>().changeThemeMode(val.first);
+                                context.read<ClinicProvider>().changeThemeMode(
+                                  val.first,
+                                );
                               }
                             },
                           ),
@@ -358,10 +368,12 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
                     const SizedBox(height: AppSpacing.sm),
                     SwitchListTile(
                       title: const Text('Offline Mode (Local Storage Only)'),
-                      subtitle: const Text('Disable backend sync and use local SQLite database'),
+                      subtitle: const Text(
+                        'Disable backend sync and use local SQLite database',
+                      ),
                       value: _isOfflineMode,
                       onChanged: (v) => setState(() => _isOfflineMode = v),
-                      activeColor: AppColors.error,
+                      activeThumbColor: AppColors.error,
                       contentPadding: EdgeInsets.zero,
                     ),
                     const Divider(),
@@ -370,7 +382,10 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
                     const SectionHeader(title: 'Public Listing'),
                     const SizedBox(height: AppSpacing.sm),
                     ListTile(
-                      leading: const Icon(Icons.public, color: AppColors.primary),
+                      leading: const Icon(
+                        Icons.public,
+                        color: AppColors.primary,
+                      ),
                       title: const Text('Public Profile & Discoverability'),
                       subtitle: const Text(
                         'Manage your search listing and availability',
@@ -737,8 +752,8 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
             onPressed: onPick,
             icon: Icons.image,
             text: (currentPath == null || currentPath.isEmpty)
-                  ? 'Select Image'
-                  : 'Change',
+                ? 'Select Image'
+                : 'Change',
             isFullWidth: false,
           ),
         ],
@@ -746,4 +761,3 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
     );
   }
 }
-

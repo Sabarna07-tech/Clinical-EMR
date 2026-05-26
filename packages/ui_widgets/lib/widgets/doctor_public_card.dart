@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
-import '../models/doctor.dart';
-import '../models/clinic.dart';
 import 'dart:convert';
+
+import 'package:clinic_domain/models/clinic.dart';
+import 'package:clinic_domain/models/doctor.dart';
+import 'package:flutter/material.dart';
 
 class DoctorPublicCard extends StatelessWidget {
   final Doctor doctor;
@@ -44,11 +45,20 @@ class DoctorPublicCard extends StatelessWidget {
                   // Profile Photo Placeholder
                   CircleAvatar(
                     radius: 32,
-                    backgroundColor: Theme.of(context).primaryColor.withValues(alpha: 0.1),
-                    child: doctor.profilePhotoPath != null && doctor.profilePhotoPath!.isNotEmpty
-                        ? const Icon(Icons.person, size: 32) // In a real app, use Image.file/network
+                    backgroundColor: Theme.of(
+                      context,
+                    ).primaryColor.withValues(alpha: 0.1),
+                    child:
+                        doctor.profilePhotoPath != null &&
+                            doctor.profilePhotoPath!.isNotEmpty
+                        ? const Icon(
+                            Icons.person,
+                            size: 32,
+                          ) // In a real app, use Image.file/network
                         : Text(
-                            doctor.displayName.isNotEmpty ? doctor.displayName[0].toUpperCase() : 'D',
+                            doctor.displayName.isNotEmpty
+                                ? doctor.displayName[0].toUpperCase()
+                                : 'D',
                             style: TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.bold,
@@ -57,7 +67,7 @@ class DoctorPublicCard extends StatelessWidget {
                           ),
                   ),
                   const SizedBox(width: 16),
-                  
+
                   // Main Info
                   Expanded(
                     child: Column(
@@ -80,9 +90,14 @@ class DoctorPublicCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
-                            color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
+                            color: Theme.of(
+                              context,
+                            ).primaryColor.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
@@ -99,7 +114,8 @@ class DoctorPublicCard extends StatelessWidget {
                   ),
 
                   // Optional experience badge
-                  if (doctor.yearsOfExperience != null && doctor.yearsOfExperience! > 0)
+                  if (doctor.yearsOfExperience != null &&
+                      doctor.yearsOfExperience! > 0)
                     Column(
                       children: [
                         Text(
@@ -109,15 +125,12 @@ class DoctorPublicCard extends StatelessWidget {
                             fontSize: 16,
                           ),
                         ),
-                        const Text(
-                          'Years',
-                          style: TextStyle(fontSize: 12),
-                        ),
+                        const Text('Years', style: TextStyle(fontSize: 12)),
                       ],
                     ),
                 ],
               ),
-              
+
               const SizedBox(height: 16),
               const Divider(height: 1),
               const SizedBox(height: 12),
@@ -128,7 +141,11 @@ class DoctorPublicCard extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 8.0),
                   child: Row(
                     children: [
-                      Icon(Icons.local_hospital, size: 16, color: Colors.grey.shade600),
+                      Icon(
+                        Icons.local_hospital,
+                        size: 16,
+                        color: Colors.grey.shade600,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -139,25 +156,37 @@ class DoctorPublicCard extends StatelessWidget {
                       if (clinic!.city != null && clinic!.city!.isNotEmpty)
                         Text(
                           clinic!.city!,
-                          style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                          style: TextStyle(
+                            color: Colors.grey.shade600,
+                            fontSize: 13,
+                          ),
                         ),
                     ],
                   ),
                 ),
 
               // Location / Address
-              if (clinic != null && clinic!.mapDisplayAddress != null && clinic!.mapDisplayAddress!.isNotEmpty)
+              if (clinic != null &&
+                  clinic!.mapDisplayAddress != null &&
+                  clinic!.mapDisplayAddress!.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12.0),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.location_on, size: 16, color: Colors.grey.shade600),
+                      Icon(
+                        Icons.location_on,
+                        size: 16,
+                        color: Colors.grey.shade600,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           clinic!.mapDisplayAddress!,
-                          style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                          style: TextStyle(
+                            color: Colors.grey.shade700,
+                            fontSize: 13,
+                          ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -169,38 +198,54 @@ class DoctorPublicCard extends StatelessWidget {
               // Bottom tags row (Consultation modes, languages)
               Row(
                 children: [
-                  if (doctor.consultationModes.contains('in_person') || doctor.consultationModes == 'both')
+                  if (doctor.consultationModes.contains('in_person') ||
+                      doctor.consultationModes == 'both')
                     _buildTag(context, Icons.person, 'In-clinic'),
                   if (doctor.consultationModes == 'both')
                     const SizedBox(width: 8),
-                  if (doctor.consultationModes.contains('teleconsult') || doctor.consultationModes == 'both')
+                  if (doctor.consultationModes.contains('teleconsult') ||
+                      doctor.consultationModes == 'both')
                     _buildTag(context, Icons.videocam, 'Video Visit'),
-                  
+
                   const Spacer(),
 
                   if (languages.isNotEmpty)
                     Row(
                       children: [
-                        Icon(Icons.language, size: 14, color: Colors.grey.shade600),
+                        Icon(
+                          Icons.language,
+                          size: 14,
+                          color: Colors.grey.shade600,
+                        ),
                         const SizedBox(width: 4),
                         Text(
-                          languages.take(2).join(', ') + (languages.length > 2 ? ' +${languages.length - 2}' : ''),
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                          languages.take(2).join(', ') +
+                              (languages.length > 2
+                                  ? ' +${languages.length - 2}'
+                                  : ''),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade700,
+                          ),
                         ),
                       ],
                     ),
                 ],
               ),
-              
+
               if (doctor.professionalBio.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
                   doctor.professionalBio,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, color: Colors.grey.shade600, fontStyle: FontStyle.italic),
-                )
-              ]
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.grey.shade600,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
             ],
           ),
         ),

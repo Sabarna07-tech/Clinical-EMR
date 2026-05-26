@@ -69,8 +69,12 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
     if (!isOffline) {
       try {
         final repo = ApiReminderRepository();
-        final backendReminders = await repo.listReminders(patientId: widget.patientId);
-        _reminders = backendReminders.map((r) => HealthReminder.fromMap(r)).toList();
+        final backendReminders = await repo.listReminders(
+          patientId: widget.patientId,
+        );
+        _reminders = backendReminders
+            .map((r) => HealthReminder.fromMap(r))
+            .toList();
       } catch (e) {
         _reminders = await DatabaseHelper.instance.getRemindersForPatient(
           widget.patientId,
@@ -126,10 +130,11 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
       'Simulated patient monitoring data for patient ${widget.patientId}',
     );
     _loadAll();
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Mock patient vitals injected!')),
       );
+    }
   }
 
   Future<void> _generateTrendSummary() async {
@@ -662,7 +667,7 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
                 ElevatedButton(
                   onPressed: () async {
                     if (titleCtrl.text.trim().isEmpty) return;
-                    
+
                     final isOffline = await SettingsService.isOfflineMode();
                     if (!isOffline) {
                       try {
@@ -676,7 +681,9 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
                       } catch (e) {
                         if (ctx.mounted) {
                           ScaffoldMessenger.of(ctx).showSnackBar(
-                            SnackBar(content: Text('Failed to sync reminder: $e')),
+                            SnackBar(
+                              content: Text('Failed to sync reminder: $e'),
+                            ),
                           );
                         }
                       }
@@ -951,12 +958,13 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
 
   // ── Glucose Tab ──
   Widget _buildGlucoseTab() {
-    if (_glucoseLogs.isEmpty)
+    if (_glucoseLogs.isEmpty) {
       return const EmptyStateCard(
         icon: Icons.bloodtype,
         title: 'No glucose logs',
         message: 'No glucose logs recorded yet.',
       );
+    }
     return ListView.builder(
       padding: const EdgeInsets.all(AppSpacing.md),
       itemCount: _glucoseLogs.length,
@@ -1051,12 +1059,13 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
 
   // ── Insulin Tab ──
   Widget _buildInsulinTab() {
-    if (_insulinLogs.isEmpty)
+    if (_insulinLogs.isEmpty) {
       return const EmptyStateCard(
         icon: Icons.medical_services,
         title: 'No insulin logs',
         message: 'No insulin logs recorded yet.',
       );
+    }
     return ListView.builder(
       padding: const EdgeInsets.all(AppSpacing.md),
       itemCount: _insulinLogs.length,
@@ -1110,12 +1119,13 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
 
   // ── Reminders Tab ──
   Widget _buildRemindersTab() {
-    if (_reminders.isEmpty)
+    if (_reminders.isEmpty) {
       return const EmptyStateCard(
         icon: Icons.notifications_active,
         title: 'No reminders',
         message: 'No health reminders found.',
       );
+    }
     return ListView.builder(
       padding: const EdgeInsets.all(AppSpacing.md),
       itemCount: _reminders.length,
@@ -1151,8 +1161,12 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
               trailing: (r.status == 'completed' || r.status == 'dismissed')
                   ? StatusChip(
                       label: r.status.toUpperCase(),
-                      color: r.status == 'completed' ? AppColors.success : AppColors.textTertiary,
-                      backgroundColor: r.status == 'completed' ? AppColors.successBg : AppColors.surface,
+                      color: r.status == 'completed'
+                          ? AppColors.success
+                          : AppColors.textTertiary,
+                      backgroundColor: r.status == 'completed'
+                          ? AppColors.successBg
+                          : AppColors.surface,
                     )
                   : Row(
                       mainAxisSize: MainAxisSize.min,
@@ -1160,31 +1174,44 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
                         StatusChip.warning(r.status.toUpperCase()),
                         PopupMenuButton<String>(
                           onSelected: (val) async {
-                            final isOffline = await SettingsService.isOfflineMode();
+                            final isOffline =
+                                await SettingsService.isOfflineMode();
                             if (val == 'complete') {
                               if (!isOffline && r.id != null) {
                                 try {
                                   final repo = ApiReminderRepository();
                                   await repo.completeReminder(r.id!);
-                                } catch (e) {}
+                                } catch (e) {
+                                  // Keep the local status update available when the remote update fails.
+                                }
                               }
                               r.status = 'completed';
-                              await DatabaseHelper.instance.updateHealthReminder(r);
+                              await DatabaseHelper.instance
+                                  .updateHealthReminder(r);
                             } else if (val == 'dismiss') {
                               if (!isOffline && r.id != null) {
                                 try {
                                   final repo = ApiReminderRepository();
                                   await repo.dismissReminder(r.id!);
-                                } catch (e) {}
+                                } catch (e) {
+                                  // Keep the local status update available when the remote update fails.
+                                }
                               }
                               r.status = 'dismissed';
-                              await DatabaseHelper.instance.updateHealthReminder(r);
+                              await DatabaseHelper.instance
+                                  .updateHealthReminder(r);
                             }
                             _loadAll();
                           },
                           itemBuilder: (_) => [
-                            const PopupMenuItem(value: 'complete', child: Text('Complete')),
-                            const PopupMenuItem(value: 'dismiss', child: Text('Dismiss')),
+                            const PopupMenuItem(
+                              value: 'complete',
+                              child: Text('Complete'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'dismiss',
+                              child: Text('Dismiss'),
+                            ),
                           ],
                         ),
                       ],

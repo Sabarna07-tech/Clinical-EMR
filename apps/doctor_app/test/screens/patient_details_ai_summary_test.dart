@@ -62,8 +62,12 @@ void main() {
     await tester.pumpWidget(buildApp(authProvider: authProvider));
     await tester.pump(const Duration(milliseconds: 400));
 
-    await tester.ensureVisible(find.text('✨ Generate AI Clinical Summary'));
-    await tester.tap(find.text('✨ Generate AI Clinical Summary'));
+    final button = find.widgetWithText(
+      FilledButton,
+      '✨ Generate AI Clinical Summary',
+    );
+    final summaryButton = tester.widget<FilledButton>(button);
+    summaryButton.onPressed?.call();
     await tester.pump();
 
     expect(

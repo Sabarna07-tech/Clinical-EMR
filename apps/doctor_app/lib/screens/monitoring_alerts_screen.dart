@@ -31,11 +31,12 @@ class _MonitoringAlertsScreenState extends State<MonitoringAlertsScreen> {
     setState(() => _isLoading = true);
     final data = await DatabaseHelper.instance
         .getPatientsWithUnreviewedMonitoring();
-    if (mounted)
+    if (mounted) {
       setState(() {
         _patients = data;
         _isLoading = false;
       });
+    }
   }
 
   @override

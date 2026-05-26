@@ -8,7 +8,8 @@ import '../core/api_config.dart';
 import '../core/logger.dart';
 
 class ApiReminderRepository {
-  ApiReminderRepository({http.Client? client}) : _client = client ?? http.Client();
+  ApiReminderRepository({http.Client? client})
+    : _client = client ?? http.Client();
 
   final http.Client _client;
   static const String _sessionUserKey = 'doctor_auth_session_user';
@@ -28,16 +29,25 @@ class ApiReminderRepository {
     }
 
     final staff = ClinicStaff.fromMap(decoded);
-    if (staff.id == null || staff.id!.trim().isEmpty || staff.clinicId.trim().isEmpty) {
+    if (staff.id == null ||
+        staff.id!.trim().isEmpty ||
+        staff.clinicId.trim().isEmpty) {
       throw Exception('Clinic session is invalid. Please log in again.');
     }
 
     const secureStorage = FlutterSecureStorage();
     final token = await secureStorage.read(key: 'jwt_token');
-    return _AuthenticatedSession(staffId: staff.id!, clinicId: staff.clinicId, token: token);
+    return _AuthenticatedSession(
+      staffId: staff.id!,
+      clinicId: staff.clinicId,
+      token: token,
+    );
   }
 
-  Map<String, String> _buildHeaders(_AuthenticatedSession session, {bool includeJsonContentType = false}) {
+  Map<String, String> _buildHeaders(
+    _AuthenticatedSession session, {
+    bool includeJsonContentType = false,
+  }) {
     return {
       if (includeJsonContentType) 'Content-Type': 'application/json',
       if (session.token != null) 'Authorization': 'Bearer ${session.token}',
@@ -46,7 +56,9 @@ class ApiReminderRepository {
     };
   }
 
-  Future<Map<String, dynamic>> createReminder(Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> createReminder(
+    Map<String, dynamic> payload,
+  ) async {
     final session = await _requireSession();
     final uri = Uri.parse('$_baseUrl/v1/reminders/');
 
@@ -66,20 +78,24 @@ class ApiReminderRepository {
     }
   }
 
-  Future<List<dynamic>> listReminders({String? patientId, bool? isActive}) async {
+  Future<List<dynamic>> listReminders({
+    String? patientId,
+    bool? isActive,
+  }) async {
     final session = await _requireSession();
-    final uri = Uri.parse('$_baseUrl/v1/reminders/').replace(
-      queryParameters: {
-        if (patientId != null) 'patient_id': patientId,
-        if (isActive != null) 'is_active': isActive.toString(),
-      },
-    );
+    final queryParameters = <String, String>{};
+    if (patientId != null) {
+      queryParameters['patient_id'] = patientId;
+    }
+    if (isActive != null) {
+      queryParameters['is_active'] = isActive.toString();
+    }
+    final uri = Uri.parse(
+      '$_baseUrl/v1/reminders/',
+    ).replace(queryParameters: queryParameters);
 
     try {
-      final response = await _client.get(
-        uri,
-        headers: _buildHeaders(session),
-      );
+      final response = await _client.get(uri, headers: _buildHeaders(session));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception('Failed to list reminders: ${response.body}');
       }
@@ -90,7 +106,10 @@ class ApiReminderRepository {
     }
   }
 
-  Future<Map<String, dynamic>> updateReminderStatus(String reminderId, String status) async {
+  Future<Map<String, dynamic>> updateReminderStatus(
+    String reminderId,
+    String status,
+  ) async {
     final session = await _requireSession();
     final uri = Uri.parse('$_baseUrl/v1/reminders/$reminderId');
 
@@ -110,12 +129,18 @@ class ApiReminderRepository {
     }
   }
 
-  Future<void> completeReminder(String reminderId) => updateReminderStatus(reminderId, 'completed');
-  Future<void> dismissReminder(String reminderId) => updateReminderStatus(reminderId, 'dismissed');
+  Future<void> completeReminder(String reminderId) =>
+      updateReminderStatus(reminderId, 'completed');
+  Future<void> dismissReminder(String reminderId) =>
+      updateReminderStatus(reminderId, 'dismissed');
 }
 
 class _AuthenticatedSession {
-  const _AuthenticatedSession({required this.staffId, required this.clinicId, this.token});
+  const _AuthenticatedSession({
+    required this.staffId,
+    required this.clinicId,
+    this.token,
+  });
   final String staffId;
   final String clinicId;
   final String? token;

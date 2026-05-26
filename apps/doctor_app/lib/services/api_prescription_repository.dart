@@ -6,10 +6,10 @@ import 'package:clinic_domain/models/staff.dart';
 
 import '../core/api_config.dart';
 import '../core/logger.dart';
-import '../models/prescription_print_payload.dart';
 
 class ApiPrescriptionRepository {
-  ApiPrescriptionRepository({http.Client? client}) : _client = client ?? http.Client();
+  ApiPrescriptionRepository({http.Client? client})
+    : _client = client ?? http.Client();
 
   final http.Client _client;
   static const String _sessionUserKey = 'doctor_auth_session_user';
@@ -29,16 +29,25 @@ class ApiPrescriptionRepository {
     }
 
     final staff = ClinicStaff.fromMap(decoded);
-    if (staff.id == null || staff.id!.trim().isEmpty || staff.clinicId.trim().isEmpty) {
+    if (staff.id == null ||
+        staff.id!.trim().isEmpty ||
+        staff.clinicId.trim().isEmpty) {
       throw Exception('Clinic session is invalid. Please log in again.');
     }
 
     const secureStorage = FlutterSecureStorage();
     final token = await secureStorage.read(key: 'jwt_token');
-    return _AuthenticatedSession(staffId: staff.id!, clinicId: staff.clinicId, token: token);
+    return _AuthenticatedSession(
+      staffId: staff.id!,
+      clinicId: staff.clinicId,
+      token: token,
+    );
   }
 
-  Map<String, String> _buildHeaders(_AuthenticatedSession session, {bool includeJsonContentType = false}) {
+  Map<String, String> _buildHeaders(
+    _AuthenticatedSession session, {
+    bool includeJsonContentType = false,
+  }) {
     return {
       if (includeJsonContentType) 'Content-Type': 'application/json',
       if (session.token != null) 'Authorization': 'Bearer ${session.token}',
@@ -47,7 +56,9 @@ class ApiPrescriptionRepository {
     };
   }
 
-  Future<Map<String, dynamic>> createPrescription(Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> createPrescription(
+    Map<String, dynamic> payload,
+  ) async {
     final session = await _requireSession();
     final uri = Uri.parse('$_baseUrl/v1/prescriptions/');
 
@@ -108,7 +119,11 @@ class ApiPrescriptionRepository {
 }
 
 class _AuthenticatedSession {
-  const _AuthenticatedSession({required this.staffId, required this.clinicId, this.token});
+  const _AuthenticatedSession({
+    required this.staffId,
+    required this.clinicId,
+    this.token,
+  });
   final String staffId;
   final String clinicId;
   final String? token;

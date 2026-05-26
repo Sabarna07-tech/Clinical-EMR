@@ -438,19 +438,21 @@ class _RecordDetailSheetState extends State<_RecordDetailSheet> {
         });
       } else {
         setState(() => _isGeneratingSummary = false);
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Failed to generate AI Triage Draft.'),
             ),
           );
+        }
       }
     } catch (e) {
       setState(() => _isGeneratingSummary = false);
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('Error: $e')));
+      }
     }
   }
 
@@ -498,10 +500,11 @@ class _RecordDetailSheetState extends State<_RecordDetailSheet> {
       setState(() => _record = updated);
       await _loadLinkedPatient();
       widget.onStatusChanged();
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('Linked to patient!')));
+      }
     }
   }
 

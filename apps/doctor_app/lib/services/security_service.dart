@@ -23,14 +23,15 @@ class SecurityService {
     final storedPin = await _storage.read(key: _pinKey);
     return storedPin == pin;
   }
-  
+
   static Future<bool> verifyBiometrics() async {
     try {
       final canAuthenticateWithBiometrics = await _localAuth.canCheckBiometrics;
-      final canAuthenticate = canAuthenticateWithBiometrics || await _localAuth.isDeviceSupported();
-      
+      final canAuthenticate =
+          canAuthenticateWithBiometrics || await _localAuth.isDeviceSupported();
+
       if (!canAuthenticate) return false;
-      
+
       return await _localAuth.authenticate(
         localizedReason: 'Unlock your EMR Data',
         biometricOnly: false,
@@ -40,9 +41,7 @@ class SecurityService {
             signInTitle: 'PulseDesk Authentication required',
             cancelButton: 'Use PIN',
           ),
-          IOSAuthMessages(
-            cancelButton: 'Use PIN',
-          ),
+          IOSAuthMessages(cancelButton: 'Use PIN'),
         ],
       );
     } on PlatformException catch (_) {
@@ -53,10 +52,9 @@ class SecurityService {
   static Future<String> getBackupEncryptionKey() async {
     String? key = await _storage.read(key: _backupKey);
     if (key == null) {
-      key = DateTime.now().millisecondsSinceEpoch.toString() + 'backupSecret';
+      key = '${DateTime.now().millisecondsSinceEpoch}backupSecret';
       await _storage.write(key: _backupKey, value: key);
     }
     return key;
   }
 }
-

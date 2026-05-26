@@ -58,7 +58,8 @@ class _AddVisitScreenState extends State<AddVisitScreen>
   final ApiMedicineRepository _medicineRepository = ApiMedicineRepository();
   final ApiDiagnosesService _diagnosesService = ApiDiagnosesService();
   final ApiClinicalSafetyService _safetyService = ApiClinicalSafetyService();
-  final ApiPrescriptionRepository _prescriptionRepository = ApiPrescriptionRepository();
+  final ApiPrescriptionRepository _prescriptionRepository =
+      ApiPrescriptionRepository();
 
   Future<void> _loadTemplates() async {
     final templates = await DatabaseHelper.instance.getAllDiagnosisTemplates();
@@ -257,12 +258,16 @@ class _AddVisitScreenState extends State<AddVisitScreen>
         builder: (ctx) => const Center(child: CircularProgressIndicator()),
       );
 
-      final List<Map<String, dynamic>> medsPayload = _medicines.map((m) => {
-        'medicine_name': m.medicineName,
-        'composition': m.medicineName, // Mock composition
-        'dosage': m.dosage,
-        'frequency': m.frequency,
-      }).toList();
+      final List<Map<String, dynamic>> medsPayload = _medicines
+          .map(
+            (m) => {
+              'medicine_name': m.medicineName,
+              'composition': m.medicineName, // Mock composition
+              'dosage': m.dosage,
+              'frequency': m.frequency,
+            },
+          )
+          .toList();
 
       final result = await _safetyService.checkPrescriptionSafety(
         patientId: widget.patientId,
@@ -293,8 +298,12 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                     final w = warnings[index];
                     return ListTile(
                       leading: Icon(
-                        w['severity'] == 'critical' ? Icons.dangerous : Icons.warning,
-                        color: w['severity'] == 'critical' ? Colors.red : Colors.orange,
+                        w['severity'] == 'critical'
+                            ? Icons.dangerous
+                            : Icons.warning,
+                        color: w['severity'] == 'critical'
+                            ? Colors.red
+                            : Colors.orange,
                       ),
                       title: Text('${w['drug_a']} + ${w['drug_b']}'),
                       subtitle: Text(w['description']),
@@ -314,16 +323,19 @@ class _AddVisitScreenState extends State<AddVisitScreen>
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('No safety issues detected.'), backgroundColor: Colors.green),
+            const SnackBar(
+              content: Text('No safety issues detected.'),
+              backgroundColor: Colors.green,
+            ),
           );
         }
       }
     } catch (e) {
       if (mounted) {
         Navigator.pop(context); // close loader
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to check safety: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to check safety: $e')));
       }
     }
   }
@@ -590,36 +602,44 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                       return await _diagnosesService.searchDiagnoses('');
                     }
                     try {
-                      return await _diagnosesService.searchDiagnoses(textEditingValue.text);
+                      return await _diagnosesService.searchDiagnoses(
+                        textEditingValue.text,
+                      );
                     } catch (e) {
                       return const Iterable<Map<String, dynamic>>.empty();
                     }
                   },
-                  displayStringForOption: (option) => '${option['code']} - ${option['description']}',
+                  displayStringForOption: (option) =>
+                      '${option['code']} - ${option['description']}',
                   onSelected: (option) {
-                    _diagnosisController.text = '${option['code']} - ${option['description']}';
+                    _diagnosisController.text =
+                        '${option['code']} - ${option['description']}';
                     _saveDraft();
                   },
-                  fieldViewBuilder: (context, controller, focusNode, onEditingComplete) {
-                    // Sync the autocomplete controller with our diagnosis controller
-                    controller.text = _diagnosisController.text;
-                    controller.addListener(() {
-                      if (_diagnosisController.text != controller.text) {
-                        _diagnosisController.text = controller.text;
-                      }
-                    });
-                    
-                    return TextFormField(
-                      controller: controller,
-                      focusNode: focusNode,
-                      decoration: InputDecoration(
-                        labelText: 'Diagnosis (ICD-10)',
-                        prefixIcon: const Icon(Icons.local_hospital),
-                        border: OutlineInputBorder(borderRadius: AppRadius.mdBorder),
-                      ),
-                      onFieldSubmitted: (_) => FocusScope.of(context).requestFocus(_notesFocus),
-                    );
-                  },
+                  fieldViewBuilder:
+                      (context, controller, focusNode, onEditingComplete) {
+                        // Sync the autocomplete controller with our diagnosis controller
+                        controller.text = _diagnosisController.text;
+                        controller.addListener(() {
+                          if (_diagnosisController.text != controller.text) {
+                            _diagnosisController.text = controller.text;
+                          }
+                        });
+
+                        return TextFormField(
+                          controller: controller,
+                          focusNode: focusNode,
+                          decoration: InputDecoration(
+                            labelText: 'Diagnosis (ICD-10)',
+                            prefixIcon: const Icon(Icons.local_hospital),
+                            border: OutlineInputBorder(
+                              borderRadius: AppRadius.mdBorder,
+                            ),
+                          ),
+                          onFieldSubmitted: (_) =>
+                              FocusScope.of(context).requestFocus(_notesFocus),
+                        );
+                      },
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _buildTextField(
@@ -819,7 +839,10 @@ class _AddVisitScreenState extends State<AddVisitScreen>
           OutlinedButton.icon(
             onPressed: _checkSafety,
             icon: const Icon(Icons.health_and_safety, color: Colors.green),
-            label: const Text('Check Interactions & Safety', style: TextStyle(color: Colors.green)),
+            label: const Text(
+              'Check Interactions & Safety',
+              style: TextStyle(color: Colors.green),
+            ),
             style: OutlinedButton.styleFrom(
               side: const BorderSide(color: Colors.green),
             ),
@@ -1042,10 +1065,7 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                 if (knownWeight != null)
                   Text(
                     'Patient weight on record: ${knownWeight.toStringAsFixed(1)} kg',
-                    style: TextStyle(
-                      color: Colors.teal.shade700,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: Colors.teal.shade700, fontSize: 12),
                   )
                 else
                   const Text(
@@ -1055,23 +1075,33 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: weightCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'Patient Weight (kg)',
                     border: OutlineInputBorder(),
                     prefixIcon: Icon(Icons.monitor_weight_outlined),
                   ),
                   validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Enter weight';
-                    if (double.tryParse(v.trim()) == null) return 'Invalid number';
-                    if (double.parse(v.trim()) <= 0) return 'Must be > 0';
+                    if (v == null || v.trim().isEmpty) {
+                      return 'Enter weight';
+                    }
+                    if (double.tryParse(v.trim()) == null) {
+                      return 'Invalid number';
+                    }
+                    if (double.parse(v.trim()) <= 0) {
+                      return 'Must be > 0';
+                    }
                     return null;
                   },
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: dosePerKgCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'Dose Rule (mg / kg)',
                     border: OutlineInputBorder(),
@@ -1079,8 +1109,12 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                     hintText: 'e.g. 10',
                   ),
                   validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Enter dose per kg';
-                    if (double.tryParse(v.trim()) == null) return 'Invalid number';
+                    if (v == null || v.trim().isEmpty) {
+                      return 'Enter dose per kg';
+                    }
+                    if (double.tryParse(v.trim()) == null) {
+                      return 'Invalid number';
+                    }
                     return null;
                   },
                 ),
@@ -1090,7 +1124,9 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                     Expanded(
                       child: TextFormField(
                         controller: concMgCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         decoration: const InputDecoration(
                           labelText: 'Concentration (mg)',
                           border: OutlineInputBorder(),
@@ -1108,7 +1144,9 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                     Expanded(
                       child: TextFormField(
                         controller: concMlCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         decoration: const InputDecoration(
                           labelText: 'Base Volume (ml)',
                           border: OutlineInputBorder(),
@@ -1140,23 +1178,26 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                     final concMg = double.parse(concMgCtrl.text.trim());
                     final concMl = double.parse(concMlCtrl.text.trim());
 
-                    final totalDose = PediatricDoseCalculator.computeTotalDoseMg(
-                      weightKg: weight,
-                      dosePerKg: dpkg,
-                    );
-                    final volumeStr = PediatricDoseCalculator.calculateLiquidDose(
-                      weightKg: weight,
-                      dosePerKg: dpkg,
-                      concentrationMg: concMg,
-                      concentrationMl: concMl,
-                    );
+                    final totalDose =
+                        PediatricDoseCalculator.computeTotalDoseMg(
+                          weightKg: weight,
+                          dosePerKg: dpkg,
+                        );
+                    final volumeStr =
+                        PediatricDoseCalculator.calculateLiquidDose(
+                          weightKg: weight,
+                          dosePerKg: dpkg,
+                          concentrationMg: concMg,
+                          concentrationMl: concMl,
+                        );
 
                     final calcNote =
                         '[Calculated: ${totalDose.toStringAsFixed(0)}mg -> $volumeStr]';
 
                     final existing = routeCtrl.text.trim();
-                    routeCtrl.text =
-                        existing.isEmpty ? calcNote : '$existing $calcNote';
+                    routeCtrl.text = existing.isEmpty
+                        ? calcNote
+                        : '$existing $calcNote';
 
                     Navigator.pop(sheetCtx);
                   },
@@ -1274,10 +1315,8 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton.icon(
-                        onPressed: () => _showPediatricCalcSheet(
-                          setDialogState,
-                          routeCtrl,
-                        ),
+                        onPressed: () =>
+                            _showPediatricCalcSheet(setDialogState, routeCtrl),
                         icon: const Text('🧒', style: TextStyle(fontSize: 16)),
                         label: const Text(
                           'Pediatric Calc',
@@ -1414,6 +1453,10 @@ class _AddVisitScreenState extends State<AddVisitScreen>
 
   Future<void> _saveVisitAndPrescription() async {
     if (_formKey.currentState!.validate()) {
+      final auth = context.read<AuthProvider>();
+      final doctorId =
+          auth.currentUser?.id ?? '00000000-0000-0000-0000-000000000000';
+      final clinicId = auth.currentUser?.clinicId;
       final isOffline = await SettingsService.isOfflineMode();
       final visit = Visit(
         patientId: widget.patientId,
@@ -1424,11 +1467,6 @@ class _AddVisitScreenState extends State<AddVisitScreen>
         advice: _adviceController.text.trim(),
         investigation: _investigationController.text.trim(),
       );
-
-      final auth = context.read<AuthProvider>();
-      final doctorId =
-          auth.currentUser?.id ?? '00000000-0000-0000-0000-000000000000';
-      final clinicId = auth.currentUser?.clinicId;
 
       String? visitIdString;
 
@@ -1443,14 +1481,16 @@ class _AddVisitScreenState extends State<AddVisitScreen>
           );
 
           if (visitResponse == null || visitResponse['id'] == null) {
-             if (mounted) {
-               ScaffoldMessenger.of(context).showSnackBar(
-                 const SnackBar(content: Text('Failed to save visit to backend.')),
-               );
-             }
-             return;
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Failed to save visit to backend.'),
+                ),
+              );
+            }
+            return;
           }
-          
+
           visitIdString = visitResponse['id'];
 
           if (_medicines.isNotEmpty && visitIdString != null) {
@@ -1459,17 +1499,23 @@ class _AddVisitScreenState extends State<AddVisitScreen>
               'patient_id': widget.patientId,
               'doctor_id': doctorId,
               'instructions': _adviceController.text.trim(),
-              'items': _medicines.map((m) => {
-                'medicine_name': m.medicineName,
-                'dosage': m.dosage,
-                'frequency': m.frequency,
-                'duration': m.duration,
-                'route': m.instructions,
-                'instructions': m.instructions,
-              }).toList(),
+              'items': _medicines
+                  .map(
+                    (m) => {
+                      'medicine_name': m.medicineName,
+                      'dosage': m.dosage,
+                      'frequency': m.frequency,
+                      'duration': m.duration,
+                      'route': m.instructions,
+                      'instructions': m.instructions,
+                    },
+                  )
+                  .toList(),
             };
 
-            final presResp = await _prescriptionRepository.createPrescription(presPayload);
+            final presResp = await _prescriptionRepository.createPrescription(
+              presPayload,
+            );
             final orderId = presResp['id'];
 
             if (mounted && orderId != null) {
@@ -1477,10 +1523,18 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                 context: context,
                 builder: (ctx) => AlertDialog(
                   title: const Text('Sign Prescription?'),
-                  content: const Text('Do you want to digitally sign this prescription order now?'),
+                  content: const Text(
+                    'Do you want to digitally sign this prescription order now?',
+                  ),
                   actions: [
-                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Later')),
-                    ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign')),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Later'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Sign'),
+                    ),
                   ],
                 ),
               );
@@ -1489,7 +1543,9 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                 await _prescriptionRepository.signPrescription(orderId);
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Prescription Signed Successfully')),
+                    const SnackBar(
+                      content: Text('Prescription Signed Successfully'),
+                    ),
                   );
                 }
               }
@@ -1497,9 +1553,9 @@ class _AddVisitScreenState extends State<AddVisitScreen>
           }
         } catch (e) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('API Error: $e')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('API Error: $e')));
           }
           return;
         }

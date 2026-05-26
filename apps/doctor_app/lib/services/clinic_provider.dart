@@ -20,10 +20,13 @@ class ClinicProvider with ChangeNotifier {
   ClinicProvider({
     String initialLanguageCode = 'en',
     ThemeMode initialThemeMode = ThemeMode.system,
+    bool loadInitialPatients = true,
   }) {
     _locale = Locale(initialLanguageCode);
     _themeMode = initialThemeMode;
-    loadPatients();
+    if (loadInitialPatients) {
+      loadPatients();
+    }
   }
 
   Future<void> changeThemeMode(ThemeMode mode) async {

@@ -20,6 +20,9 @@ class AuthProvider extends ChangeNotifier {
        _currentUser = initialUser {
     if (initialUser == null) {
       unawaited(restoreSessionIfAvailable());
+    } else {
+      _isHydrated = true;
+      _isOnboarded = true;
     }
   }
 
@@ -254,7 +257,9 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> _persistCurrentUser(ClinicStaff staff) async {
     final prefs = await SharedPreferences.getInstance();
-    if (staff.accessToken != null) await _secureStorage.write(key: _jwtKey, value: staff.accessToken);
+    if (staff.accessToken != null) {
+      await _secureStorage.write(key: _jwtKey, value: staff.accessToken);
+    }
     await prefs.setString(_sessionUserKey, jsonEncode(staff.toMap()));
   }
 

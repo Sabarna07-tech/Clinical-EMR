@@ -38,7 +38,7 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
   bool _isLoading = true;
   late final AiProvider _aiProvider;
   final ApiClinicalSafetyService _safetyService = ApiClinicalSafetyService();
-  List<dynamic> _allergies = [];
+  final List<dynamic> _allergies = [];
 
   @override
   void initState() {
@@ -496,17 +496,22 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                   ),
                 );
               }),
-              _actionCard(Icons.medical_information, 'Medications', Colors.redAccent, () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => MedicationHistoryScreen(
-                      patientId: widget.patient.patientId!,
-                      patientName: widget.patient.name,
+              _actionCard(
+                Icons.medical_information,
+                'Medications',
+                Colors.redAccent,
+                () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => MedicationHistoryScreen(
+                        patientId: widget.patient.patientId!,
+                        patientName: widget.patient.name,
+                      ),
                     ),
-                  ),
-                );
-              }),
+                  );
+                },
+              ),
               _actionCard(Icons.message, 'Comms', Colors.indigo, () {
                 Navigator.push(
                   context,
@@ -609,14 +614,19 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                 if (_allergies.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(8.0),
-                    child: Text('No allergies recorded.', style: TextStyle(color: AppColors.textSecondary)),
+                    child: Text(
+                      'No allergies recorded.',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    ),
                   )
                 else
-                  ..._allergies.map((a) => ListTile(
-                        leading: const Icon(Icons.warning, color: Colors.orange),
-                        title: Text(a['allergen']),
-                        subtitle: Text('Severity: ${a['severity']}'),
-                      )),
+                  ..._allergies.map(
+                    (a) => ListTile(
+                      leading: const Icon(Icons.warning, color: Colors.orange),
+                      title: Text(a['allergen']),
+                      subtitle: Text('Severity: ${a['severity']}'),
+                    ),
+                  ),
                 const SizedBox(height: 8),
                 TextButton.icon(
                   onPressed: () => _showAddAllergyDialog(),
@@ -644,11 +654,13 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
           children: [
             TextField(
               controller: allergenCtrl,
-              decoration: const InputDecoration(labelText: 'Allergen (e.g. Penicillin)'),
+              decoration: const InputDecoration(
+                labelText: 'Allergen (e.g. Penicillin)',
+              ),
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
-              value: severity,
+              initialValue: severity,
               items: const [
                 DropdownMenuItem(value: 'mild', child: Text('Mild')),
                 DropdownMenuItem(value: 'moderate', child: Text('Moderate')),
@@ -679,9 +691,14 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                 setState(() {
                   _allergies.add(newAllergy);
                 });
-                if (mounted) Navigator.pop(ctx);
+                if (ctx.mounted) {
+                  Navigator.pop(ctx);
+                }
               } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
+                if (!mounted) return;
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text('Failed: $e')));
               }
             },
             child: const Text('Add'),
@@ -844,10 +861,7 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
                   ),
                   IconButton(
                     tooltip: 'Share Prescription',
-                    icon: const Icon(
-                      Icons.share,
-                      color: Colors.deepPurple,
-                    ),
+                    icon: const Icon(Icons.share, color: Colors.deepPurple),
                     onPressed: () => _handleShare(visit),
                   ),
                 ],
