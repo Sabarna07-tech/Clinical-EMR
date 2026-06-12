@@ -5,11 +5,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../services/backup_service.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/typography.dart';
-import '../widgets/common/chips.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/typography.dart';
+import 'package:clinic_ui_widgets/widgets/common/chips.dart';
 
 class BackupSettingsScreen extends StatefulWidget {
   const BackupSettingsScreen({super.key});

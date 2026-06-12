@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:clinic_emr/models/doctor.dart';
-import 'package:clinic_emr/models/clinic.dart';
-import 'package:clinic_emr/services/database_helper.dart';
+import 'package:clinic_domain/models/doctor.dart';
+import 'package:clinic_domain/models/clinic.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {

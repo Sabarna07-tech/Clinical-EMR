@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../models/patient.dart';
-import '../models/visit.dart';
+import 'package:clinic_domain/models/patient.dart';
+import 'package:clinic_domain/models/visit.dart';
 import '../providers/ai_provider.dart';
 import '../providers/auth_provider.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/pdf_service.dart';
 import '../services/settings_service.dart';
 import '../services/audit_service.dart';
@@ -17,11 +17,11 @@ import 'patient_monitoring_screen.dart';
 import 'patient_communication_screen.dart';
 import 'medication_history_screen.dart';
 import '../services/api_clinical_safety_service.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../theme/app_radius.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/typography.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/theme/app_radius.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/typography.dart';
 
 class PatientDetailsScreen extends StatefulWidget {
   final Patient patient;

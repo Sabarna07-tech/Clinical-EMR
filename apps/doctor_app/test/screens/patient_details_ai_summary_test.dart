@@ -1,5 +1,5 @@
 import 'package:clinic_domain/models/staff.dart';
-import 'package:clinic_emr/models/patient.dart';
+import 'package:clinic_domain/models/patient.dart';
 import 'package:clinic_emr/providers/auth_provider.dart';
 import 'package:clinic_emr/screens/patient_details_screen.dart';
 import 'package:flutter/material.dart';

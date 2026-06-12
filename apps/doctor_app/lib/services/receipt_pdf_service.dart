@@ -3,10 +3,10 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-import '../models/invoice.dart';
-import '../models/invoice_item.dart';
+import 'package:clinic_domain/models/invoice.dart';
+import 'package:clinic_domain/models/invoice_item.dart';
 import '../services/settings_service.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 
 class ReceiptPdfService {
   // ── Brand colors ──

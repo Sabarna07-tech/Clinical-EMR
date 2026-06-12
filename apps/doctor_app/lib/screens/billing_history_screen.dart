@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
-import '../models/invoice.dart';
-import '../models/payment.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_domain/models/invoice.dart';
+import 'package:clinic_domain/models/payment.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/settings_service.dart';
 import '../services/api_billing_repository.dart';
 import '../services/receipt_pdf_service.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/chips.dart';
-import '../widgets/common/inputs.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/chips.dart';
+import 'package:clinic_ui_widgets/widgets/common/inputs.dart';
 import 'daily_summary_screen.dart';
 
 class BillingHistoryScreen extends StatefulWidget {

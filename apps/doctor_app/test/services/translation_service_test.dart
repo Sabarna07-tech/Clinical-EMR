@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:clinic_emr/models/prescription_print_payload.dart';
+import 'package:clinic_domain/models/prescription_print_payload.dart';
 import 'package:clinic_emr/services/local_passthrough_translation_service.dart';
 
 void main() {

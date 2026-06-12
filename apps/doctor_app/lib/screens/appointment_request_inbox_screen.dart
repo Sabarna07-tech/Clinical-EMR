@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/appointment_provider.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/chips.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/chips.dart';
 
 class AppointmentRequestInboxScreen extends StatefulWidget {
   const AppointmentRequestInboxScreen({super.key});

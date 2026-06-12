@@ -1,7 +1,7 @@
 import 'dart:convert';
-import '../models/inbound_models.dart';
-import '../models/appointment.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_domain/models/inbound_models.dart';
+import 'package:clinic_domain/models/appointment.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/audit_service.dart';
 
 class InboundService {

@@ -1,7 +1,7 @@
 import 'dart:math';
-import '../models/appointment_request.dart';
-import '../models/appointment.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_domain/models/appointment_request.dart';
+import 'package:clinic_domain/models/appointment.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/audit_service.dart';
 
 class AppointmentRequestService {

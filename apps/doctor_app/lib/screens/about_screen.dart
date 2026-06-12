@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../services/demo_data_service.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../theme/app_radius.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/typography.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/theme/app_radius.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/typography.dart';
 
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});

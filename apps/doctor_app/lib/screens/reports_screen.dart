@@ -7,14 +7,14 @@ import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:printing/printing.dart';
 import 'package:image/image.dart' as img;
-import '../models/report.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_domain/models/report.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/ai_assist_service.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/chips.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/chips.dart';
 
 
 class ReportsScreen extends StatefulWidget {

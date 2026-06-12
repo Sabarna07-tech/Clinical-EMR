@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
-import '../models/contract_models.dart';
+import 'package:clinic_domain/models/contract_models.dart';
 import '../services/import_adapter_service.dart';
 import '../services/audit_service.dart';
 

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:clinic_emr/models/contract_models.dart';
+import 'package:clinic_domain/models/contract_models.dart';
 import 'package:clinic_emr/services/import_adapter_service.dart';
 
 void main() {

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
-import '../models/ai_assist_models.dart';
+import 'package:clinic_domain/models/ai_assist_models.dart';
 import '../services/settings_service.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import 'gemini_clinical_service.dart';
 import 'package:intl/intl.dart';
 

@@ -10,7 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import 'database_helper.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 
 class BackupService {
   static const _storage = FlutterSecureStorage();

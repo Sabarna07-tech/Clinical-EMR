@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import '../models/patient.dart';
-import '../models/patient_preferences.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_domain/models/patient.dart';
+import 'package:clinic_domain/models/patient_preferences.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/audit_service.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/typography.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/typography.dart';
 class EditPatientScreen extends StatefulWidget {
   final Patient patient;
 

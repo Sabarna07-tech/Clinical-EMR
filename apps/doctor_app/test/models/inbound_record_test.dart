@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:clinic_emr/models/inbound_record.dart';
+import 'package:clinic_domain/models/inbound_record.dart';
 
 void main() {
   setUpAll(() {

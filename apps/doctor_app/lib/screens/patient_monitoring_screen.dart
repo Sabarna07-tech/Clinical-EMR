@@ -1,23 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:convert';
-import '../models/patient_vital.dart';
-import '../models/blood_glucose_log.dart';
-import '../models/insulin_log.dart';
-import '../models/health_reminder.dart';
-import '../models/ai_assist_models.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_domain/models/patient_vital.dart';
+import 'package:clinic_domain/models/blood_glucose_log.dart';
+import 'package:clinic_domain/models/insulin_log.dart';
+import 'package:clinic_domain/models/health_reminder.dart';
+import 'package:clinic_domain/models/ai_assist_models.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/audit_service.dart';
 import '../services/ai_assist_service.dart';
 import '../services/settings_service.dart';
 import '../services/api_reminder_repository.dart';
-import '../utils/health_monitoring_rules.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../theme/app_radius.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/chips.dart';
+import 'package:clinic_ui_widgets/utils/health_monitoring_rules.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/theme/app_radius.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/chips.dart';
 
 class PatientMonitoringScreen extends StatefulWidget {
   final String patientId;

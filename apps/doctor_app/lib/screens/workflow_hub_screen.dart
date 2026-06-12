@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/appointment_provider.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import 'appointments_screen.dart';
 import 'record_intake_center_screen.dart';
 import 'follow_up_due_screen.dart';
 import 'daily_summary_screen.dart';
 import 'slot_management_screen.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/chips.dart';
-import '../widgets/common/typography.dart';
-import '../widgets/common/animated_entrance.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/chips.dart';
+import 'package:clinic_ui_widgets/widgets/common/typography.dart';
+import 'package:clinic_ui_widgets/widgets/common/animated_entrance.dart';
 
 class WorkflowHubScreen extends StatefulWidget {
   const WorkflowHubScreen({super.key});

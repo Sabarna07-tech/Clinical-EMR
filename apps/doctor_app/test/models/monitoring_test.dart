@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:clinic_emr/models/patient_vital.dart';
-import 'package:clinic_emr/models/blood_glucose_log.dart';
-import 'package:clinic_emr/models/bmi_log.dart';
-import 'package:clinic_emr/models/insulin_log.dart';
-import 'package:clinic_emr/models/health_reminder.dart';
-import 'package:clinic_emr/utils/health_monitoring_rules.dart';
+import 'package:clinic_domain/models/patient_vital.dart';
+import 'package:clinic_domain/models/blood_glucose_log.dart';
+import 'package:clinic_domain/models/bmi_log.dart';
+import 'package:clinic_domain/models/insulin_log.dart';
+import 'package:clinic_domain/models/health_reminder.dart';
+import 'package:clinic_ui_widgets/utils/health_monitoring_rules.dart';
 
 void main() {
   setUpAll(() {

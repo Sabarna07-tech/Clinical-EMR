@@ -1,4 +1,4 @@
-import '../models/prescription_print_payload.dart';
+import 'package:clinic_domain/models/prescription_print_payload.dart';
 
 /// Clean interface for translating clinic payloads off-main-thread.
 abstract class TranslationService {

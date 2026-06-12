@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
-import '../models/patient.dart';
+import 'package:clinic_domain/models/patient.dart';
 import '../services/clinic_provider.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/typography.dart';
-import '../widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/typography.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
 
 class AddPatientScreen extends StatefulWidget {
   const AddPatientScreen({super.key});

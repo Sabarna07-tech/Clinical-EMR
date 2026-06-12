@@ -1,4 +1,4 @@
-import '../models/prescription_print_payload.dart';
+import 'package:clinic_domain/models/prescription_print_payload.dart';
 import 'translation_service.dart';
 
 /// The default baseline offline Translation service.

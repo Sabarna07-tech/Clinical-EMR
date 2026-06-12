@@ -4,8 +4,8 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../screens/pin_lock_screen.dart';
 import '../services/security_service.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
 
 class StaffLoginScreen extends StatefulWidget {
   const StaffLoginScreen({

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
-import '../models/patient_communication.dart';
-import '../models/reminder_template.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_domain/models/patient_communication.dart';
+import 'package:clinic_domain/models/reminder_template.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/settings_service.dart';
 import '../services/ai_assist_service.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/typography.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/typography.dart';
 
 class PatientCommunicationScreen extends StatefulWidget {
   final String patientId;

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../models/patient.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_domain/models/patient.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/settings_service.dart';
 
 class ClinicProvider with ChangeNotifier {

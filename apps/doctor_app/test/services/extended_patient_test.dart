@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:clinic_emr/models/patient.dart';
-import 'package:clinic_emr/models/patient_preferences.dart';
+import 'package:clinic_domain/models/patient.dart';
+import 'package:clinic_domain/models/patient_preferences.dart';
 
 void main() {
   setUpAll(() {

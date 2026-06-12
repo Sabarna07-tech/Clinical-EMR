@@ -1,12 +1,12 @@
 import 'dart:math';
-import '../models/patient.dart';
-import '../models/visit.dart';
-import '../models/medicine.dart';
-import '../models/appointment.dart';
-import '../models/invoice.dart';
-import '../models/invoice_item.dart';
-import '../models/payment.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_domain/models/patient.dart';
+import 'package:clinic_domain/models/visit.dart';
+import 'package:clinic_domain/models/medicine.dart';
+import 'package:clinic_domain/models/appointment.dart';
+import 'package:clinic_domain/models/invoice.dart';
+import 'package:clinic_domain/models/invoice_item.dart';
+import 'package:clinic_domain/models/payment.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/audit_service.dart';
 
 class DemoDataService {

@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:clinic_domain/models/appointment.dart';
 import 'package:provider/provider.dart';
 import '../providers/appointment_provider.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/chips.dart';
-import '../widgets/common/inputs.dart';
-import '../widgets/common/animated_entrance.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/chips.dart';
+import 'package:clinic_ui_widgets/widgets/common/inputs.dart';
+import 'package:clinic_ui_widgets/widgets/common/animated_entrance.dart';
+import '../services/api_telehealth_service.dart';
+import 'telehealth_screen.dart';
 
 class AppointmentsScreen extends StatefulWidget {
   const AppointmentsScreen({super.key});
@@ -125,6 +127,32 @@ class _AppointmentsScreenState extends State<AppointmentsScreen>
       });
       _loadAppointments();
     }
+  }
+
+  Future<void> _startTeleconsult(Appointment appointment) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final telehealthService = ApiTelehealthService();
+
+    final session = await telehealthService.createSession(
+      patientId: appointment.patientId,
+      appointmentId: appointment.id,
+    );
+    if (session == null || session['id'] == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not start teleconsult session.')),
+      );
+      return;
+    }
+
+    final sessionId = session['id'].toString();
+    await telehealthService.startSession(sessionId);
+    if (!mounted) return;
+    await navigator.push(
+      MaterialPageRoute(
+        builder: (_) => TelehealthScreen(sessionId: sessionId, isCaller: true),
+      ),
+    );
   }
 
   Future<void> _updateStatus(Appointment appointment, String newStatus) async {
@@ -268,6 +296,14 @@ class _AppointmentsScreenState extends State<AppointmentsScreen>
                                   text: 'Reject',
                                   foregroundColor: AppColors.error,
                                   sideColor: AppColors.errorBg,
+                                ),
+                              if (appointment.status == 'booked' ||
+                                  appointment.status == 'approved' ||
+                                  appointment.status == 'arrived')
+                                SecondaryButton(
+                                  onPressed: () =>
+                                      _startTeleconsult(appointment),
+                                  text: 'Start Teleconsult',
                                 ),
                             ],
                           ),

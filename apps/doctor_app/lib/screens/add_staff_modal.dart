@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
 
 class AddStaffDraft {
   const AddStaffDraft({

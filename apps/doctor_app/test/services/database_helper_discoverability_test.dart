@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:clinic_emr/models/doctor.dart';
-import 'package:clinic_emr/models/clinic.dart';
+import 'package:clinic_domain/models/doctor.dart';
+import 'package:clinic_domain/models/clinic.dart';
 import 'dart:convert';
 
 void main() {

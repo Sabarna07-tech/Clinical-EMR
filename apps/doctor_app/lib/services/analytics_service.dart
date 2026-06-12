@@ -1,4 +1,4 @@
-import '../services/database_helper.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 
 class AnalyticsService {
   static final _db = DatabaseHelper.instance;

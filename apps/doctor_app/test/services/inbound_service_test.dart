@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:clinic_emr/services/database_helper.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import 'package:clinic_emr/services/inbound_service.dart';
-import 'package:clinic_emr/models/inbound_models.dart';
-import 'package:clinic_emr/models/patient.dart';
+import 'package:clinic_domain/models/inbound_models.dart';
+import 'package:clinic_domain/models/patient.dart';
 
 import 'package:path/path.dart';
 

@@ -7,8 +7,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart'
 
 import '../core/api_config.dart';
 import '../core/logger.dart';
-import '../models/medicine.dart';
-import '../models/visit.dart';
+import 'package:clinic_domain/models/medicine.dart';
+import 'package:clinic_domain/models/visit.dart';
 
 class ApiVisitRepository {
   ApiVisitRepository({http.Client? client}) : _client = client ?? http.Client();

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import '../models/invoice.dart';
-import '../services/database_helper.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../theme/app_radius.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/chips.dart';
-import '../widgets/common/typography.dart';
+import 'package:clinic_domain/models/invoice.dart';
+import 'package:clinic_local_cache/database_helper.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/theme/app_radius.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/chips.dart';
+import 'package:clinic_ui_widgets/widgets/common/typography.dart';
 
 class DailySummaryScreen extends StatefulWidget {
   const DailySummaryScreen({super.key});

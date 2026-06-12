@@ -1,8 +1,8 @@
 import 'dart:convert';
-import '../models/contract_models.dart';
-import '../models/patient.dart';
-import '../models/patient_vital.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_domain/models/contract_models.dart';
+import 'package:clinic_domain/models/patient.dart';
+import 'package:clinic_domain/models/patient_vital.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/audit_service.dart';
 
 /// Import Adapter Layer (Phase 29)

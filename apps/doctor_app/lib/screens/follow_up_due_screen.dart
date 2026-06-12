@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import '../services/analytics_service.dart';
 import 'patient_details_screen.dart';
-import '../services/database_helper.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/cards.dart';
+import 'package:clinic_local_cache/database_helper.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
 
 class FollowUpDueScreen extends StatefulWidget {
   const FollowUpDueScreen({super.key});

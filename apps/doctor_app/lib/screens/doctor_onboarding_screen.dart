@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../models/specialization_master.dart';
+import 'package:clinic_domain/models/specialization_master.dart';
 import '../providers/auth_provider.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/typography.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/typography.dart';
 import 'home_screen.dart';
 
 class DoctorOnboardingScreen extends StatefulWidget {

@@ -15,7 +15,7 @@ import 'services/security_service.dart';
 import 'services/backup_service.dart';
 import 'screens/pin_lock_screen.dart';
 import 'screens/welcome_screen.dart';
-import 'theme/app_theme.dart';
+import 'package:clinic_ui_widgets/theme/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();

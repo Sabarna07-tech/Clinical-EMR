@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
-import '../models/prescription_print_payload.dart';
+import 'package:clinic_domain/models/prescription_print_payload.dart';
 import 'translation_service.dart';
 import 'settings_service.dart';
 

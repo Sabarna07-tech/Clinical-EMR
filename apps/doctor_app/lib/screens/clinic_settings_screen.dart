@@ -5,20 +5,20 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import '../services/settings_service.dart';
-import '../services/database_helper.dart';
-import '../models/doctor.dart';
-import '../models/clinic.dart';
-import '../models/specialization_master.dart';
+import 'package:clinic_local_cache/database_helper.dart';
+import 'package:clinic_domain/models/doctor.dart';
+import 'package:clinic_domain/models/clinic.dart';
+import 'package:clinic_domain/models/specialization_master.dart';
 import '../services/audit_service.dart';
 import '../services/clinic_provider.dart';
 import 'package:provider/provider.dart';
 import '../screens/doctor_discoverability_screen.dart';
 import '../screens/slot_management_screen.dart';
 import '../screens/local_integration_simulator_screen.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/typography.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/typography.dart';
 
 class ClinicSettingsScreen extends StatefulWidget {
   const ClinicSettingsScreen({super.key});

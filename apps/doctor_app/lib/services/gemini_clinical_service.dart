@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
-import '../models/ai_assist_models.dart';
+import 'package:clinic_domain/models/ai_assist_models.dart';
 import 'settings_service.dart';
 
 class GeminiClinicalService {

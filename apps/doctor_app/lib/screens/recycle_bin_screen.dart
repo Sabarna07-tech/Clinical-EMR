@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
-import '../models/patient.dart';
-import '../models/visit.dart';
-import '../models/invoice.dart';
-import '../models/report.dart';
-import '../models/appointment.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_domain/models/patient.dart';
+import 'package:clinic_domain/models/visit.dart';
+import 'package:clinic_domain/models/invoice.dart';
+import 'package:clinic_domain/models/report.dart';
+import 'package:clinic_domain/models/appointment.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/audit_service.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
 
 class RecycleBinScreen extends StatefulWidget {
   const RecycleBinScreen({super.key});

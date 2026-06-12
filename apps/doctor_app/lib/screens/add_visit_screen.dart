@@ -2,27 +2,30 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/visit.dart';
-import '../models/medicine.dart';
-import '../models/diagnosis_template.dart';
+import 'package:clinic_domain/models/visit.dart';
+import 'package:clinic_domain/models/medicine.dart';
+import 'package:clinic_domain/models/diagnosis_template.dart';
 import '../providers/auth_provider.dart';
 import '../providers/prescription_language_provider.dart';
 import '../utils/prescription_translator.dart';
 import '../utils/dose_calculator.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+import '../services/api_ai_repository.dart';
 import '../services/api_medicine_repository.dart';
 import '../services/api_visit_repository.dart';
 import '../services/api_diagnoses_service.dart';
 import '../services/api_clinical_safety_service.dart';
-import '../services/database_helper.dart';
+import 'package:clinic_local_cache/database_helper.dart';
 import '../services/ai_assist_service.dart';
 import '../services/settings_service.dart';
 import '../services/api_prescription_repository.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
-import '../theme/app_radius.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/typography.dart';
-import '../widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/theme/app_radius.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/typography.dart';
+import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
 import 'create_invoice_screen.dart';
 
 class AddVisitScreen extends StatefulWidget {
@@ -51,6 +54,14 @@ class _AddVisitScreenState extends State<AddVisitScreen>
 
   final _dictationController = TextEditingController();
   bool _isParsing = false;
+
+  final AudioRecorder _audioRecorder = AudioRecorder();
+  final ApiAiRepository _aiRepository = ApiAiRepository();
+  bool _isRecording = false;
+  bool _isScribing = false;
+
+  List<Map<String, dynamic>> _inlineSafetyWarnings = const [];
+  bool _isCheckingSafetyInline = false;
 
   final List<Medicine> _medicines = [];
   List<DiagnosisTemplate> _availableTemplates = [];
@@ -138,8 +149,131 @@ class _AddVisitScreenState extends State<AddVisitScreen>
     _adviceFocus.dispose();
     _investigationFocus.dispose();
     _dictationController.dispose();
+    _audioRecorder.dispose();
     _tabController.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleScribeRecording() async {
+    if (_isRecording) {
+      final path = await _audioRecorder.stop();
+      setState(() => _isRecording = false);
+      if (path != null) {
+        await _runScribe(path);
+      }
+      return;
+    }
+
+    if (!await _audioRecorder.hasPermission()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Microphone permission is required.')),
+        );
+      }
+      return;
+    }
+
+    final directory = await getTemporaryDirectory();
+    final filePath =
+        '${directory.path}/scribe_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    await _audioRecorder.start(
+      const RecordConfig(encoder: AudioEncoder.aacLc),
+      path: filePath,
+    );
+    if (mounted) {
+      setState(() => _isRecording = true);
+    }
+  }
+
+  Future<void> _runScribe(String audioPath) async {
+    setState(() => _isScribing = true);
+    try {
+      final note = await _aiRepository.scribeEncounter(audioPath);
+      if (!mounted) return;
+
+      setState(() {
+        final chiefComplaint = (note['chief_complaint'] ?? '').toString();
+        final hpi = (note['history_of_present_illness'] ?? '').toString();
+        final symptoms = [
+          chiefComplaint,
+          hpi,
+        ].where((part) => part.isNotEmpty).join('\n');
+        if (symptoms.isNotEmpty) {
+          _symptomsController.text = symptoms;
+        }
+
+        final diagnosis = (note['diagnosis'] ?? '').toString();
+        if (diagnosis.isNotEmpty) {
+          _diagnosisController.text = diagnosis;
+        }
+
+        final advice = note['advice'];
+        if (advice is List && advice.isNotEmpty) {
+          _adviceController.text = advice.map((a) => a.toString()).join('\n');
+        }
+
+        final investigations = note['investigations'];
+        if (investigations is List && investigations.isNotEmpty) {
+          _investigationController.text =
+              investigations.map((i) => i.toString()).join(', ');
+        }
+
+        final examFindings = (note['examination_findings'] ?? '').toString();
+        final followUp = (note['follow_up'] ?? '').toString();
+        final notes = [
+          if (examFindings.isNotEmpty) 'Exam: $examFindings',
+          if (followUp.isNotEmpty) 'Follow Up: $followUp',
+        ].join('\n');
+        if (notes.isNotEmpty) {
+          _notesController.text = notes;
+        }
+
+        final prescriptions = note['prescriptions'];
+        if (prescriptions is List) {
+          for (final raw in prescriptions) {
+            if (raw is! Map) continue;
+            final name = (raw['medicine_name'] ?? '').toString();
+            if (name.isEmpty) continue;
+            _medicines.add(
+              Medicine(
+                visitId: 'draft-visit',
+                medicineName: name,
+                dosage: (raw['dosage'] ?? '').toString(),
+                frequency: (raw['frequency'] ?? '').toString(),
+                duration: (raw['duration'] ?? '').toString(),
+                instructions: (raw['instructions'] ?? '').toString(),
+              ),
+            );
+          }
+        }
+
+        final transcript = (note['transcript'] ?? '').toString();
+        if (transcript.isNotEmpty) {
+          _dictationController.text = transcript;
+        }
+      });
+
+      _saveDraft();
+      _runInlineSafetyCheck();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Scribe complete. Form populated — please review.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Scribe failed: $e')));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isScribing = false);
+      }
+    }
   }
 
   Future<void> _handleSmartParse() async {
@@ -225,6 +359,7 @@ class _AddVisitScreenState extends State<AddVisitScreen>
       });
 
       _saveDraft();
+      _runInlineSafetyCheck();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -241,6 +376,141 @@ class _AddVisitScreenState extends State<AddVisitScreen>
         ).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
+  }
+
+  /// Runs a silent drug-drug / drug-allergy check whenever the medicine
+  /// list changes and surfaces results in an inline warning banner.
+  Future<void> _runInlineSafetyCheck() async {
+    if (_medicines.isEmpty) {
+      if (mounted) {
+        setState(() => _inlineSafetyWarnings = const []);
+      }
+      return;
+    }
+
+    setState(() => _isCheckingSafetyInline = true);
+    try {
+      final medsPayload = _medicines
+          .map(
+            (m) => {
+              'medicine_name': m.medicineName,
+              'composition': m.medicineName,
+              'dosage': m.dosage,
+              'frequency': m.frequency,
+            },
+          )
+          .toList();
+
+      final result = await _safetyService.checkPrescriptionSafety(
+        patientId: widget.patientId,
+        medicines: medsPayload,
+      );
+
+      if (!mounted) return;
+      final warnings = result['warnings'];
+      setState(() {
+        _inlineSafetyWarnings = warnings is List
+            ? warnings
+                  .whereType<Map>()
+                  .map((w) => Map<String, dynamic>.from(w))
+                  .toList()
+            : const [];
+      });
+    } catch (_) {
+      // Offline or backend unavailable — fail open without blocking workflow.
+      if (mounted) {
+        setState(() => _inlineSafetyWarnings = const []);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isCheckingSafetyInline = false);
+      }
+    }
+  }
+
+  Color _severityColor(String severity) {
+    switch (severity.toLowerCase()) {
+      case 'severe':
+      case 'high':
+        return AppColors.error;
+      case 'moderate':
+        return Colors.orange;
+      default:
+        return Colors.amber.shade700;
+    }
+  }
+
+  Widget _buildSafetyBanner() {
+    if (_isCheckingSafetyInline) {
+      return const Padding(
+        padding: EdgeInsets.only(bottom: AppSpacing.sm),
+        child: LinearProgressIndicator(minHeight: 2),
+      );
+    }
+    if (_inlineSafetyWarnings.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: DashboardCard(
+        color: AppColors.error.withValues(alpha: 0.06),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.warning_amber, color: AppColors.error),
+                SizedBox(width: AppSpacing.sm),
+                Text(
+                  'Clinical Safety Alerts',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.error,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            ..._inlineSafetyWarnings.map((warning) {
+              final severity = (warning['severity'] ?? 'mild').toString();
+              final message =
+                  (warning['message'] ?? warning['description'] ?? '')
+                      .toString();
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _severityColor(severity).withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        severity.toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: _severityColor(severity),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: Text(message)),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _checkSafety() async {
@@ -375,6 +645,7 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                     }
                   });
                   _saveDraft();
+                  _runInlineSafetyCheck();
                   if (mounted) {
                     messenger.showSnackBar(
                       const SnackBar(
@@ -506,26 +777,58 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: _isParsing
-                      ? const SizedBox(
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (_isScribing)
+                      const Padding(
+                        padding: EdgeInsets.only(right: AppSpacing.sm),
+                        child: SizedBox(
                           width: 24,
                           height: 24,
                           child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : ElevatedButton.icon(
-                          onPressed: _handleSmartParse,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.purple,
-                            foregroundColor: AppColors.surface,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppRadius.mdBorder,
-                            ),
-                          ),
-                          icon: const Icon(Icons.flash_on, size: 18),
-                          label: const Text('Parse into Form'),
                         ),
+                      )
+                    else
+                      OutlinedButton.icon(
+                        onPressed: _toggleScribeRecording,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor:
+                              _isRecording ? AppColors.surface : Colors.purple,
+                          backgroundColor:
+                              _isRecording ? Colors.red : null,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: AppRadius.mdBorder,
+                          ),
+                        ),
+                        icon: Icon(
+                          _isRecording ? Icons.stop : Icons.mic,
+                          size: 18,
+                        ),
+                        label: Text(
+                          _isRecording ? 'Stop & Scribe' : 'Scribe Encounter',
+                        ),
+                      ),
+                    const SizedBox(width: AppSpacing.sm),
+                    _isParsing
+                        ? const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : ElevatedButton.icon(
+                            onPressed: _handleSmartParse,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.purple,
+                              foregroundColor: AppColors.surface,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: AppRadius.mdBorder,
+                              ),
+                            ),
+                            icon: const Icon(Icons.flash_on, size: 18),
+                            label: const Text('Parse into Form'),
+                          ),
+                  ],
                 ),
               ],
             ),
@@ -713,6 +1016,7 @@ class _AddVisitScreenState extends State<AddVisitScreen>
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
+          _buildSafetyBanner(),
           // Language toggle for prescription display
           Consumer<PrescriptionLanguageProvider>(
             builder: (context, langProvider, _) {
@@ -824,6 +1128,7 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                                   setState(() {
                                     _medicines.removeAt(index);
                                   });
+                                  _runInlineSafetyCheck();
                                 },
                               ),
                             ),
@@ -1438,6 +1743,7 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                         );
                       });
                       _saveDraft();
+                      _runInlineSafetyCheck();
                       Navigator.pop(context);
                     }
                   },

@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:clinic_emr/models/patient.dart';
-import 'package:clinic_emr/models/visit.dart';
-import 'package:clinic_emr/models/medicine.dart';
-import 'package:clinic_emr/models/report.dart';
-import 'package:clinic_emr/models/audit_log.dart';
-import 'package:clinic_emr/models/invoice.dart';
-import 'package:clinic_emr/models/appointment.dart';
+import 'package:clinic_domain/models/patient.dart';
+import 'package:clinic_domain/models/visit.dart';
+import 'package:clinic_domain/models/medicine.dart';
+import 'package:clinic_domain/models/report.dart';
+import 'package:clinic_domain/models/audit_log.dart';
+import 'package:clinic_domain/models/invoice.dart';
+import 'package:clinic_domain/models/appointment.dart';
 
 void main() {
   group('Patient Model', () {

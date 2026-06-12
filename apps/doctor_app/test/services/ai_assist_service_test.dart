@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:clinic_emr/models/ai_assist_models.dart';
+import 'package:clinic_domain/models/ai_assist_models.dart';
 import 'package:clinic_emr/services/ai_assist_service.dart';
 import 'package:clinic_emr/services/gemini_clinical_service.dart';
 
