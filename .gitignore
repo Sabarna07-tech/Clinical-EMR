@@ -44,3 +44,11 @@ app.*.map.json
 
 # Local secrets
 backend/api/.env
+
+# SQLite dev databases
+*.db
+*.db-shm
+*.db-wal
+
+# Kotlin build cache (Android)
+**/.kotlin/
