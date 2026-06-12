@@ -4,6 +4,9 @@ import 'package:clinic_ui_widgets/theme/app_radius.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
 import 'package:clinic_ui_widgets/widgets/common/cards.dart';
 import 'package:flutter/material.dart';
+
+import '../services/api_telehealth_service.dart';
+import 'telehealth_screen.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/patient_dashboard_provider.dart';
@@ -132,6 +135,17 @@ class _AppointmentCard extends StatelessWidget {
               Text(_formatTime(appointment.appointmentTime)),
             ],
           ),
+          if (appointment.status.toLowerCase() == 'booked') ...[
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => _joinTeleconsult(context, appointment),
+                icon: const Icon(Icons.videocam, size: 18),
+                label: const Text('Join video call'),
+              ),
+            ),
+          ],
           if (allowCancel && appointment.status.toLowerCase() == 'booked') ...[
             const SizedBox(height: AppSpacing.sm),
             Align(
@@ -236,6 +250,42 @@ class _AppointmentCard extends StatelessWidget {
     return '$normalizedHour:$normalizedMinute $period';
   }
 }
+
+  Future<void> _joinTeleconsult(
+    BuildContext context,
+    Appointment appointment,
+  ) async {
+    final appointmentId = appointment.id;
+    if (appointmentId == null || appointmentId.isEmpty) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final session =
+        await ApiTelehealthService().getSessionByAppointment(appointmentId);
+
+    if (session == null || session['id'] == null) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('No video session yet. The doctor starts the call.'),
+        ),
+      );
+      return;
+    }
+
+    if (session['status'] == 'completed') {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('This consultation has ended.')),
+      );
+      return;
+    }
+
+    await navigator.push(
+      MaterialPageRoute(
+        builder: (_) => TelehealthScreen(sessionId: session['id'].toString()),
+      ),
+    );
+  }
+
 
 class _StatusChip extends StatelessWidget {
   const _StatusChip({required this.status});

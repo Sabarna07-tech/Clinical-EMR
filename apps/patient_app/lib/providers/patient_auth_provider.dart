@@ -33,6 +33,7 @@ class PatientAuthProvider extends ChangeNotifier {
 
   Patient? _currentUser;
   String? _currentPatientId;
+  String? _primaryPatientId;
   bool _isLoading = false;
   bool _isHydrated = false;
   String? _errorMessage;
@@ -42,6 +43,11 @@ class PatientAuthProvider extends ChangeNotifier {
 
   Patient? get currentUser => _currentUser;
   String? get currentPatientId => _currentPatientId;
+  String? get primaryPatientId => _primaryPatientId;
+  bool get isViewingProxyProfile =>
+      _primaryPatientId != null &&
+      _currentPatientId != null &&
+      _primaryPatientId != _currentPatientId;
   bool get isLoading => _isLoading;
   bool get isHydrated => _isHydrated;
   String? get errorMessage => _errorMessage;
@@ -171,6 +177,7 @@ class PatientAuthProvider extends ChangeNotifier {
       }
 
       _currentPatientId = authResult.patientId;
+      _primaryPatientId = authResult.patientId;
       _currentUser = authResult.patient;
       _otpRequested = false;
       _pendingPhone = null;
@@ -214,6 +221,33 @@ class PatientAuthProvider extends ChangeNotifier {
 
   Future<bool> login(String phone) => requestOtp(phone);
 
+  /// Switches the active profile to a linked family/proxy member
+  /// (or back to the primary account). The dashboard reloads because
+  /// the root widget watches [currentPatientId].
+  Future<void> switchActiveProfile(String patientId) async {
+    final normalizedId = patientId.trim();
+    if (normalizedId.isEmpty || normalizedId == _currentPatientId) {
+      return;
+    }
+
+    _currentPatientId = normalizedId;
+    _repository.updateSessionContext(patientId: normalizedId);
+
+    try {
+      _currentUser = await _repository.getPatientProfile(normalizedId);
+    } catch (_) {}
+
+    AppLogger.i('AuthProvider: switched active profile to $normalizedId');
+    notifyListeners();
+  }
+
+  Future<void> switchBackToPrimaryProfile() async {
+    final primaryId = _primaryPatientId;
+    if (primaryId != null && primaryId.isNotEmpty) {
+      await switchActiveProfile(primaryId);
+    }
+  }
+
   void resetOtpFlow() {
     _otpRequested = false;
     _registrationRequired = false;
@@ -233,6 +267,7 @@ class PatientAuthProvider extends ChangeNotifier {
     );
     _currentUser = null;
     _currentPatientId = null;
+    _primaryPatientId = null;
     _otpRequested = false;
     _registrationRequired = false;
     _pendingPhone = null;
@@ -253,6 +288,7 @@ class PatientAuthProvider extends ChangeNotifier {
 
       if (persistedPatientId != null && persistedPatientId.trim().isNotEmpty) {
         _currentPatientId = persistedPatientId.trim();
+        _primaryPatientId = _currentPatientId;
         _repository.updateSessionContext(patientId: _currentPatientId);
 
         try {

@@ -104,6 +104,32 @@ class MockPatientRepository {
     ),
   ];
 
+  final List<Patient> _familyMembers = [];
+
+  Future<List<Patient>> getFamilyMembers({String? patientId}) async {
+    return List<Patient>.unmodifiable(_familyMembers);
+  }
+
+  Future<bool> addFamilyMember({
+    required String name,
+    required String phone,
+    required String relationshipType,
+  }) async {
+    _familyMembers.add(
+      Patient(
+        patientId: 'family-${_familyMembers.length + 1}',
+        name: name,
+        age: 0,
+        sex: '',
+        phone: phone,
+        address: '',
+        createdAt: DateTime.now().toIso8601String(),
+        profileSource: 'future_patient_app',
+      ),
+    );
+    return true;
+  }
+
   Future<Patient> getCurrentPatient() async {
     return getCurrentPatientProfile();
   }

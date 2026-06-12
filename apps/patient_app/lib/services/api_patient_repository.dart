@@ -69,6 +69,80 @@ class ApiPatientRepository extends MockPatientRepository {
   }
 
   @override
+  Future<List<Patient>> getFamilyMembers({String? patientId}) async {
+    final resolvedPatientId = patientId ?? _activePatientId;
+    if (resolvedPatientId == _fallbackPatientId) return const <Patient>[];
+
+    final uri = Uri.parse(
+      '${ApiConfig.getBaseUrl()}/v1/patients/$resolvedPatientId/family',
+    ).replace(queryParameters: {'clinic_id': _activeClinicId});
+
+    try {
+      final response = await _client.get(uri, headers: await _buildHeaders());
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return const <Patient>[];
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! List) {
+        return const <Patient>[];
+      }
+
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(_toFamilyPatient)
+          .toList(growable: false);
+    } catch (_) {
+      return const <Patient>[];
+    }
+  }
+
+  @override
+  Future<bool> addFamilyMember({
+    required String name,
+    required String phone,
+    required String relationshipType,
+  }) async {
+    final patientId = _activePatientId;
+    if (patientId == _fallbackPatientId) return false;
+
+    final uri = Uri.parse(
+      '${ApiConfig.getBaseUrl()}/v1/patients/$patientId/family',
+    ).replace(queryParameters: {'clinic_id': _activeClinicId});
+
+    try {
+      final response = await _client.post(
+        uri,
+        headers: await _buildHeaders(),
+        body: jsonEncode({
+          'name': name,
+          'phone': phone,
+          'relationship_type': relationshipType,
+        }),
+      );
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Patient _toFamilyPatient(Map<String, dynamic> map) {
+    return Patient(
+      patientId: _toId(map['id']),
+      name: _toString(map['name'], fallback: 'Family Member'),
+      age: _toInt(map['age'], fallback: 0),
+      sex: _toString(map['sex']),
+      phone: _toString(map['phone']),
+      address: _toString(map['address']),
+      createdAt: _toString(
+        map['created_at'],
+        fallback: DateTime.now().toIso8601String(),
+      ),
+      profileSource: 'future_patient_app',
+    );
+  }
+
+  @override
   Future<Patient> getCurrentPatient() async {
     return getCurrentPatientProfile();
   }

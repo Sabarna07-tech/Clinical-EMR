@@ -22,6 +22,9 @@ dependencies:
   clinic_ui_widgets:
     path: ../../packages/ui_widgets
   flutter_secure_storage: ^10.3.0
+  flutter_webrtc: ^1.2.0
+  web_socket_channel: ^3.0.1
+  flutter_stripe: ^12.0.2
   flutter_dotenv: ^6.0.1
 
 dev_dependencies:
