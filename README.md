@@ -1,17 +1,298 @@
-# clinic_emr
+# PulseDesk — Clinical EMR Monorepo
 
-A new Flutter project.
+A full-stack clinic management platform: a FastAPI backend with async PostgreSQL, plus three Flutter apps (doctor, patient, admin) built on shared Dart packages.
 
-## Getting Started
+| App / Service | Purpose |
+| --- | --- |
+| `apps/doctor_app` | Doctor-facing EMR: visits, prescriptions, AI ambient scribe, drug-safety checks, telehealth (caller) |
+| `apps/patient_app` | Patient companion: OTP login, appointment booking, vitals, records, family/proxy accounts, telehealth (callee), Stripe self-pay |
+| `apps/admin_app` | Hospital admin console: dashboard, master data, staff, departments, attendance, compliance (PHI access logs), audit console |
+| `backend/api` | FastAPI REST + WebSocket API (async SQLAlchemy, Alembic, JWT, rate limiting) |
+| `backend/ai-service` | Standalone AI proxy microservice (optional) |
 
-This project is a starting point for a Flutter application.
+## Repository layout
 
-A few resources to get you started if this is your first Flutter project:
+```
+clinic_emr/
+├── apps/
+│   ├── doctor_app/          # Flutter EMR app (171 tests)
+│   ├── patient_app/         # Flutter patient app (11 tests)
+│   └── admin_app/           # Flutter admin console
+├── packages/
+│   ├── domain/              # clinic_domain — shared Dart models
+│   ├── local_cache/         # clinic_local_cache — SQLite wrapper (schema v19)
+│   └── ui_widgets/          # clinic_ui_widgets — shared theme & widgets
+├── backend/
+│   ├── api/                 # FastAPI app (src/, alembic/, tests/)
+│   └── ai-service/          # AI proxy microservice
+├── docs/
+│   └── IMPLEMENTATION_STATUS.md   # Detailed status of the 9-step master plan
+├── .github/workflows/       # flutter.yml + backend.yml CI
+└── docker-compose.yml       # API + PostgreSQL 15
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Feature highlights
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- **Async backend** — SQLAlchemy 2.x async engine (`asyncpg` for Postgres, `aiosqlite` for local dev), async Alembic migrations. `DATABASE_URL` is auto-coerced (`postgresql://` → `postgresql+asyncpg://`, `sqlite:///` → `sqlite+aiosqlite:///`).
+- **AI ambient scribe** — `POST /v1/ai/scribe` accepts recorded encounter audio, runs Gemini multimodal, and returns a structured SOAP note that auto-fills the doctor's visit screen.
+- **Drug safety / CDSS** — `/v1/safety/check-prescription` plus an automatic inline severity-coded warning banner in the doctor visit screen on every medicine change.
+- **Telehealth** — WebRTC video calls (`flutter_webrtc` + Google STUN) with an in-process WebSocket signaling relay at `/v1/teleconsult/{session_id}/signal?token=JWT`. Doctor is the caller, patient the callee.
+- **Self-pay** — `POST /v1/invoices/{id}/pay-intent` creates a Stripe PaymentIntent; the patient app presents the Stripe payment sheet; a signature-verified webhook reconciles paid amounts.
+- **Family / proxy accounts** — `GET/POST /v1/patients/{id}/family` and in-app profile switching.
+- **Security** — global rate limiting (slowapi), strict `10/minute` limits on OTP/login/registration, PHI access logging on `GET /v1/patients/{id}` (visible in the admin Compliance screen), phone-number masking in logs, JWT in `FlutterSecureStorage`.
+
+See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the per-step breakdown and known deferrals.
+
+## Prerequisites
+
+| Tool | Version |
+| --- | --- |
+| Flutter | 3.44.0 (stable — matches CI) |
+| Dart | bundled with Flutter |
+| Python | 3.12 |
+| PostgreSQL | 15 (optional — SQLite is the dev default) |
+| Docker / Docker Compose | optional, for the containerized stack |
+| Android Studio / emulator or a device | for running the apps |
+
+## Backend setup (local development)
+
+```bash
+cd backend/api
+
+# 1. Create and activate a virtualenv
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS/Linux
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Configure environment
+copy .env.example .env          # Windows (cp on macOS/Linux)
+# Edit .env — defaults to SQLite (sqlite:///./clinic_emr.db), no Postgres needed
+
+# 4. Apply migrations
+alembic upgrade head
+
+# 5. Seed demo data (clinic, doctor, slots, sample patients)
+python -m src.seed
+
+# 6. Run the API
+uvicorn src.main:app --reload --port 8000
+```
+
+- Swagger UI: http://localhost:8000/docs
+- OpenAPI contract: `backend/api/openapi.yaml`
+
+### Environment variables (backend/api/.env)
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | yes (defaults to SQLite) | `postgresql://…` or `sqlite:///./clinic_emr.db` — async driver added automatically |
+| `JWT_SECRET` | required in production | Token signing key (`openssl rand -hex 32`) |
+| `GEMINI_API_KEY` | for AI features | Ambient scribe + report interpretation |
+| `STRIPE_SECRET_KEY` | for payments | Server-side Stripe key (use `sk_test_…` in dev) |
+| `STRIPE_PUBLISHABLE_KEY` | for payments | Returned to the patient app with the pay-intent |
+| `STRIPE_WEBHOOK_SECRET` | for payments | Webhook signature verification |
+| `STRIPE_CURRENCY` | no (default `inr`) | PaymentIntent currency |
+| `RATE_LIMIT_DEFAULT` | no (default `1000/minute`) | Global slowapi rate limit |
+| `ENV` | no | Set to `production` to disable mock-OTP logging and the `123456` fallback |
+
+### Docker option
+
+```bash
+docker compose up --build
+# API on :8000, PostgreSQL 15 on :5432 (postgres/postgres, db clinic_emr)
+```
+
+## Flutter apps setup
+
+All three apps depend on the local packages via `path:` — run `flutter pub get` inside each app you work on.
+
+Each app reads its backend URL from a `.env` file in the app root (loaded by `flutter_dotenv`):
+
+```env
+API_BASE_URL="http://localhost:8000"
+```
+
+> **Android emulator note:** the emulator cannot reach `localhost` on your machine — use `API_BASE_URL="http://10.0.2.2:8000"`. A physical device needs your LAN IP (e.g. `http://192.168.1.x:8000`) and the API started with `uvicorn src.main:app --host 0.0.0.0 --port 8000`.
+
+```bash
+# Doctor app
+cd apps/doctor_app && flutter pub get && flutter run
+
+# Patient app
+cd apps/patient_app && flutter pub get && flutter run
+
+# Admin app
+cd apps/admin_app && flutter pub get && flutter run
+```
+
+### Demo credentials (after `python -m src.seed`)
+
+| Role | Login | OTP |
+| --- | --- | --- |
+| Doctor | phone `1234567890` | `123456` (mock OTP — also printed in the API log as `MOCK SMS: …`) |
+| Patient | register in the patient app, then OTP login | `123456` in dev |
+
+The `123456` fallback and OTP logging are disabled when `ENV=production`.
+
+## API surface (prefix `/v1`)
+
+`/auth`, `/doctors`, `/patients`, `/vitals`, `/records`, `/reminders`, `/staff`, `/visits`, `/appointments`, `/prescriptions`, `/reports`, `/notifications`, `/invoices` (incl. `pay-intent` + Stripe webhook), `/ai` (scribe, interpret), `/medicines`, `/diagnoses`, `/safety` (CDSS), `/audit-logs`, `/teleconsult` (sessions + WebSocket signaling), and `/admin/*` (orgs, branches, departments, facilities, staff, master-data, compliance).
+
+Explore everything interactively at http://localhost:8000/docs.
+
+---
+
+# Development Testing Guide
+
+## 1. Automated tests
+
+### Backend (pytest — 60 tests)
+
+```bash
+cd backend/api
+.venv\Scripts\activate
+pytest                            # full suite
+pytest -x -q                      # stop at first failure, quiet
+pytest tests/test_auth_api.py     # one file
+pytest -k "telehealth or billing" # by keyword
+```
+
+Tests run against an in-memory/temporary SQLite database — no Postgres or external services required. Stripe/Gemini-dependent paths are exercised with mocks.
+
+Test files:
+
+| File | Covers |
+| --- | --- |
+| `tests/test_auth_api.py` / `test_auth_scenarios.py` | OTP request/verify, JWT, rate-limit behavior |
+| `tests/test_e2e_doctor_flow.py` | Full doctor flow: patient → visit → prescription → invoice |
+| `tests/test_admin_api.py` | Admin endpoints (orgs, staff, master data, compliance) |
+| `tests/test_multi_tenant_access.py` | Cross-clinic data isolation |
+| `tests/test_ai_router.py` | Scribe/interpret endpoints (mocked Gemini) |
+| `tests/test_hospital_models.py` / `test_schemas.py` | Models and Pydantic schemas |
+
+### Flutter — analyze + unit/widget tests
+
+```bash
+# Doctor app: 171 tests
+cd apps/doctor_app && flutter analyze && flutter test
+
+# Patient app: 11 tests
+cd apps/patient_app && flutter analyze && flutter test
+
+# Admin app: analyze only (15 pre-existing info lints, no errors)
+cd apps/admin_app && flutter analyze
+
+# Shared packages: analyze each
+cd packages/domain && flutter pub get && flutter analyze
+cd packages/local_cache && flutter pub get && flutter analyze
+cd packages/ui_widgets && flutter pub get && flutter analyze
+```
+
+Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
+
+### Expected green state
+
+| Target | Result |
+| --- | --- |
+| `backend/api` pytest | 60/60 pass |
+| `alembic upgrade head` | succeeds (async) |
+| doctor_app analyze / test | clean / 171 pass |
+| patient_app analyze / test | clean / 11 pass |
+| admin_app analyze | no errors (info lints only) |
+| all 3 packages analyze | clean |
+
+## 2. Manual end-to-end testing
+
+Start the backend first (`uvicorn src.main:app --reload --port 8000`) and seed (`python -m src.seed`). Watch the API console — mock OTPs and PHI access logs print there.
+
+### 2.1 Auth & OTP
+
+1. Doctor app → login with phone `1234567890` → enter OTP `123456` (or copy from the API log).
+2. Patient app → register a new patient → verify with OTP → you should land on the home screen with a JWT stored in secure storage.
+3. **Rate limit check:** request OTP 11 times within a minute → the 11th returns HTTP 429.
+
+### 2.2 Core clinical flow (doctor app)
+
+1. Add a patient → open patient → **Add Visit**.
+2. Enter symptoms/diagnosis, add medicines manually or via smart-parse.
+3. **CDSS:** add a medicine the patient is allergic to (seed adds sample allergies) → a severity-coded warning banner appears above the prescription list without any manual action.
+4. Save visit → verify the prescription and visit appear in history.
+
+### 2.3 AI ambient scribe (needs `GEMINI_API_KEY`)
+
+1. In Add Visit, tap the **Scribe Encounter** mic button and dictate a short consultation ("Patient complains of fever for three days, prescribing paracetamol 500 mg twice daily…").
+2. Stop recording → the SOAP response auto-populates symptoms, diagnosis, advice, investigations, notes, and prescription rows.
+3. Without a key, the endpoint returns an error — the UI should surface it gracefully, not crash.
+
+### 2.4 Appointments & booking
+
+1. Patient app → book an appointment against a seeded doctor slot.
+2. Doctor app → confirm the appointment appears.
+3. Admin app → dashboard metrics reflect the new appointment.
+
+### 2.5 Telehealth (two devices/emulators)
+
+1. Doctor app (device A) → open the appointment → **Start Teleconsult** (creates a session and the WebRTC offer).
+2. Patient app (device B, same backend) → the appointment shows **Join video call** → join; the patient answers the offer.
+3. Verify two-way audio/video, mic and camera toggles, and that ending the call on one side shows "peer left" on the other.
+4. Emulators have no real camera — use a physical device for genuine A/V, or verify the signaling/connection state on emulators.
+
+### 2.6 Payments (Stripe test mode)
+
+1. Set `STRIPE_SECRET_KEY=sk_test_…`, `STRIPE_PUBLISHABLE_KEY=pk_test_…` in the backend `.env` and restart.
+2. Doctor app → create an invoice for the patient.
+3. Patient app → **Payments & Invoices** → tap **Pay ₹…** → Stripe payment sheet opens.
+4. Use test card `4242 4242 4242 4242`, any future expiry, any CVC → payment succeeds.
+5. Webhook reconciliation requires forwarding: `stripe listen --forward-to localhost:8000/v1/invoices/webhook/stripe` (set the printed signing secret as `STRIPE_WEBHOOK_SECRET`). After the event, the invoice status flips to `paid`.
+
+### 2.7 Family / proxy accounts (patient app)
+
+1. Profile → **Family & Proxy Accounts** → add a family member.
+2. Switch to that profile → bookings/vitals now act on the member; switch back to the primary profile.
+
+### 2.8 Admin console & compliance
+
+1. Admin app → login as admin staff → Dashboard shows live metrics and recent access activity.
+2. Open a patient record from the doctor app, then check Admin → **Compliance**: a PHI access-log row (who, IP, user-agent) must appear for that `GET /v1/patients/{id}`.
+3. Exercise Master Data (services/tariffs), Departments CRUD, Attendance, and the Audit Console with the entity filter.
+
+### 2.9 API-level smoke test (no apps needed)
+
+Use Swagger at `/docs`: request OTP (`POST /v1/auth/otp/request`), verify (`POST /v1/auth/otp/verify`), click **Authorize** with the returned bearer token, then hit `/v1/patients`, `/v1/appointments`, etc.
+
+## 3. Continuous integration
+
+Two GitHub Actions workflows run on push/PR to `main`:
+
+- **Flutter CI** (`.github/workflows/flutter.yml`) — pinned Flutter 3.44.0 with caching; analyze + test for doctor_app and patient_app, analyze for all three packages.
+- **Backend CI** (`.github/workflows/backend.yml`) — Python 3.12, `pip-audit` dependency scan, `pytest`.
+
+Keep both green before merging.
+
+## 4. Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| App can't reach API from emulator | Use `http://10.0.2.2:8000` in the app's `.env`; rebuild the app |
+| `429 Too Many Requests` during testing | You hit the auth rate limit (10/min) — wait a minute or raise `RATE_LIMIT_DEFAULT` |
+| OTP never arrives | There is no real SMS in dev — read `MOCK SMS:` from the API console or use `123456` |
+| Stripe sheet fails to open | Check both Stripe keys; Android requires `FlutterFragmentActivity` + MaterialComponents theme (already configured in patient_app) |
+| Scribe returns 500 | `GEMINI_API_KEY` missing/invalid in backend `.env` |
+| `alembic upgrade head` fails on Postgres | Verify `DATABASE_URL` and that the DB exists; the async driver is added automatically — don't write `+asyncpg` yourself |
+| Local SQLite schema errors in the apps | Local cache is at schema v19 — uninstall/reinstall the app to rebuild the device DB |
+| Telehealth peers never connect across networks | Only a STUN server is configured; symmetric NATs need a TURN server (not included) |
+
+## Known deferrals
+
+- SQLCipher encryption of the on-device cache (`sqflite` → `sqflite_sqlcipher` swap).
+- ABDM sandbox OTP: `abha_id` storage and `/abha/link` exist, but gateway verification is mocked.
+- The Stripe webhook logs reconciliation via the app logger rather than `audit_logs` (schema requires a `staff_id`).
+
+## Additional docs
+
+- [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) — detailed status of all 9 master-plan steps
+- [README.REFACTOR.md](README.REFACTOR.md) — history of the monorepo extraction
+- [backend/api/openapi.yaml](backend/api/openapi.yaml) — OpenAPI 3.1 contract
