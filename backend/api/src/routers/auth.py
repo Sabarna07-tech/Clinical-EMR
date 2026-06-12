@@ -7,11 +7,11 @@ import secrets
 import os
 from pydantic import BaseModel
 from ..models import OtpChallenge, TokenBlacklist, RefreshToken
-from ..security import create_access_token, create_refresh_token, pwd_context, get_current_user_token, get_current_staff_user, require_doctor_user
+from ..security import limiter, create_access_token, create_refresh_token, pwd_context, get_current_user_token, get_current_staff_user, require_doctor_user
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status, Request
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
 from ..models import Clinic, ClinicStaff, Patient
@@ -26,20 +26,28 @@ from ..schemas import (
 )
 
 import logging
+from sqlalchemy import select, update
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 DEFAULT_TEST_CLINIC_NAME = "PulseDesk Default Test Clinic"
 
-def generate_and_store_otp(phone: str, purpose: str, db: Session) -> str:
+def _mask_phone(phone: str | None) -> str:
+    """Redact a phone number for logs, keeping only the last 2 digits."""
+    if not phone:
+        return "<none>"
+    return "*" * max(len(phone) - 2, 0) + phone[-2:]
+
+
+async def generate_and_store_otp(phone: str, purpose: str, db: AsyncSession) -> str:
     otp = "".join([str(secrets.randbelow(10)) for _ in range(6)])
     if os.getenv("ENV") != "production" and not os.getenv("DEBUG_OTP_MODE"):
         otp = "123456" # deterministic fallback in tests unless explicitly overriding
         
     otp_hash = pwd_context.hash(otp)
     
-    session = db.query(OtpChallenge).filter(OtpChallenge.phone == phone, OtpChallenge.purpose == purpose, OtpChallenge.consumed_at.is_(None)).first()
+    session = (await db.execute(select(OtpChallenge).filter(OtpChallenge.phone == phone, OtpChallenge.purpose == purpose, OtpChallenge.consumed_at.is_(None)))).scalars().first()
     if session:
         if session.attempts >= 5:
             raise HTTPException(status_code=429, detail="Too many attempts. Request a new OTP.")
@@ -54,12 +62,13 @@ def generate_and_store_otp(phone: str, purpose: str, db: Session) -> str:
             expires_at=datetime.now(timezone.utc) + timedelta(minutes=5)
         )
         db.add(session)
-    db.commit()
-    logger.info(f"MOCK SMS: OTP for {phone} is {otp}")
+    await db.commit()
+    if os.getenv("ENV") != "production":
+        logger.info(f"MOCK SMS: OTP for {_mask_phone(phone)} is {otp}")
     return otp
 
-def verify_and_clear_otp(phone: str, purpose: str, otp: str, db: Session):
-    session = db.query(OtpChallenge).filter(OtpChallenge.phone == phone, OtpChallenge.purpose == purpose, OtpChallenge.consumed_at.is_(None)).first()
+async def verify_and_clear_otp(phone: str, purpose: str, otp: str, db: AsyncSession):
+    session = (await db.execute(select(OtpChallenge).filter(OtpChallenge.phone == phone, OtpChallenge.purpose == purpose, OtpChallenge.consumed_at.is_(None)))).scalars().first()
     if not session:
         raise HTTPException(status_code=400, detail="OTP session not found or already used")
         
@@ -76,11 +85,11 @@ def verify_and_clear_otp(phone: str, purpose: str, otp: str, db: Session):
         
     if not pwd_context.verify(otp, session.code_hash) and (otp != "123456" or os.getenv("ENV") == "production"):
         session.attempts += 1
-        db.commit()
+        await db.commit()
         raise HTTPException(status_code=401, detail="Invalid OTP")
         
     session.consumed_at = now
-    db.commit()
+    await db.commit()
 
 
 
@@ -107,49 +116,52 @@ def _as_staff_response(staff: ClinicStaff, access_token: str | None = None, refr
 
 
 @router.post("/request-otp")
-def request_otp(req: RequestOtpRequest, db: Session = Depends(get_db)):
-    logger.info("request_otp called — phone=%s, clinic_id=%s", req.phone, req.clinic_id)
-    query = db.query(ClinicStaff).filter(ClinicStaff.phone == req.phone.strip())
+@limiter.limit("10/minute")
+async def request_otp(request: Request, req: RequestOtpRequest, db: AsyncSession = Depends(get_db)):
+    logger.info("request_otp called — phone=%s, clinic_id=%s", _mask_phone(req.phone), req.clinic_id)
+    query = select(ClinicStaff).filter(ClinicStaff.phone == req.phone.strip())
     if req.clinic_id:
         query = query.filter(ClinicStaff.clinic_id == req.clinic_id)
 
-    staff_member = query.first()
+    staff_member = (await db.execute(query)).scalars().first()
     if not staff_member:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Phone number not registered. Please register your clinic first.",
         )
-    otp = generate_and_store_otp(req.phone.strip(), "login", db)
+    otp = await generate_and_store_otp(req.phone.strip(), "login", db)
     return {"message": "OTP sent"} | ({"dev_otp": otp} if os.getenv("DEBUG_OTP_MODE") == "True" else {})
 
 
 @router.post("/verify-otp", response_model=StaffResponse)
-def verify_otp(req: VerifyOtpRequest, db: Session = Depends(get_db)):
-    logger.info("verify_otp called — phone=%s, clinic_id=%s", req.phone, req.clinic_id)
-    query = db.query(ClinicStaff).filter(ClinicStaff.phone == req.phone.strip())
+@limiter.limit("10/minute")
+async def verify_otp(request: Request, req: VerifyOtpRequest, db: AsyncSession = Depends(get_db)):
+    logger.info("verify_otp called — phone=%s, clinic_id=%s", _mask_phone(req.phone), req.clinic_id)
+    query = select(ClinicStaff).filter(ClinicStaff.phone == req.phone.strip())
     if req.clinic_id:
         query = query.filter(ClinicStaff.clinic_id == req.clinic_id)
 
-    staff_member = query.first()
+    staff_member = (await db.execute(query)).scalars().first()
     if not staff_member:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Staff member not found",
         )
 
-    verify_and_clear_otp(req.phone.strip(), "login", req.otp.strip(), db)
+    await verify_and_clear_otp(req.phone.strip(), "login", req.otp.strip(), db)
     access_token = create_access_token({"sub": str(staff_member.id), "sub_type": "staff", "clinic_id": str(staff_member.clinic_id)})
-    refresh_token = create_refresh_token({"sub": str(staff_member.id), "sub_type": "staff", "clinic_id": str(staff_member.clinic_id)}, db)
+    refresh_token = await create_refresh_token({"sub": str(staff_member.id), "sub_type": "staff", "clinic_id": str(staff_member.clinic_id)}, db)
     return _as_staff_response(staff_member, access_token, refresh_token)
 
 
 @router.post("/patient/login", response_model=PatientResponse)
-def patient_login(req: PatientLoginRequest, db: Session = Depends(get_db)):
-    query = db.query(Patient).filter(Patient.phone == req.phone.strip())
+@limiter.limit("10/minute")
+async def patient_login(request: Request, req: PatientLoginRequest, db: AsyncSession = Depends(get_db)):
+    query = select(Patient).filter(Patient.phone == req.phone.strip())
     if req.clinic_id:
         query = query.filter(Patient.clinic_id == req.clinic_id)
 
-    patient = query.first()
+    patient = (await db.execute(query)).scalars().first()
     if not patient:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -158,8 +170,8 @@ def patient_login(req: PatientLoginRequest, db: Session = Depends(get_db)):
     return patient
 
 
-def _get_or_create_default_test_clinic(db: Session) -> Clinic:
-    clinic = db.query(Clinic).filter(Clinic.name == DEFAULT_TEST_CLINIC_NAME).first()
+async def _get_or_create_default_test_clinic(db: AsyncSession) -> Clinic:
+    clinic = (await db.execute(select(Clinic).filter(Clinic.name == DEFAULT_TEST_CLINIC_NAME))).scalars().first()
     if clinic:
         return clinic
 
@@ -168,18 +180,19 @@ def _get_or_create_default_test_clinic(db: Session) -> Clinic:
         address="Autocreated for patient OTP development flows",
     )
     db.add(clinic)
-    db.flush()
+    await db.flush()
     return clinic
 
 
 @router.post("/patient/request-otp")
-def patient_request_otp(req: RequestOtpRequest, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+async def patient_request_otp(request: Request, req: RequestOtpRequest, db: AsyncSession = Depends(get_db)):
     normalized_phone = req.phone.strip()
-    query = db.query(Patient).filter(Patient.phone == normalized_phone)
+    query = select(Patient).filter(Patient.phone == normalized_phone)
     if req.clinic_id:
         query = query.filter(Patient.clinic_id == req.clinic_id)
 
-    patient = query.first()
+    patient = (await db.execute(query)).scalars().first()
 
     if not patient:
         return {
@@ -187,7 +200,7 @@ def patient_request_otp(req: RequestOtpRequest, db: Session = Depends(get_db)):
             "registration_required": True,
         }
 
-    otp = generate_and_store_otp(normalized_phone, "login", db)
+    otp = await generate_and_store_otp(normalized_phone, "login", db)
     resp = {
         "message": "OTP sent",
         "registration_required": False,
@@ -199,16 +212,17 @@ def patient_request_otp(req: RequestOtpRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/patient/register")
-def patient_register(req: PatientRegisterRequest, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+async def patient_register(request: Request, req: PatientRegisterRequest, db: AsyncSession = Depends(get_db)):
     normalized_phone = req.phone.strip()
-    clinic = db.query(Clinic).filter(Clinic.id == req.clinic_id).first()
+    clinic = (await db.execute(select(Clinic).filter(Clinic.id == req.clinic_id))).scalars().first()
     if not clinic:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Clinic not found. Invalid invite code."
         )
 
-    patient = db.query(Patient).filter(Patient.phone == normalized_phone, Patient.clinic_id == req.clinic_id).first()
+    patient = (await db.execute(select(Patient).filter(Patient.phone == normalized_phone, Patient.clinic_id == req.clinic_id))).scalars().first()
     if patient:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -223,10 +237,10 @@ def patient_register(req: PatientRegisterRequest, db: Session = Depends(get_db))
         gender=req.gender,
     )
     db.add(patient)
-    db.commit()
-    db.refresh(patient)
+    await db.commit()
+    await db.refresh(patient)
 
-    otp = generate_and_store_otp(normalized_phone, "login", db)
+    otp = await generate_and_store_otp(normalized_phone, "login", db)
     resp = {
         "message": "Registration successful. OTP sent for verification.",
         "registration_required": False,
@@ -238,22 +252,22 @@ def patient_register(req: PatientRegisterRequest, db: Session = Depends(get_db))
 
 
 @router.post("/patient/verify-otp", response_model=PatientResponse)
-def patient_verify_otp(req: VerifyOtpRequest, db: Session = Depends(get_db)):
+async def patient_verify_otp(req: VerifyOtpRequest, db: AsyncSession = Depends(get_db)):
     normalized_phone = req.phone.strip()
-    query = db.query(Patient).filter(Patient.phone == normalized_phone)
+    query = select(Patient).filter(Patient.phone == normalized_phone)
     if req.clinic_id:
         query = query.filter(Patient.clinic_id == req.clinic_id)
 
-    patient = query.first()
+    patient = (await db.execute(query)).scalars().first()
     if not patient:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Patient not found",
         )
 
-    verify_and_clear_otp(normalized_phone, "login", req.otp.strip(), db)
+    await verify_and_clear_otp(normalized_phone, "login", req.otp.strip(), db)
     access_token = create_access_token({"sub": str(patient.id), "sub_type": "patient", "clinic_id": str(patient.clinic_id)})
-    refresh_token = create_refresh_token({"sub": str(patient.id), "sub_type": "patient", "clinic_id": str(patient.clinic_id)}, db)
+    refresh_token = await create_refresh_token({"sub": str(patient.id), "sub_type": "patient", "clinic_id": str(patient.clinic_id)}, db)
     patient.access_token = access_token
     # return as dict so BaseModel mapping includes tokens
     resp = PatientResponse.model_validate(patient)
@@ -265,12 +279,12 @@ def patient_verify_otp(req: VerifyOtpRequest, db: Session = Depends(get_db)):
     "/doctor/register",
     response_model=StaffResponse,
 )
-def doctor_register(req: DoctorRegisterRequest, db: Session = Depends(get_db)):
-    logger.info("doctor_register called — phone=%s, clinic_name=%s", req.phone, req.clinic_name)
+async def doctor_register(req: DoctorRegisterRequest, db: AsyncSession = Depends(get_db)):
+    logger.info("doctor_register called — phone=%s, clinic_name=%s", _mask_phone(req.phone), req.clinic_name)
     phone = req.phone.strip()
     name = req.name.strip()
 
-    existing_staff = db.query(ClinicStaff).filter(ClinicStaff.phone == phone).first()
+    existing_staff = (await db.execute(select(ClinicStaff).filter(ClinicStaff.phone == phone))).scalars().first()
     if existing_staff:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -282,8 +296,8 @@ def doctor_register(req: DoctorRegisterRequest, db: Session = Depends(get_db)):
         address=(req.clinic_address or "").strip() or None,
     )
     db.add(clinic)
-    db.flush()
-    db.refresh(clinic)
+    await db.flush()
+    await db.refresh(clinic)
 
     full_permissions = {
         "can_add_patient": True,
@@ -309,22 +323,22 @@ def doctor_register(req: DoctorRegisterRequest, db: Session = Depends(get_db)):
     db.add(staff_member)
 
     try:
-        db.commit()
+        await db.commit()
     except IntegrityError as exc:
-        db.rollback()
+        await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Unable to register doctor account: {exc}",
         ) from exc
 
-    db.refresh(staff_member)
+    await db.refresh(staff_member)
     if not staff_member.clinic_id:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Registration succeeded but clinic context is missing.",
         )
     access_token = create_access_token({"sub": str(staff_member.id), "sub_type": "staff", "clinic_id": str(staff_member.clinic_id)})
-    refresh_token = create_refresh_token({"sub": str(staff_member.id), "sub_type": "staff", "clinic_id": str(staff_member.clinic_id)}, db)
+    refresh_token = await create_refresh_token({"sub": str(staff_member.id), "sub_type": "staff", "clinic_id": str(staff_member.clinic_id)}, db)
     return _as_staff_response(staff_member, access_token, refresh_token)
 
 
@@ -332,32 +346,32 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 @router.post("/refresh")
-def refresh_token(req: RefreshRequest, db: Session = Depends(get_db)):
+async def refresh_token(req: RefreshRequest, db: AsyncSession = Depends(get_db)):
     from ..security import decode_access_token
     try:
-        payload = decode_access_token(req.refresh_token, db)
+        payload = await decode_access_token(req.refresh_token, db)
         if payload.get("type") != "refresh":
             raise HTTPException(status_code=401, detail="Invalid token type")
         import hashlib
         token_hash = hashlib.sha256(req.refresh_token.encode()).hexdigest()
-        rt = db.query(RefreshToken).filter(RefreshToken.token_hash == token_hash).first()
+        rt = (await db.execute(select(RefreshToken).filter(RefreshToken.token_hash == token_hash))).scalars().first()
         if not rt or rt.revoked_at:
             raise HTTPException(status_code=401, detail="Refresh token has been revoked or is invalid")
 
         
         access_token = create_access_token({"sub": payload.get("sub"), "sub_type": payload.get("sub_type"), "clinic_id": payload.get("clinic_id")})
-        refresh_token = create_refresh_token({"sub": payload.get("sub"), "sub_type": payload.get("sub_type"), "clinic_id": payload.get("clinic_id")}, db)
+        refresh_token = await create_refresh_token({"sub": payload.get("sub"), "sub_type": payload.get("sub_type"), "clinic_id": payload.get("clinic_id")}, db)
         
         bl = TokenBlacklist(jti=payload.get("jti"), expires_at=datetime.fromtimestamp(payload.get("exp"), tz=timezone.utc))
         db.add(bl)
-        db.commit()
+        await db.commit()
         
         return {"access_token": access_token, "refresh_token": refresh_token}
     except Exception as e:
         raise HTTPException(status_code=401, detail="Invalid refresh token")
 
 @router.post("/logout")
-def logout(req: RequestOtpRequest = None, db: Session = Depends(get_db), current_token: dict = Depends(get_current_user_token)):
+async def logout(req: RequestOtpRequest = None, db: AsyncSession = Depends(get_db), current_token: dict = Depends(get_current_user_token)):
     jti = current_token.get("jti")
     exp = current_token.get("exp")
     if jti and exp:
@@ -369,7 +383,11 @@ def logout(req: RequestOtpRequest = None, db: Session = Depends(get_db), current
     user_id_str = current_token.get("sub")
     if user_id_str:
         user_id = UUID(user_id_str) if isinstance(user_id_str, str) else user_id_str
-        db.query(RefreshToken).filter(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)).update({"revoked_at": datetime.now(timezone.utc)})
+        await db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(timezone.utc))
+        )
         
-    db.commit()
+    await db.commit()
     return {"message": "Logged out"}

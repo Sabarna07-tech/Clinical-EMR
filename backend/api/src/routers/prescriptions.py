@@ -13,7 +13,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import HTMLResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
@@ -21,6 +21,8 @@ from ..security import get_current_user_token, get_current_staff_user
 from ..models import ClinicStaff, Patient, PrescriptionItem, PrescriptionOrder, Visit
 from ..permissions import require_permission
 from ..schemas import PrescriptionOrderCreate, PrescriptionOrderResponse
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 router = APIRouter()
 
@@ -45,13 +47,12 @@ def _compute_content_hash(items: list) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-def _ensure_order_exists(
-    db: Session, order_id: UUID, clinic_id: UUID
+async def _ensure_order_exists(
+    db: AsyncSession, order_id: UUID, clinic_id: UUID
 ) -> PrescriptionOrder:
     order = (
-        db.query(PrescriptionOrder)
-        .filter(PrescriptionOrder.id == order_id, PrescriptionOrder.clinic_id == clinic_id)
-        .first()
+        (await db.execute(select(PrescriptionOrder).options(selectinload(PrescriptionOrder.items))
+        .filter(PrescriptionOrder.id == order_id, PrescriptionOrder.clinic_id == clinic_id))).scalars().first()
     )
     if not order:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Prescription order not found")
@@ -66,17 +67,17 @@ def _ensure_order_exists(
     response_model=PrescriptionOrderResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def create_prescription(
+async def create_prescription(
     payload: PrescriptionOrderCreate,
     current_user: ClinicStaff = Depends(require_permission("can_manage_prescriptions")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     payload.clinic_id = current_user.clinic_id
     """Create a new prescription order (status=draft)."""
     # Validate patient belongs to clinic
-    if not db.query(Patient).filter(Patient.id == payload.patient_id, Patient.clinic_id == payload.clinic_id).first():
+    if not (await db.execute(select(Patient).filter(Patient.id == payload.patient_id, Patient.clinic_id == payload.clinic_id))).scalars().first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
-    if not db.query(Visit).filter(Visit.id == payload.visit_id, Visit.clinic_id == payload.clinic_id).first():
+    if not (await db.execute(select(Visit).filter(Visit.id == payload.visit_id, Visit.clinic_id == payload.clinic_id))).scalars().first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Visit not found")
 
     order = PrescriptionOrder(
@@ -89,7 +90,7 @@ def create_prescription(
         version=1,
     )
     db.add(order)
-    db.flush()
+    await db.flush()
 
     for item_data in payload.items:
         item = PrescriptionItem(
@@ -104,7 +105,7 @@ def create_prescription(
         )
         db.add(item)
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=payload.clinic_id,
@@ -113,24 +114,24 @@ def create_prescription(
         entity_id=order.id,
         details={"patient_id": str(payload.patient_id), "item_count": len(payload.items)},
     )
-    db.commit()
-    db.refresh(order)
+    await db.commit()
+    await db.refresh(order)
     return order
 
 
 @router.get("/", response_model=list[PrescriptionOrderResponse])
-def list_prescriptions(
+async def list_prescriptions(
     patient_id: Optional[UUID] = Query(default=None),
     visit_id: Optional[UUID] = Query(default=None),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     skip: int = 0,
     limit: int = 50,
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """List prescription orders with optional filters."""
     clinic_id = token.get("clinic_id")
-    query = db.query(PrescriptionOrder).filter(PrescriptionOrder.clinic_id == clinic_id)
+    query = select(PrescriptionOrder).options(selectinload(PrescriptionOrder.items)).filter(PrescriptionOrder.clinic_id == clinic_id)
     if token.get("sub_type") == "patient":
         query = query.filter(PrescriptionOrder.patient_id == token.get("sub"))
     if patient_id:
@@ -139,17 +140,17 @@ def list_prescriptions(
         query = query.filter(PrescriptionOrder.visit_id == visit_id)
     if status_filter:
         query = query.filter(PrescriptionOrder.status == status_filter)
-    return query.order_by(PrescriptionOrder.created_at.desc()).offset(skip).limit(limit).all()
+    return (await db.execute(query.order_by(PrescriptionOrder.created_at.desc()).offset(skip).limit(limit))).scalars().all()
 
 
 @router.get("/{order_id}", response_model=PrescriptionOrderResponse)
-def get_prescription(
+async def get_prescription(
     order_id: UUID,
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Get a single prescription order with its items."""
-    order = _ensure_order_exists(db, order_id, token.get("clinic_id"))
+    order = await _ensure_order_exists(db, order_id, token.get("clinic_id"))
     if token.get("sub_type") == "patient" and str(order.patient_id) != str(token.get("sub")):
         raise HTTPException(status_code=403, detail="Not authorized")
     return order
@@ -159,11 +160,11 @@ def get_prescription(
 
 
 @router.patch("/{order_id}/sign", response_model=PrescriptionOrderResponse)
-def sign_prescription(
+async def sign_prescription(
     order_id: UUID,
     clinic_id: UUID | None = Query(default=None),
     current_user: ClinicStaff = Depends(require_permission("can_manage_prescriptions")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Doctor signs a draft prescription.
 
@@ -177,7 +178,7 @@ def sign_prescription(
         )
 
     actual_clinic_id = current_user.clinic_id
-    order = _ensure_order_exists(db, order_id, actual_clinic_id)
+    order = await _ensure_order_exists(db, order_id, actual_clinic_id)
     if order.status != "draft":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -190,7 +191,7 @@ def sign_prescription(
     order.content_hash = _compute_content_hash(order.items)
     order.pharmacy_status = "pending"
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=current_user.clinic_id,
@@ -199,8 +200,8 @@ def sign_prescription(
         entity_id=order.id,
         details={"content_hash": order.content_hash},
     )
-    db.commit()
-    db.refresh(order)
+    await db.commit()
+    await db.refresh(order)
     return order
 
 
@@ -208,18 +209,18 @@ def sign_prescription(
 
 
 @router.post("/{order_id}/revise", response_model=PrescriptionOrderResponse, status_code=status.HTTP_201_CREATED)
-def revise_prescription(
+async def revise_prescription(
     order_id: UUID,
     payload: PrescriptionOrderCreate,
     current_user: ClinicStaff = Depends(require_permission("can_manage_prescriptions")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Create a revised version of a prescription.
 
     The original is marked as superseded (cancelled) and a new version is
     created with version = parent.version + 1.
     """
-    parent = _ensure_order_exists(db, order_id, current_user.clinic_id)
+    parent = await _ensure_order_exists(db, order_id, current_user.clinic_id)
     payload.clinic_id = current_user.clinic_id
 
     # Mark parent as cancelled (superseded)
@@ -237,7 +238,7 @@ def revise_prescription(
         parent_id=parent.id,
     )
     db.add(new_order)
-    db.flush()
+    await db.flush()
 
     for item_data in payload.items:
         item = PrescriptionItem(
@@ -252,7 +253,7 @@ def revise_prescription(
         )
         db.add(item)
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=current_user.clinic_id,
@@ -261,34 +262,33 @@ def revise_prescription(
         entity_id=new_order.id,
         details={"parent_id": str(parent.id), "new_version": new_order.version},
     )
-    db.commit()
-    db.refresh(new_order)
+    await db.commit()
+    await db.refresh(new_order)
     return new_order
 
 
 @router.get("/{order_id}/versions", response_model=list[PrescriptionOrderResponse])
-def list_prescription_versions(
+async def list_prescription_versions(
     order_id: UUID,
     clinic_id: UUID | None = Query(default=None),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token),
 ):
     """List all versions of a prescription (the full revision chain)."""
     actual_clinic_id = token.get("clinic_id")
     # Walk up to find the root
-    current = _ensure_order_exists(db, order_id, actual_clinic_id)
+    current = await _ensure_order_exists(db, order_id, actual_clinic_id)
     root_id = current.id
     while current.parent_id:
-        current = _ensure_order_exists(db, current.parent_id, actual_clinic_id)
+        current = await _ensure_order_exists(db, current.parent_id, actual_clinic_id)
         root_id = current.id
 
     # Walk down from the root collecting all versions
     versions = [current]
     children = (
-        db.query(PrescriptionOrder)
+        (await db.execute(select(PrescriptionOrder).options(selectinload(PrescriptionOrder.items))
         .filter(PrescriptionOrder.clinic_id == actual_clinic_id)
-        .order_by(PrescriptionOrder.version.asc())
-        .all()
+        .order_by(PrescriptionOrder.version.asc()))).scalars().all()
     )
     # Build a chain from parent_id relationships
     id_to_order = {o.id: o for o in children}
@@ -311,15 +311,15 @@ def list_prescription_versions(
 
 
 @router.patch("/{order_id}/resend", response_model=PrescriptionOrderResponse)
-def resend_to_pharmacy(
+async def resend_to_pharmacy(
     order_id: UUID,
     clinic_id: UUID | None = Query(default=None),
     current_user: ClinicStaff = Depends(require_permission("can_manage_prescriptions")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Re-send a signed prescription to the pharmacy."""
     actual_clinic_id = current_user.clinic_id
-    order = _ensure_order_exists(db, order_id, actual_clinic_id)
+    order = await _ensure_order_exists(db, order_id, actual_clinic_id)
     if order.status not in ("signed", "sent_to_pharmacy"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -329,7 +329,7 @@ def resend_to_pharmacy(
     order.pharmacy_status = "sent_to_pharmacy"
     order.status = "sent_to_pharmacy"
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=current_user.clinic_id,
@@ -337,19 +337,19 @@ def resend_to_pharmacy(
         entity_type="prescription",
         entity_id=order.id,
     )
-    db.commit()
-    db.refresh(order)
+    await db.commit()
+    await db.refresh(order)
     return order
 
 
 @router.patch("/{order_id}/dispense", response_model=PrescriptionOrderResponse)
-def mark_dispensed(
+async def mark_dispensed(
     order_id: UUID,
     current_user: ClinicStaff = Depends(require_permission("can_manage_prescriptions")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Mark a prescription as dispensed by the pharmacy."""
-    order = _ensure_order_exists(db, order_id, current_user.clinic_id)
+    order = await _ensure_order_exists(db, order_id, current_user.clinic_id)
     if order.status not in ("signed", "sent_to_pharmacy"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -359,7 +359,7 @@ def mark_dispensed(
     order.status = "dispensed"
     order.pharmacy_status = "dispensed"
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=current_user.clinic_id,
@@ -367,19 +367,19 @@ def mark_dispensed(
         entity_type="prescription",
         entity_id=order.id,
     )
-    db.commit()
-    db.refresh(order)
+    await db.commit()
+    await db.refresh(order)
     return order
 
 
 @router.get("/{order_id}/download", response_class=HTMLResponse)
-def download_prescription(
+async def download_prescription(
     order_id: UUID,
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Returns a simple HTML/Text representation of the prescription for downloading/printing."""
-    order = _ensure_order_exists(db, order_id, token.get("clinic_id"))
+    order = await _ensure_order_exists(db, order_id, token.get("clinic_id"))
     if token.get("sub_type") == "patient" and str(order.patient_id) != str(token.get("sub")):
         raise HTTPException(status_code=403, detail="Not authorized")
     

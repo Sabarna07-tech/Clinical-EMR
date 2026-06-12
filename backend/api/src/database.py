@@ -1,28 +1,40 @@
-"""Database engine, session factory, and dependency injection."""
+"""Database engine, session factory, and dependency injection (async)."""
 import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase
 
 load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env")
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./clinic_emr.db")
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./clinic_emr.db")
 
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
+# Coerce sync driver URLs to their async equivalents so existing
+# deployment configs (postgresql://... / sqlite:///...) keep working.
+if DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
+elif DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+asyncpg://", 1)
+elif DATABASE_URL.startswith("sqlite:///"):
+    DATABASE_URL = DATABASE_URL.replace("sqlite:///", "sqlite+aiosqlite:///", 1)
 
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+engine = create_async_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
+
+SessionLocal = async_sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+)
 
 
 class Base(DeclarativeBase):
     """Shared declarative base; all SQLAlchemy models inherit from this."""
 
 
-def get_db():
-    """FastAPI dependency: yields a DB session and always closes it."""
-    db = SessionLocal()
-    try:
+async def get_db():
+    """FastAPI dependency: yields an async DB session and always closes it."""
+    async with SessionLocal() as db:
         yield db
-    finally:
-        db.close()

@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Callable
 
 from fastapi import Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from .database import get_db
 from .models import ClinicStaff

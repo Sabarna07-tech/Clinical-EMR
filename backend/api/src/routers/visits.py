@@ -5,37 +5,36 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
 from ..models import ClinicStaff, Patient, Visit
 from ..schemas import VisitCreate, VisitResponse
 from ..security import get_current_user_token, verify_patient_access
+from sqlalchemy import select
 
 router = APIRouter()
 
 
 @router.post("/visits", response_model=VisitResponse, status_code=status.HTTP_201_CREATED)
-def create_visit(visit_input: VisitCreate, db: Session = Depends(get_db), token: dict = Depends(get_current_user_token)):
+async def create_visit(visit_input: VisitCreate, db: AsyncSession = Depends(get_db), token: dict = Depends(get_current_user_token)):
     visit_input.clinic_id = UUID(str(token.get("clinic_id")))
     verify_patient_access(token, visit_input.patient_id, visit_input.clinic_id)
     patient = (
 
-        db.query(Patient)
-        .filter(Patient.id == visit_input.patient_id, Patient.clinic_id == visit_input.clinic_id)
-        .first()
+        (await db.execute(select(Patient)
+        .filter(Patient.id == visit_input.patient_id, Patient.clinic_id == visit_input.clinic_id))).scalars().first()
     )
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
     doctor = (
-        db.query(ClinicStaff)
+        (await db.execute(select(ClinicStaff)
         .filter(
             ClinicStaff.id == visit_input.doctor_id,
             ClinicStaff.clinic_id == visit_input.clinic_id,
             ClinicStaff.role == "Doctor",
-        )
-        .first()
+        ))).scalars().first()
     )
     if not doctor:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Doctor not found")
@@ -43,43 +42,41 @@ def create_visit(visit_input: VisitCreate, db: Session = Depends(get_db), token:
     visit = Visit(**visit_input.model_dump())
     db.add(visit)
     try:
-        db.commit()
+        await db.commit()
     except IntegrityError as exc:
-        db.rollback()
+        await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Unable to create visit: {exc}",
         ) from exc
-    db.refresh(visit)
+    await db.refresh(visit)
     return visit
 
 
 @router.get("/patients/{patient_id}/visits", response_model=list[VisitResponse])
-def list_patient_visits(patient_id: UUID, clinic_id: UUID | None = Query(default=None), db: Session = Depends(get_db), token: dict = Depends(get_current_user_token)):
+async def list_patient_visits(patient_id: UUID, clinic_id: UUID | None = Query(default=None), db: AsyncSession = Depends(get_db), token: dict = Depends(get_current_user_token)):
     actual_clinic_id = token.get("clinic_id")
     verify_patient_access(token, patient_id, actual_clinic_id)
     patient = (
-        db.query(Patient)
-        .filter(Patient.id == patient_id, Patient.clinic_id == actual_clinic_id)
-        .first()
+        (await db.execute(select(Patient)
+        .filter(Patient.id == patient_id, Patient.clinic_id == actual_clinic_id))).scalars().first()
     )
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
     visits = (
-        db.query(Visit)
+        (await db.execute(select(Visit)
         .filter(Visit.clinic_id == actual_clinic_id, Visit.patient_id == patient_id)
-        .order_by(Visit.visit_date.desc())
-        .all()
+        .order_by(Visit.visit_date.desc()))).scalars().all()
     )
     return visits
 
 
 @router.get("/patients/me/visits", response_model=list[VisitResponse])
-def list_current_patient_visits(
+async def list_current_patient_visits(
     clinic_id: UUID | None = Query(default=None),
     patient_id: UUID | None = Query(default=None),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token)
 ):
     actual_clinic_id = token.get("clinic_id")
@@ -88,12 +85,11 @@ def list_current_patient_visits(
     
     verify_patient_access(token, patient_id, actual_clinic_id)
     if patient_id is None:
-        patient = db.query(Patient).filter(Patient.clinic_id == actual_clinic_id).first()
+        patient = (await db.execute(select(Patient).filter(Patient.clinic_id == actual_clinic_id))).scalars().first()
     else:
         patient = (
-            db.query(Patient)
-            .filter(Patient.id == patient_id, Patient.clinic_id == actual_clinic_id)
-            .first()
+            (await db.execute(select(Patient)
+            .filter(Patient.id == patient_id, Patient.clinic_id == actual_clinic_id))).scalars().first()
         )
 
     if not patient:
@@ -102,4 +98,4 @@ def list_current_patient_visits(
             detail="No patient records found for this clinic.",
         )
 
-    return list_patient_visits(patient.id, clinic_id=actual_clinic_id, db=db, token=token)
+    return await list_patient_visits(patient.id, clinic_id=actual_clinic_id, db=db, token=token)

@@ -9,7 +9,7 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
@@ -18,15 +18,15 @@ from ..models import Reminder as ReminderModel
 from ..permissions import require_permission
 from ..schemas import ReminderCreate, ReminderResponse
 from ..security import get_current_user_token, verify_patient_access
+from sqlalchemy import select
 
 router = APIRouter()
 
 
-def _ensure_reminder_exists(db: Session, reminder_id: UUID, clinic_id: UUID) -> ReminderModel:
+async def _ensure_reminder_exists(db: AsyncSession, reminder_id: UUID, clinic_id: UUID) -> ReminderModel:
     reminder = (
-        db.query(ReminderModel)
-        .filter(ReminderModel.id == reminder_id, ReminderModel.clinic_id == clinic_id)
-        .first()
+        (await db.execute(select(ReminderModel)
+        .filter(ReminderModel.id == reminder_id, ReminderModel.clinic_id == clinic_id))).scalars().first()
     )
     if not reminder:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reminder not found")
@@ -34,13 +34,13 @@ def _ensure_reminder_exists(db: Session, reminder_id: UUID, clinic_id: UUID) -> 
 
 
 @router.post("/", response_model=ReminderResponse, status_code=status.HTTP_201_CREATED)
-def create_reminder(
+async def create_reminder(
     payload: ReminderCreate,
     current_user: ClinicStaff = Depends(require_permission("can_manage_appointments")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Create a new reminder for a patient."""
-    if not db.query(Patient).filter(Patient.id == payload.patient_id, Patient.clinic_id == payload.clinic_id).first():
+    if not (await db.execute(select(Patient).filter(Patient.id == payload.patient_id, Patient.clinic_id == payload.clinic_id))).scalars().first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
     valid_types = {"follow_up", "medication", "appointment", "lab_test", "custom"}
@@ -62,7 +62,7 @@ def create_reminder(
     )
     db.add(reminder)
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=payload.clinic_id,
@@ -71,20 +71,20 @@ def create_reminder(
         entity_id=reminder.id,
         details={"patient_id": str(payload.patient_id), "type": payload.reminder_type},
     )
-    db.commit()
-    db.refresh(reminder)
+    await db.commit()
+    await db.refresh(reminder)
     return reminder
 
 
 @router.get("/", response_model=list[ReminderResponse])
-def list_reminders(
+async def list_reminders(
     clinic_id: UUID | None = Query(default=None),
     patient_id: Optional[UUID] = Query(default=None),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     reminder_type: Optional[str] = Query(default=None),
     skip: int = 0,
     limit: int = 50,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token),
 ):
     """List reminders with optional filters."""
@@ -92,29 +92,29 @@ def list_reminders(
     if token.get("sub_type") == "patient":
         patient_id = token.get("sub")
     verify_patient_access(token, patient_id or token.get("sub"), actual_clinic_id)
-    query = db.query(ReminderModel).filter(ReminderModel.clinic_id == actual_clinic_id)
+    query = select(ReminderModel).filter(ReminderModel.clinic_id == actual_clinic_id)
     if patient_id:
         query = query.filter(ReminderModel.patient_id == patient_id)
     if status_filter:
         query = query.filter(ReminderModel.status == status_filter)
     if reminder_type:
         query = query.filter(ReminderModel.reminder_type == reminder_type)
-    return query.order_by(ReminderModel.due_date.asc()).offset(skip).limit(limit).all()
+    return (await db.execute(query.order_by(ReminderModel.due_date.asc()).offset(skip).limit(limit))).scalars().all()
 
 
 @router.patch("/{reminder_id}/complete", response_model=ReminderResponse)
-def complete_reminder(
+async def complete_reminder(
     reminder_id: UUID,
     clinic_id: UUID | None = Query(default=None),
     current_user: ClinicStaff = Depends(require_permission("can_manage_appointments")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Mark a reminder as completed."""
     actual_clinic_id = current_user.clinic_id
-    reminder = _ensure_reminder_exists(db, reminder_id, actual_clinic_id)
+    reminder = await _ensure_reminder_exists(db, reminder_id, actual_clinic_id)
     reminder.status = "completed"
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=actual_clinic_id,
@@ -122,24 +122,24 @@ def complete_reminder(
         entity_type="reminder",
         entity_id=reminder.id,
     )
-    db.commit()
-    db.refresh(reminder)
+    await db.commit()
+    await db.refresh(reminder)
     return reminder
 
 
 @router.patch("/{reminder_id}/dismiss", response_model=ReminderResponse)
-def dismiss_reminder(
+async def dismiss_reminder(
     reminder_id: UUID,
     clinic_id: UUID | None = Query(default=None),
     current_user: ClinicStaff = Depends(require_permission("can_manage_appointments")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Mark a reminder as dismissed."""
     actual_clinic_id = current_user.clinic_id
-    reminder = _ensure_reminder_exists(db, reminder_id, actual_clinic_id)
+    reminder = await _ensure_reminder_exists(db, reminder_id, actual_clinic_id)
     reminder.status = "dismissed"
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=actual_clinic_id,
@@ -147,23 +147,23 @@ def dismiss_reminder(
         entity_type="reminder",
         entity_id=reminder.id,
     )
-    db.commit()
-    db.refresh(reminder)
+    await db.commit()
+    await db.refresh(reminder)
     return reminder
 
 
 @router.delete("/{reminder_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_reminder(
+async def delete_reminder(
     reminder_id: UUID,
     clinic_id: UUID | None = Query(default=None),
     current_user: ClinicStaff = Depends(require_permission("can_manage_appointments")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Delete a reminder."""
     actual_clinic_id = current_user.clinic_id
-    reminder = _ensure_reminder_exists(db, reminder_id, actual_clinic_id)
+    reminder = await _ensure_reminder_exists(db, reminder_id, actual_clinic_id)
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=actual_clinic_id,
@@ -171,6 +171,6 @@ def delete_reminder(
         entity_type="reminder",
         entity_id=reminder.id,
     )
-    db.delete(reminder)
-    db.commit()
+    await db.delete(reminder)
+    await db.commit()
     return None

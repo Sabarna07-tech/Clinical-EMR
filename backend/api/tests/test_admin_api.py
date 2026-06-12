@@ -8,7 +8,14 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.database import Base, SessionLocal, engine
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from src.database import Base, DATABASE_URL
+
+SYNC_DATABASE_URL = DATABASE_URL.replace("sqlite+aiosqlite:///", "sqlite:///")
+sync_engine = create_engine(SYNC_DATABASE_URL)
+SyncSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=sync_engine)
 from src.main import app
 from src.models import Clinic, ClinicStaff
 from src.hospital_models import HospitalOrganization, Branch, Department
@@ -18,8 +25,8 @@ client = TestClient(app)
 
 @pytest.fixture(scope="module", autouse=True)
 def setup_db():
-    Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
+    Base.metadata.create_all(bind=sync_engine)
+    db = SyncSessionLocal()
     
     # 1. Setup clinic
     clinic = Clinic(name="Admin Test Clinic", address="Admin Address")
@@ -75,7 +82,7 @@ def get_token(phone: str) -> str:
 def override_user(request):
     """Override get_current_staff_user dependency."""
     from src.security import get_current_staff_user
-    db = SessionLocal()
+    db = SyncSessionLocal()
     phone = getattr(request, "param", "0001112222") # default to doctor
     user = db.query(ClinicStaff).filter(ClinicStaff.phone == phone).first()
     db.close()
@@ -113,7 +120,7 @@ def test_admin_api_allows_branch_admin(override_user):
 def test_admin_api_department_crud(override_user):
     """Test full CRUD on departments."""
     # 1. Get org and branch
-    db = SessionLocal()
+    db = SyncSessionLocal()
     branch = db.query(Branch).filter(Branch.name == "Admin Test Branch").first()
     org_id = branch.org_id
     branch_id = branch.id
@@ -151,7 +158,7 @@ def test_admin_api_department_crud(override_user):
 def test_audit_log_created(override_user):
     """Test that creating a resource adds an audit log."""
     # 1. Get org and branch
-    db = SessionLocal()
+    db = SyncSessionLocal()
     branch = db.query(Branch).filter(Branch.name == "Admin Test Branch").first()
     
     # 2. Create a room

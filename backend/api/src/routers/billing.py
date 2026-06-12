@@ -4,11 +4,14 @@ Statuses: draft → issued → partially_paid → paid | cancelled
 """
 from __future__ import annotations
 
+import logging
+import os
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
@@ -16,15 +19,16 @@ from ..models import ClinicStaff, InvoiceLineItem, InvoiceRecord, Patient
 from ..permissions import require_permission
 from ..schemas import InvoiceCreateSchema, InvoicePayRequest, InvoiceResponse
 from ..security import get_current_user_token, verify_patient_access
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 router = APIRouter()
 
 
-def _ensure_invoice_exists(db: Session, invoice_id: UUID, clinic_id: UUID) -> InvoiceRecord:
+async def _ensure_invoice_exists(db: AsyncSession, invoice_id: UUID, clinic_id: UUID) -> InvoiceRecord:
     invoice = (
-        db.query(InvoiceRecord)
-        .filter(InvoiceRecord.id == invoice_id, InvoiceRecord.clinic_id == clinic_id)
-        .first()
+        (await db.execute(select(InvoiceRecord).options(selectinload(InvoiceRecord.line_items))
+        .filter(InvoiceRecord.id == invoice_id, InvoiceRecord.clinic_id == clinic_id))).scalars().first()
     )
     if not invoice:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found")
@@ -36,13 +40,13 @@ def _ensure_invoice_exists(db: Session, invoice_id: UUID, clinic_id: UUID) -> In
     response_model=InvoiceResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def create_invoice(
+async def create_invoice(
     payload: InvoiceCreateSchema,
     current_user: ClinicStaff = Depends(require_permission("can_manage_billing")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Create a new invoice with line items."""
-    if not db.query(Patient).filter(Patient.id == payload.patient_id, Patient.clinic_id == payload.clinic_id).first():
+    if not (await db.execute(select(Patient).filter(Patient.id == payload.patient_id, Patient.clinic_id == payload.clinic_id))).scalars().first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
     total = sum(item.unit_price * item.quantity for item in payload.line_items)
@@ -57,7 +61,7 @@ def create_invoice(
         notes=payload.notes,
     )
     db.add(invoice)
-    db.flush()
+    await db.flush()
 
     for item_data in payload.line_items:
         line = InvoiceLineItem(
@@ -68,7 +72,7 @@ def create_invoice(
         )
         db.add(line)
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=payload.clinic_id,
@@ -77,19 +81,19 @@ def create_invoice(
         entity_id=invoice.id,
         details={"total_amount": float(total), "line_item_count": len(payload.line_items)},
     )
-    db.commit()
-    db.refresh(invoice)
+    await db.commit()
+    await db.refresh(invoice)
     return invoice
 
 
 @router.get("/", response_model=list[InvoiceResponse])
-def list_invoices(
+async def list_invoices(
     clinic_id: UUID | None = Query(default=None),
     patient_id: Optional[UUID] = Query(default=None),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     skip: int = 0,
     limit: int = 50,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token),
 ):
     """List invoices with optional filters."""
@@ -97,39 +101,39 @@ def list_invoices(
     if token.get("sub_type") == "patient":
         patient_id = token.get("sub")
     verify_patient_access(token, patient_id or token.get("sub"), actual_clinic_id)
-    query = db.query(InvoiceRecord).filter(InvoiceRecord.clinic_id == actual_clinic_id)
+    query = select(InvoiceRecord).options(selectinload(InvoiceRecord.line_items)).filter(InvoiceRecord.clinic_id == actual_clinic_id)
     if patient_id:
         query = query.filter(InvoiceRecord.patient_id == patient_id)
     if status_filter:
         query = query.filter(InvoiceRecord.status == status_filter)
-    return query.order_by(InvoiceRecord.created_at.desc()).offset(skip).limit(limit).all()
+    return (await db.execute(query.order_by(InvoiceRecord.created_at.desc()).offset(skip).limit(limit))).scalars().all()
 
 
 @router.get("/{invoice_id}", response_model=InvoiceResponse)
-def get_invoice(
+async def get_invoice(
     invoice_id: UUID,
     clinic_id: UUID | None = Query(default=None),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token),
 ):
     """Get a single invoice with its line items."""
     actual_clinic_id = token.get("clinic_id")
-    invoice = _ensure_invoice_exists(db, invoice_id, actual_clinic_id)
+    invoice = await _ensure_invoice_exists(db, invoice_id, actual_clinic_id)
     verify_patient_access(token, invoice.patient_id, actual_clinic_id)
     return invoice
 
 
 @router.patch("/{invoice_id}/pay", response_model=InvoiceResponse)
-def pay_invoice(
+async def pay_invoice(
     invoice_id: UUID,
     payment: InvoicePayRequest,
     clinic_id: UUID | None = Query(default=None),
     current_user: ClinicStaff = Depends(require_permission("can_manage_billing")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Record a payment (partial or full) on an invoice."""
     actual_clinic_id = current_user.clinic_id
-    invoice = _ensure_invoice_exists(db, invoice_id, actual_clinic_id)
+    invoice = await _ensure_invoice_exists(db, invoice_id, actual_clinic_id)
     if invoice.status == "cancelled":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -149,7 +153,7 @@ def pay_invoice(
     else:
         invoice.status = "partially_paid"
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=actual_clinic_id,
@@ -163,21 +167,21 @@ def pay_invoice(
             "new_status": invoice.status,
         },
     )
-    db.commit()
-    db.refresh(invoice)
+    await db.commit()
+    await db.refresh(invoice)
     return invoice
 
 
 @router.patch("/{invoice_id}/cancel", response_model=InvoiceResponse)
-def cancel_invoice(
+async def cancel_invoice(
     invoice_id: UUID,
     clinic_id: UUID | None = Query(default=None),
     current_user: ClinicStaff = Depends(require_permission("can_manage_billing")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Cancel an invoice."""
     actual_clinic_id = current_user.clinic_id
-    invoice = _ensure_invoice_exists(db, invoice_id, actual_clinic_id)
+    invoice = await _ensure_invoice_exists(db, invoice_id, actual_clinic_id)
     if invoice.status == "paid":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -186,7 +190,7 @@ def cancel_invoice(
 
     invoice.status = "cancelled"
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=actual_clinic_id,
@@ -194,6 +198,139 @@ def cancel_invoice(
         entity_type="invoice",
         entity_id=invoice.id,
     )
-    db.commit()
-    db.refresh(invoice)
+    await db.commit()
+    await db.refresh(invoice)
     return invoice
+
+
+logger = logging.getLogger(__name__)
+
+
+def _stripe_client():
+    """Returns the configured stripe module or raises 503 when not set up."""
+    secret_key = os.getenv("STRIPE_SECRET_KEY")
+    if not secret_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Stripe is not configured (STRIPE_SECRET_KEY missing)",
+        )
+    try:
+        import stripe
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Stripe SDK is not installed",
+        ) from exc
+    stripe.api_key = secret_key
+    return stripe
+
+
+@router.post("/{invoice_id}/pay-intent")
+async def create_pay_intent(
+    invoice_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    token: dict = Depends(get_current_user_token),
+):
+    """Create a Stripe PaymentIntent for the outstanding invoice balance.
+
+    Patients can pay their own invoices from the companion app; staff can
+    also generate an intent for in-clinic card payments.
+    """
+    actual_clinic_id = token.get("clinic_id")
+    invoice = await _ensure_invoice_exists(db, invoice_id, actual_clinic_id)
+    verify_patient_access(token, invoice.patient_id, actual_clinic_id)
+
+    if invoice.status in ("paid", "cancelled"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invoice is {invoice.status}; nothing to pay.",
+        )
+
+    outstanding = float(invoice.total_amount) - float(invoice.paid_amount)
+    if outstanding <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invoice has no outstanding balance.",
+        )
+
+    stripe = _stripe_client()
+    currency = os.getenv("STRIPE_CURRENCY", "inr")
+
+    intent = await run_in_threadpool(
+        lambda: stripe.PaymentIntent.create(
+            amount=int(round(outstanding * 100)),
+            currency=currency,
+            automatic_payment_methods={"enabled": True},
+            metadata={
+                "invoice_id": str(invoice.id),
+                "clinic_id": str(invoice.clinic_id),
+                "patient_id": str(invoice.patient_id),
+            },
+        )
+    )
+
+    if invoice.status == "draft":
+        invoice.status = "issued"
+        await db.commit()
+
+    return {
+        "client_secret": intent.client_secret,
+        "publishable_key": os.getenv("STRIPE_PUBLISHABLE_KEY"),
+        "amount": outstanding,
+        "currency": currency,
+    }
+
+
+@router.post("/webhook/stripe", include_in_schema=True)
+async def stripe_webhook(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Stripe webhook receiver: reconciles successful payments onto invoices."""
+    webhook_secret = os.getenv("STRIPE_WEBHOOK_SECRET")
+    if not webhook_secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Stripe webhook is not configured",
+        )
+
+    stripe = _stripe_client()
+    payload = await request.body()
+    signature = request.headers.get("stripe-signature", "")
+
+    try:
+        event = stripe.Webhook.construct_event(payload, signature, webhook_secret)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid webhook signature",
+        ) from exc
+
+    if event["type"] == "payment_intent.succeeded":
+        intent = event["data"]["object"]
+        invoice_id = (intent.get("metadata") or {}).get("invoice_id")
+        amount_received = (intent.get("amount_received") or 0) / 100.0
+
+        if invoice_id:
+            invoice = (
+                (await db.execute(
+                    select(InvoiceRecord).filter(InvoiceRecord.id == UUID(invoice_id))
+                )).scalars().first()
+            )
+            if invoice and invoice.status not in ("paid", "cancelled"):
+                new_paid = float(invoice.paid_amount) + amount_received
+                invoice.paid_amount = min(new_paid, float(invoice.total_amount))
+                invoice.status = (
+                    "paid"
+                    if float(invoice.paid_amount) >= float(invoice.total_amount)
+                    else "partially_paid"
+                )
+                await db.commit()
+                logger.info(
+                    "Stripe payment reconciled: invoice=%s amount=%.2f status=%s",
+                    invoice_id,
+                    amount_received,
+                    invoice.status,
+                )
+
+    return {"received": True}

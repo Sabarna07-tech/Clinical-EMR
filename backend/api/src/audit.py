@@ -1,6 +1,6 @@
 """Server-side audit trail utility.
 
-Every state-changing operation should call ``log_audit()`` to record
+Every state-changing operation should call ``await log_audit()`` to record
 who performed the action, on which entity, and with what details.
 """
 from __future__ import annotations
@@ -9,11 +9,11 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def log_audit(
-    db: Session,
+    db: AsyncSession,
     *,
     staff_id: uuid.UUID,
     clinic_id: uuid.UUID,

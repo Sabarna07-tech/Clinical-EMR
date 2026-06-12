@@ -14,6 +14,8 @@ from src.main import app
 from src.database import get_db, Base
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 from src.models import OtpChallenge, RefreshToken, ClinicStaff
 
 # Use a separate test DB for these scenarios
@@ -22,12 +24,13 @@ SQLALCHEMY_DATABASE_URL = f"sqlite:///{TEST_DB_PATH}"
 engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-def override_get_db():
-    db = TestingSessionLocal()
-    try:
+async_engine = create_async_engine(SQLALCHEMY_DATABASE_URL.replace("sqlite:///", "sqlite+aiosqlite:///"), poolclass=NullPool)
+AsyncTestingSessionLocal = async_sessionmaker(bind=async_engine, expire_on_commit=False)
+
+
+async def override_get_db():
+    async with AsyncTestingSessionLocal() as db:
         yield db
-    finally:
-        db.close()
 
 @pytest.fixture(autouse=True)
 def setup_teardown():
@@ -38,6 +41,7 @@ def setup_teardown():
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
     engine.dispose()
+    async_engine.sync_engine.dispose()
     try:
         if os.path.exists(TEST_DB_PATH):
             os.remove(TEST_DB_PATH)

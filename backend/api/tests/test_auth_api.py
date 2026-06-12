@@ -5,6 +5,8 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -23,12 +25,13 @@ engine = create_engine(
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
-def override_get_db():
-    db = TestingSessionLocal()
-    try:
+async_engine = create_async_engine(TEST_DATABASE_URL.replace("sqlite:///", "sqlite+aiosqlite:///"), poolclass=NullPool)
+AsyncTestingSessionLocal = async_sessionmaker(bind=async_engine, expire_on_commit=False)
+
+
+async def override_get_db():
+    async with AsyncTestingSessionLocal() as db:
         yield db
-    finally:
-        db.close()
 
 
 def setup_function():
@@ -41,6 +44,7 @@ def teardown_function():
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
     engine.dispose()
+    async_engine.sync_engine.dispose()
     if os.path.exists(TEST_DB_PATH):
         os.remove(TEST_DB_PATH)
 
@@ -141,13 +145,13 @@ def test_patient_registration_and_login_flow():
         # 2. Register the patient
         # We need a clinic ID. Let's create one.
         from src.models import Clinic
-        db_gen = app.dependency_overrides[get_db]()
-        db = next(db_gen)
+        db = TestingSessionLocal()
         test_clinic = Clinic(name="Test Clinic")
         db.add(test_clinic)
         db.commit()
         db.refresh(test_clinic)
         clinic_id_str = str(test_clinic.id)
+        db.close()
 
         register_response = client.post(
             "/v1/auth/patient/register",

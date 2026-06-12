@@ -9,12 +9,13 @@ from datetime import date as date_type
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
 from ..models import Appointment, ClinicStaff, DoctorSlot, SlotOverride
 from ..permissions import require_permission
+from sqlalchemy import select, update
 from ..schemas import (
     AvailableSlotsResponse,
     DoctorSlotResponse,
@@ -48,15 +49,14 @@ def _as_staff_response(staff: ClinicStaff) -> StaffResponse:
     )
 
 
-def _ensure_doctor(db: Session, doctor_id: UUID, clinic_id: UUID) -> ClinicStaff:
+async def _ensure_doctor(db: AsyncSession, doctor_id: UUID, clinic_id: UUID) -> ClinicStaff:
     doctor = (
-        db.query(ClinicStaff)
+        (await db.execute(select(ClinicStaff)
         .filter(
             ClinicStaff.id == doctor_id,
             ClinicStaff.clinic_id == clinic_id,
             ClinicStaff.role == "Doctor",
-        )
-        .first()
+        ))).scalars().first()
     )
     if not doctor:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Doctor not found")
@@ -67,25 +67,24 @@ def _ensure_doctor(db: Session, doctor_id: UUID, clinic_id: UUID) -> ClinicStaff
 
 
 @router.get("/", response_model=list[StaffResponse])
-def list_doctors(
+async def list_doctors(
     clinic_id: UUID = Query(...),
     skip: int = 0,
     limit: int = 50,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     doctors = (
-        db.query(ClinicStaff)
+        (await db.execute(select(ClinicStaff)
         .filter(ClinicStaff.clinic_id == clinic_id, ClinicStaff.role == "Doctor")
         .offset(skip)
-        .limit(limit)
-        .all()
+        .limit(limit))).scalars().all()
     )
     return [_as_staff_response(staff) for staff in doctors]
 
 
 @router.get("/{doctor_id}", response_model=StaffResponse)
-def get_doctor(doctor_id: UUID, clinic_id: UUID = Query(...), db: Session = Depends(get_db)):
-    doctor = _ensure_doctor(db, doctor_id, clinic_id)
+async def get_doctor(doctor_id: UUID, clinic_id: UUID = Query(...), db: AsyncSession = Depends(get_db)):
+    doctor = await _ensure_doctor(db, doctor_id, clinic_id)
     return _as_staff_response(doctor)
 
 
@@ -93,17 +92,17 @@ def get_doctor(doctor_id: UUID, clinic_id: UUID = Query(...), db: Session = Depe
 
 
 @router.get("/{doctor_id}/slots", response_model=AvailableSlotsResponse)
-def get_doctor_slots(
+async def get_doctor_slots(
     doctor_id: UUID,
     clinic_id: UUID = Query(...),
     target_date: str = Query(..., alias="date", description="Date in YYYY-MM-DD format"),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Get available slots for a specific date.
 
     Computation: weekly template → apply date overrides → subtract booked appointments.
     """
-    doctor = _ensure_doctor(db, doctor_id, clinic_id)
+    doctor = await _ensure_doctor(db, doctor_id, clinic_id)
 
     try:
         query_date = date_type.fromisoformat(target_date)
@@ -117,13 +116,12 @@ def get_doctor_slots(
 
     # 1. Check for date-specific override
     override = (
-        db.query(SlotOverride)
+        (await db.execute(select(SlotOverride)
         .filter(
             SlotOverride.doctor_id == doctor_id,
             SlotOverride.clinic_id == clinic_id,
             SlotOverride.override_date == query_date,
-        )
-        .first()
+        ))).scalars().first()
     )
 
     is_override = False
@@ -146,22 +144,21 @@ def get_doctor_slots(
             # Generate slots from override range (30-min intervals)
             template_slots = _generate_time_slots(override.start_time, override.end_time)
         else:
-            template_slots = _get_template_slots(db, doctor_id, clinic_id, day_of_week)
+            template_slots = await _get_template_slots(db, doctor_id, clinic_id, day_of_week)
     else:
         # 2. Use weekly template
-        template_slots = _get_template_slots(db, doctor_id, clinic_id, day_of_week)
+        template_slots = await _get_template_slots(db, doctor_id, clinic_id, day_of_week)
 
     # 3. Subtract already-booked appointments
     booked_times = {
         appt.appointment_time
-        for appt in db.query(Appointment)
+        for appt in (await db.execute(select(Appointment)
         .filter(
             Appointment.doctor_id == doctor_id,
             Appointment.clinic_id == clinic_id,
             Appointment.appointment_date == query_date,
             Appointment.status.notin_(["cancelled", "rejected"]),
-        )
-        .all()
+        ))).scalars().all()
     }
 
     available = [slot for slot in template_slots if slot not in booked_times]
@@ -175,18 +172,17 @@ def get_doctor_slots(
     )
 
 
-def _get_template_slots(db: Session, doctor_id: UUID, clinic_id: UUID, day_of_week: int) -> list[str]:
+async def _get_template_slots(db: AsyncSession, doctor_id: UUID, clinic_id: UUID, day_of_week: int) -> list[str]:
     """Get slot start times from the weekly template."""
     slots = (
-        db.query(DoctorSlot)
+        (await db.execute(select(DoctorSlot)
         .filter(
             DoctorSlot.doctor_id == doctor_id,
             DoctorSlot.clinic_id == clinic_id,
             DoctorSlot.day_of_week == day_of_week,
             DoctorSlot.is_active.is_(True),
         )
-        .order_by(DoctorSlot.start_time.asc())
-        .all()
+        .order_by(DoctorSlot.start_time.asc()))).scalars().all()
     )
     return [s.start_time for s in slots]
 
@@ -211,44 +207,47 @@ def _generate_time_slots(start: str, end: str, interval_minutes: int = 30) -> li
 
 
 @router.get("/{doctor_id}/schedule", response_model=list[DoctorSlotResponse])
-def get_weekly_schedule(
+async def get_weekly_schedule(
     doctor_id: UUID,
     clinic_id: UUID = Query(...),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Get the full weekly schedule template for a doctor."""
-    _ensure_doctor(db, doctor_id, clinic_id)
+    await _ensure_doctor(db, doctor_id, clinic_id)
     slots = (
-        db.query(DoctorSlot)
+        (await db.execute(select(DoctorSlot)
         .filter(
             DoctorSlot.doctor_id == doctor_id,
             DoctorSlot.clinic_id == clinic_id,
             DoctorSlot.is_active.is_(True),
         )
-        .order_by(DoctorSlot.day_of_week.asc(), DoctorSlot.start_time.asc())
-        .all()
+        .order_by(DoctorSlot.day_of_week.asc(), DoctorSlot.start_time.asc()))).scalars().all()
     )
     return slots
 
 
 @router.post("/{doctor_id}/slots", response_model=list[DoctorSlotResponse], status_code=status.HTTP_201_CREATED)
-def set_weekly_schedule(
+async def set_weekly_schedule(
     doctor_id: UUID,
     payload: WeeklyScheduleCreate,
     current_user: ClinicStaff = Depends(require_permission("can_manage_appointments")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Set (replace) the recurring weekly schedule for a doctor.
 
     Deactivates existing slots and creates new ones.
     """
-    doctor = _ensure_doctor(db, doctor_id, payload.clinic_id)
+    doctor = await _ensure_doctor(db, doctor_id, payload.clinic_id)
 
     # Deactivate existing slots
-    db.query(DoctorSlot).filter(
-        DoctorSlot.doctor_id == doctor_id,
-        DoctorSlot.clinic_id == payload.clinic_id,
-    ).update({"is_active": False})
+    await db.execute(
+        update(DoctorSlot)
+        .where(
+            DoctorSlot.doctor_id == doctor_id,
+            DoctorSlot.clinic_id == payload.clinic_id,
+        )
+        .values(is_active=False)
+    )
 
     new_slots = []
     for slot_data in payload.slots:
@@ -263,7 +262,7 @@ def set_weekly_schedule(
         db.add(slot)
         new_slots.append(slot)
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=payload.clinic_id,
@@ -272,35 +271,34 @@ def set_weekly_schedule(
         entity_id=doctor_id,
         details={"slot_count": len(payload.slots)},
     )
-    db.commit()
+    await db.commit()
     for s in new_slots:
-        db.refresh(s)
+        await db.refresh(s)
     return new_slots
 
 
 @router.post("/{doctor_id}/slots/override", response_model=SlotOverrideResponse, status_code=status.HTTP_201_CREATED)
-def create_slot_override(
+async def create_slot_override(
     doctor_id: UUID,
     payload: SlotOverrideCreate,
     current_user: ClinicStaff = Depends(require_permission("can_manage_appointments")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Add a date-specific override (holiday, extended hours)."""
-    _ensure_doctor(db, doctor_id, payload.clinic_id)
+    await _ensure_doctor(db, doctor_id, payload.clinic_id)
 
     # Remove existing override for this date if any
     existing = (
-        db.query(SlotOverride)
+        (await db.execute(select(SlotOverride)
         .filter(
             SlotOverride.doctor_id == doctor_id,
             SlotOverride.clinic_id == payload.clinic_id,
             SlotOverride.override_date == payload.override_date,
-        )
-        .first()
+        ))).scalars().first()
     )
     if existing:
-        db.delete(existing)
-        db.flush()
+        await db.delete(existing)
+        await db.flush()
 
     override = SlotOverride(
         doctor_id=doctor_id,
@@ -313,7 +311,7 @@ def create_slot_override(
     )
     db.add(override)
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=payload.clinic_id,
@@ -326,6 +324,6 @@ def create_slot_override(
             "reason": payload.reason,
         },
     )
-    db.commit()
-    db.refresh(override)
+    await db.commit()
+    await db.refresh(override)
     return override

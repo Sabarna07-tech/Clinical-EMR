@@ -12,7 +12,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
@@ -20,6 +20,7 @@ from ..models import ClinicStaff, Patient, ReportRecord
 from ..permissions import require_permission
 from ..schemas import ReportResponse
 from ..security import get_current_user_token, verify_patient_access
+from sqlalchemy import select
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
@@ -33,15 +34,14 @@ router = APIRouter()
 UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads" / "reports"
 
 
-def _ensure_report_exists(db: Session, report_id: UUID, clinic_id: UUID) -> ReportRecord:
+async def _ensure_report_exists(db: AsyncSession, report_id: UUID, clinic_id: UUID) -> ReportRecord:
     report = (
-        db.query(ReportRecord)
+        (await db.execute(select(ReportRecord)
         .filter(
             ReportRecord.id == report_id,
             ReportRecord.clinic_id == clinic_id,
             ReportRecord.is_deleted.is_(False),
-        )
-        .first()
+        ))).scalars().first()
     )
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
@@ -57,21 +57,21 @@ async def upload_report(
     visit_id: Optional[UUID] = Form(default=None),
     file: UploadFile = File(...),
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Upload a report file with metadata."""
     actual_clinic_id = token.get("clinic_id")
     
     # If staff, check permission
     if token.get("sub_type") == "staff":
-        staff = db.query(ClinicStaff).filter(ClinicStaff.id == token.get("sub")).first()
+        staff = (await db.execute(select(ClinicStaff).filter(ClinicStaff.id == token.get("sub")))).scalars().first()
         if not staff or "can_manage_lab_tests" not in staff.role.permissions:
             raise HTTPException(status_code=403, detail="Not enough permissions")
             
     # Verify patient access for both staff and patients
     verify_patient_access(token, str(patient_id), actual_clinic_id)
     
-    patient = db.query(Patient).filter(Patient.id == patient_id, Patient.clinic_id == actual_clinic_id).first()
+    patient = (await db.execute(select(Patient).filter(Patient.id == patient_id, Patient.clinic_id == actual_clinic_id))).scalars().first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
@@ -122,7 +122,7 @@ async def upload_report(
     )
     db.add(report)
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=actual_clinic_id,
@@ -136,19 +136,19 @@ async def upload_report(
             "file_size": len(content),
         },
     )
-    db.commit()
-    db.refresh(report)
+    await db.commit()
+    await db.refresh(report)
     return report
 
 
 @router.get("/", response_model=list[ReportResponse])
-def list_reports(
+async def list_reports(
     clinic_id: UUID | None = Query(default=None),
     patient_id: Optional[UUID] = Query(default=None),
     report_type: Optional[str] = Query(default=None),
     skip: int = 0,
     limit: int = 50,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token),
 ):
     """List reports with optional filters."""
@@ -158,40 +158,40 @@ def list_reports(
     verify_patient_access(token, patient_id or token.get("sub"), actual_clinic_id)
     
     query = (
-        db.query(ReportRecord)
+        select(ReportRecord)
         .filter(ReportRecord.clinic_id == actual_clinic_id, ReportRecord.is_deleted.is_(False))
     )
     if patient_id:
         query = query.filter(ReportRecord.patient_id == patient_id)
     if report_type:
         query = query.filter(ReportRecord.report_type == report_type)
-    return query.order_by(ReportRecord.uploaded_at.desc()).offset(skip).limit(limit).all()
+    return (await db.execute(query.order_by(ReportRecord.uploaded_at.desc()).offset(skip).limit(limit))).scalars().all()
 
 
 @router.get("/{report_id}", response_model=ReportResponse)
-def get_report(
+async def get_report(
     report_id: UUID,
     clinic_id: UUID | None = Query(default=None),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token),
 ):
     """Get a single report's metadata."""
     actual_clinic_id = token.get("clinic_id")
-    report = _ensure_report_exists(db, report_id, actual_clinic_id)
+    report = await _ensure_report_exists(db, report_id, actual_clinic_id)
     verify_patient_access(token, report.patient_id, actual_clinic_id)
     return report
 
 
 @router.get("/{report_id}/download")
-def download_report(
+async def download_report(
     report_id: UUID,
     clinic_id: UUID | None = Query(default=None),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token),
 ):
     """Download the report file."""
     actual_clinic_id = token.get("clinic_id")
-    report = _ensure_report_exists(db, report_id, actual_clinic_id)
+    report = await _ensure_report_exists(db, report_id, actual_clinic_id)
     verify_patient_access(token, report.patient_id, actual_clinic_id)
     if not report.file_path or not os.path.exists(report.file_path):
         raise HTTPException(
@@ -206,18 +206,18 @@ def download_report(
 
 
 @router.delete("/{report_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_report(
+async def delete_report(
     report_id: UUID,
     clinic_id: UUID | None = Query(default=None),
     current_user: ClinicStaff = Depends(require_permission("can_manage_lab_tests")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Soft-delete a report (keeps file on disk)."""
     actual_clinic_id = current_user.clinic_id
-    report = _ensure_report_exists(db, report_id, actual_clinic_id)
+    report = await _ensure_report_exists(db, report_id, actual_clinic_id)
     report.is_deleted = True
 
-    log_audit(
+    await log_audit(
         db,
         staff_id=current_user.id,
         clinic_id=actual_clinic_id,
@@ -225,5 +225,5 @@ def delete_report(
         entity_type="report",
         entity_id=report.id,
     )
-    db.commit()
+    await db.commit()
     return None

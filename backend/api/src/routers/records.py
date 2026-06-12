@@ -4,21 +4,22 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
 from ..models import MedicalRecord
 from ..schemas import MedicalRecordResponse
 from ..security import get_current_user_token, verify_patient_access
+from sqlalchemy import select
 
 router = APIRouter()
 
 
 @router.get("/", response_model=list[MedicalRecordResponse])
-def list_records(
+async def list_records(
     clinic_id: UUID | None = Query(default=None), 
     patient_id: UUID | None = Query(default=None), 
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token)
 ):
     actual_clinic_id = token.get("clinic_id")
@@ -38,9 +39,8 @@ def list_records(
         patient_id = UUID(patient_id)
         
     records = (
-        db.query(MedicalRecord)
+        (await db.execute(select(MedicalRecord)
         .filter(MedicalRecord.clinic_id == actual_clinic_id, MedicalRecord.patient_id == patient_id)
-        .order_by(MedicalRecord.upload_date.desc())
-        .all()
+        .order_by(MedicalRecord.upload_date.desc()))).scalars().all()
     )
     return records

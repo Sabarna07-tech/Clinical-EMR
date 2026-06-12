@@ -1,29 +1,30 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 from uuid import UUID
 
 from ...database import get_db
 from ...hospital_models import Branch
 from ...hospital_schemas import BranchResponse, BranchCreate, PaginatedResponse
 from ...admin_context import AdminContext, get_admin_context, log_admin_action, PaginationParams
+from sqlalchemy import select, func
 
 router = APIRouter(prefix="/branches", tags=["Admin: Branches"])
 
 
 @router.get("", response_model=PaginatedResponse[BranchResponse])
-def get_branches(
+async def get_branches(
     pagination: PaginationParams = Depends(),
     ctx: AdminContext = Depends(get_admin_context),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """List branches. Owner sees all; Branch Admin sees only theirs."""
-    query = db.query(Branch).filter(Branch.org_id == ctx.org_id)
+    query = select(Branch).filter(Branch.org_id == ctx.org_id)
     
     if not ctx.is_super_admin:
         query = query.filter(Branch.id == ctx.branch_id)
         
-    total = query.count()
-    items = query.offset(pagination.offset).limit(pagination.size).all()
+    total = (await db.execute(select(func.count()).select_from((query).subquery()))).scalar()
+    items = (await db.execute(query.offset(pagination.offset).limit(pagination.size))).scalars().all()
     
     return PaginatedResponse(
         items=items,
@@ -34,10 +35,10 @@ def get_branches(
 
 
 @router.post("", response_model=BranchResponse, status_code=status.HTTP_201_CREATED)
-def create_branch(
+async def create_branch(
     payload: BranchCreate,
     ctx: AdminContext = Depends(get_admin_context),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Create a new branch (Owner/Admin only)."""
     if not ctx.is_super_admin:
@@ -54,20 +55,20 @@ def create_branch(
         
     branch = Branch(**payload.model_dump())
     db.add(branch)
-    db.flush()
+    await db.flush()
     
-    log_admin_action(db, ctx, "Branch", "create", str(branch.id))
-    db.commit()
-    db.refresh(branch)
+    await log_admin_action(db, ctx, "Branch", "create", str(branch.id))
+    await db.commit()
+    await db.refresh(branch)
     return branch
 
 
 @router.patch("/{branch_id}", response_model=BranchResponse)
-def update_branch(
+async def update_branch(
     branch_id: UUID,
     payload: BranchCreate, # partial update using Create schema fields
     ctx: AdminContext = Depends(get_admin_context),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Update a branch. Owner can update any; Branch admin can update theirs."""
     if not ctx.is_super_admin and branch_id != ctx.branch_id:
@@ -76,10 +77,10 @@ def update_branch(
             detail="You can only manage your own branch.",
         )
         
-    branch = db.query(Branch).filter(
+    branch = (await db.execute(select(Branch).filter(
         Branch.id == branch_id,
         Branch.org_id == ctx.org_id
-    ).first()
+    ))).scalars().first()
     
     if not branch:
         raise HTTPException(status_code=404, detail="Branch not found")
@@ -92,7 +93,7 @@ def update_branch(
     for key, value in update_data.items():
         setattr(branch, key, value)
         
-    log_admin_action(db, ctx, "Branch", "update", str(branch.id))
-    db.commit()
-    db.refresh(branch)
+    await log_admin_action(db, ctx, "Branch", "update", str(branch.id))
+    await db.commit()
+    await db.refresh(branch)
     return branch

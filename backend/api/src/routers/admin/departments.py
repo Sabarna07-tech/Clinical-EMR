@@ -1,25 +1,26 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 from uuid import UUID
 
 from ...database import get_db
 from ...hospital_models import Department
 from ...hospital_schemas import DepartmentResponse, DepartmentCreate, PaginatedResponse
 from ...admin_context import AdminContext, get_admin_context, log_admin_action, PaginationParams
+from sqlalchemy import select, func
 
 router = APIRouter(prefix="/departments", tags=["Admin: Departments"])
 
 
 @router.get("", response_model=PaginatedResponse[DepartmentResponse])
-def get_departments(
+async def get_departments(
     branch_id: UUID | None = None,
     search: str | None = None,
     pagination: PaginationParams = Depends(),
     ctx: AdminContext = Depends(get_admin_context),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """List departments. Branch Admin only sees their own branch."""
-    query = db.query(Department).filter(Department.org_id == ctx.org_id)
+    query = select(Department).filter(Department.org_id == ctx.org_id)
     
     if not ctx.is_super_admin:
         query = query.filter(Department.branch_id == ctx.branch_id)
@@ -29,8 +30,8 @@ def get_departments(
     if search:
         query = query.filter(Department.name.ilike(f"%{search}%"))
         
-    total = query.count()
-    items = query.offset(pagination.offset).limit(pagination.size).all()
+    total = (await db.execute(select(func.count()).select_from((query).subquery()))).scalar()
+    items = (await db.execute(query.offset(pagination.offset).limit(pagination.size))).scalars().all()
     
     return PaginatedResponse(
         items=items,
@@ -41,10 +42,10 @@ def get_departments(
 
 
 @router.post("", response_model=DepartmentResponse, status_code=status.HTTP_201_CREATED)
-def create_department(
+async def create_department(
     payload: DepartmentCreate,
     ctx: AdminContext = Depends(get_admin_context),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Create a department."""
     if not ctx.is_super_admin and payload.branch_id != ctx.branch_id:
@@ -58,23 +59,23 @@ def create_department(
         
     dept = Department(**payload.model_dump())
     db.add(dept)
-    db.flush()
+    await db.flush()
     
-    log_admin_action(db, ctx, "Department", "create", str(dept.id))
-    db.commit()
-    db.refresh(dept)
+    await log_admin_action(db, ctx, "Department", "create", str(dept.id))
+    await db.commit()
+    await db.refresh(dept)
     return dept
 
 
 @router.patch("/{dept_id}", response_model=DepartmentResponse)
-def update_department(
+async def update_department(
     dept_id: UUID,
     payload: DepartmentCreate,
     ctx: AdminContext = Depends(get_admin_context),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Update a department."""
-    query = db.query(Department).filter(
+    query = select(Department).filter(
         Department.id == dept_id,
         Department.org_id == ctx.org_id
     )
@@ -82,7 +83,7 @@ def update_department(
     if not ctx.is_super_admin:
         query = query.filter(Department.branch_id == ctx.branch_id)
         
-    dept = query.first()
+    dept = (await db.execute(query)).scalars().first()
     if not dept:
         raise HTTPException(status_code=404, detail="Department not found")
         
@@ -93,7 +94,7 @@ def update_department(
     for key, value in update_data.items():
         setattr(dept, key, value)
         
-    log_admin_action(db, ctx, "Department", "update", str(dept.id))
-    db.commit()
-    db.refresh(dept)
+    await log_admin_action(db, ctx, "Department", "update", str(dept.id))
+    await db.commit()
+    await db.refresh(dept)
     return dept

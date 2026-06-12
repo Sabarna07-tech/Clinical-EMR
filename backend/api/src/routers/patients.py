@@ -3,14 +3,16 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..admin_context import log_patient_access
 from ..database import get_db
 from ..models import ClinicStaff, Patient, PatientRelation, PrescriptionOrder, ConsentLog
 from ..schemas import PatientCreate, PatientResponse, PatientUpdate, ConsentLogResponse, ConsentToggleRequest, PatientRelationCreate, PatientRelationResponse
 from ..security import get_current_user_token, get_current_staff_user
+from sqlalchemy import select
 
 router = APIRouter()
 
@@ -30,15 +32,15 @@ def _verify_patient_access(token: dict, requested_patient_id: UUID, requested_cl
 
 
 @router.get("/me", response_model=PatientResponse)
-def get_me(
+async def get_me(
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     user_type = token.get("sub_type")
     
     if user_type == "patient":
         patient_id = token.get("sub")
-        patient = db.query(Patient).filter(Patient.id == patient_id).first()
+        patient = (await db.execute(select(Patient).filter(Patient.id == patient_id))).scalars().first()
     elif user_type == "staff":
         # Staff shouldn't really call patient/me, but if they do, we can just fail or return a dummy.
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Staff cannot call patient /me")
@@ -54,25 +56,25 @@ def get_me(
 
 
 @router.get("/", response_model=list[PatientResponse])
-def list_patients(
+async def list_patients(
     search: str = "",
     skip: int = 0,
     limit: int = 20,
     staff: ClinicStaff = Depends(get_current_staff_user),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    query = db.query(Patient).filter(Patient.clinic_id == staff.clinic_id)
+    query = select(Patient).filter(Patient.clinic_id == staff.clinic_id)
     if search:
         safe_search = search.replace("%", r"\%").replace("_", r"\_")
         query = query.filter(Patient.name.ilike(f"%{safe_search}%"))
-    return query.offset(skip).limit(limit).all()
+    return (await db.execute(query.offset(skip).limit(limit))).scalars().all()
 
 
 @router.post("/", response_model=PatientResponse, status_code=status.HTTP_201_CREATED)
-def create_patient(
+async def create_patient(
     patient: PatientCreate, 
     staff: ClinicStaff = Depends(get_current_staff_user),
-    db: Session = Depends(get_db)
+    db: AsyncSession = Depends(get_db)
 ):
     if str(patient.clinic_id) != str(staff.clinic_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot create patient for another clinic")
@@ -80,63 +82,73 @@ def create_patient(
     db_patient = Patient(**patient.model_dump())
     db.add(db_patient)
     try:
-        db.commit()
+        await db.commit()
     except IntegrityError as exc:
-        db.rollback()
+        await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Unable to create patient: {exc}",
         ) from exc
-    db.refresh(db_patient)
+    await db.refresh(db_patient)
     return db_patient
 
 
 @router.get("/{patient_id}", response_model=PatientResponse)
-def get_patient(
-    patient_id: UUID, 
-    token: dict = Depends(get_current_user_token), 
-    db: Session = Depends(get_db)
+async def get_patient(
+    patient_id: UUID,
+    request: Request,
+    token: dict = Depends(get_current_user_token),
+    db: AsyncSession = Depends(get_db)
 ):
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
+    patient = (await db.execute(select(Patient).filter(Patient.id == patient_id))).scalars().first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
         
     _verify_patient_access(token, patient_id, patient.clinic_id)
+
+    # HIPAA-style PHI access trail: who opened this patient's chart.
+    await log_patient_access(
+        db,
+        clinic_id=patient.clinic_id,
+        token=token,
+        patient_id=patient.id,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
     return patient
 
 
 @router.get("/{patient_id}/prescriptions")
-def list_patient_prescriptions(
+async def list_patient_prescriptions(
     patient_id: UUID,
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
+    patient = (await db.execute(select(Patient).filter(Patient.id == patient_id))).scalars().first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
     _verify_patient_access(token, patient_id, patient.clinic_id)
 
     orders = (
-        db.query(PrescriptionOrder)
+        (await db.execute(select(PrescriptionOrder)
         .filter(
             PrescriptionOrder.patient_id == patient_id,
             PrescriptionOrder.clinic_id == patient.clinic_id,
         )
-        .order_by(PrescriptionOrder.created_at.desc())
-        .all()
+        .order_by(PrescriptionOrder.created_at.desc()))).scalars().all()
     )
     return orders
 
 
 @router.patch("/{patient_id}", response_model=PatientResponse)
-def update_patient(
+async def update_patient(
     patient_id: UUID,
     update_data: PatientUpdate,
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
+    patient = (await db.execute(select(Patient).filter(Patient.id == patient_id))).scalars().first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
@@ -146,19 +158,19 @@ def update_patient(
     for key, value in update_dict.items():
         setattr(patient, key, value)
     
-    db.commit()
-    db.refresh(patient)
+    await db.commit()
+    await db.refresh(patient)
     return patient
 
 
 @router.post("/{patient_id}/abha/link", response_model=PatientResponse)
-def link_abha_id(
+async def link_abha_id(
     patient_id: UUID,
     abha_id: str,
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
+    patient = (await db.execute(select(Patient).filter(Patient.id == patient_id))).scalars().first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
@@ -166,18 +178,18 @@ def link_abha_id(
 
     # In a real scenario, this would call ABDM / NDHM sandbox to verify OTP.
     patient.abha_id = abha_id
-    db.commit()
-    db.refresh(patient)
+    await db.commit()
+    await db.refresh(patient)
     return patient
 
 
 @router.get("/{patient_id}/family", response_model=list[PatientResponse])
-def get_patient_family(
+async def get_patient_family(
     patient_id: UUID,
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
+    patient = (await db.execute(select(Patient).filter(Patient.id == patient_id))).scalars().first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
         
@@ -185,9 +197,8 @@ def get_patient_family(
 
     # This fetches proxy accounts for the primary patient.
     relations = (
-        db.query(PatientRelation)
-        .filter(PatientRelation.primary_patient_id == patient_id)
-        .all()
+        (await db.execute(select(PatientRelation)
+        .filter(PatientRelation.primary_patient_id == patient_id))).scalars().all()
     )
     
     proxy_ids = [rel.proxy_patient_id for rel in relations]
@@ -195,22 +206,21 @@ def get_patient_family(
         return []
     
     family_members = (
-        db.query(Patient)
-        .filter(Patient.id.in_(proxy_ids), Patient.clinic_id == patient.clinic_id)
-        .all()
+        (await db.execute(select(Patient)
+        .filter(Patient.id.in_(proxy_ids), Patient.clinic_id == patient.clinic_id))).scalars().all()
     )
     
     return family_members
 
 
 @router.post("/{patient_id}/family", response_model=PatientRelationResponse, status_code=status.HTTP_201_CREATED)
-def add_patient_family(
+async def add_patient_family(
     patient_id: UUID,
     relation_data: PatientRelationCreate,
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
+    patient = (await db.execute(select(Patient).filter(Patient.id == patient_id))).scalars().first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
         
@@ -227,7 +237,7 @@ def add_patient_family(
             phone=relation_data.phone
         )
         db.add(new_proxy)
-        db.flush()
+        await db.flush()
         proxy_id = new_proxy.id
         
     relation = PatientRelation(
@@ -237,44 +247,44 @@ def add_patient_family(
         access_level=relation_data.access_level
     )
     db.add(relation)
-    db.commit()
-    db.refresh(relation)
+    await db.commit()
+    await db.refresh(relation)
     return relation
 
 
 @router.get("/{patient_id}/consents", response_model=list[ConsentLogResponse])
-def get_patient_consents(
+async def get_patient_consents(
     patient_id: UUID,
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
+    patient = (await db.execute(select(Patient).filter(Patient.id == patient_id))).scalars().first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
         
     _verify_patient_access(token, patient_id, patient.clinic_id)
     
-    consents = db.query(ConsentLog).filter(ConsentLog.patient_id == patient_id).all()
+    consents = (await db.execute(select(ConsentLog).filter(ConsentLog.patient_id == patient_id))).scalars().all()
     return consents
 
 
 @router.post("/{patient_id}/consents", response_model=ConsentLogResponse)
-def toggle_patient_consent(
+async def toggle_patient_consent(
     patient_id: UUID,
     toggle_data: ConsentToggleRequest,
     token: dict = Depends(get_current_user_token),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
+    patient = (await db.execute(select(Patient).filter(Patient.id == patient_id))).scalars().first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
         
     _verify_patient_access(token, patient_id, patient.clinic_id)
     
-    consent = db.query(ConsentLog).filter(
+    consent = (await db.execute(select(ConsentLog).filter(
         ConsentLog.patient_id == patient_id,
         ConsentLog.consent_type == toggle_data.consent_type
-    ).first()
+    ))).scalars().first()
     
     if not consent:
         consent = ConsentLog(
@@ -290,6 +300,6 @@ def toggle_patient_consent(
             from datetime import datetime, timezone
             consent.revoked_at = datetime.now(timezone.utc)
             
-    db.commit()
-    db.refresh(consent)
+    await db.commit()
+    await db.refresh(consent)
     return consent

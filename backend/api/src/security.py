@@ -6,7 +6,7 @@ import jwt
 from uuid import UUID
 from fastapi import Request, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 from passlib.context import CryptContext
@@ -25,8 +25,12 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 15
 REFRESH_TOKEN_EXPIRE_DAYS = 7
 
-# Initialize rate limiter
-limiter = Limiter(key_func=get_remote_address)
+# Initialize rate limiter. A generous global default applies to every route
+# via SlowAPIMiddleware; sensitive endpoints add stricter per-route limits.
+limiter = Limiter(
+    key_func=get_remote_address,
+    default_limits=[os.getenv("RATE_LIMIT_DEFAULT", "1000/minute")],
+)
 
 security = HTTPBearer()
 
@@ -40,7 +44,8 @@ def create_access_token(data: dict, expires_delta: datetime.timedelta | None = N
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 import hashlib
-def create_refresh_token(data: dict, db: Session) -> str:
+from sqlalchemy import select
+async def create_refresh_token(data: dict, db: AsyncSession) -> str:
     to_encode = data.copy()
     expire = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     to_encode.update({"exp": expire, "jti": secrets.token_hex(16), "type": "refresh"})
@@ -55,16 +60,16 @@ def create_refresh_token(data: dict, db: Session) -> str:
         expires_at=expire
     )
     db.add(rt)
-    db.commit()
+    await db.commit()
     return token
 
-def is_token_blacklisted(jti: str, db: Session) -> bool:
-    return db.query(TokenBlacklist).filter(TokenBlacklist.jti == jti).first() is not None
+async def is_token_blacklisted(jti: str, db: AsyncSession) -> bool:
+    return (await db.execute(select(TokenBlacklist).filter(TokenBlacklist.jti == jti))).scalars().first() is not None
 
-def decode_access_token(token: str, db: Session = None) -> dict:
+async def decode_access_token(token: str, db: AsyncSession = None) -> dict:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        if db and is_token_blacklisted(payload.get("jti"), db):
+        if db and await is_token_blacklisted(payload.get("jti"), db):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has been revoked")
         return payload
     except jwt.ExpiredSignatureError:
@@ -72,17 +77,17 @@ def decode_access_token(token: str, db: Session = None) -> dict:
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
 
-def get_current_user_token(
+async def get_current_user_token(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
+    db: AsyncSession = Depends(get_db)
 ) -> dict:
-    return decode_access_token(credentials.credentials, db)
+    return await decode_access_token(credentials.credentials, db)
 
-def get_current_staff_user(
+async def get_current_staff_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> ClinicStaff:
-    payload = decode_access_token(credentials.credentials, db)
+    payload = await decode_access_token(credentials.credentials, db)
     user_type = payload.get("sub_type")
     
     if user_type != "staff":
@@ -99,9 +104,8 @@ def get_current_staff_user(
         )
         
     staff_member = (
-        db.query(ClinicStaff)
-        .filter(ClinicStaff.id == (UUID(staff_id) if isinstance(staff_id, str) else staff_id), ClinicStaff.is_active.is_(True))
-        .first()
+        (await db.execute(select(ClinicStaff)
+        .filter(ClinicStaff.id == (UUID(staff_id) if isinstance(staff_id, str) else staff_id), ClinicStaff.is_active.is_(True)))).scalars().first()
     )
     if not staff_member:
         raise HTTPException(
@@ -110,11 +114,11 @@ def get_current_staff_user(
         )
     return staff_member
 
-def get_current_patient_user(
+async def get_current_patient_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ) -> Patient:
-    payload = decode_access_token(credentials.credentials, db)
+    payload = await decode_access_token(credentials.credentials, db)
     user_type = payload.get("sub_type")
     
     if user_type != "patient":
@@ -131,9 +135,8 @@ def get_current_patient_user(
         )
         
     patient = (
-        db.query(Patient)
-        .filter(Patient.id == (UUID(patient_id) if isinstance(patient_id, str) else patient_id))
-        .first()
+        (await db.execute(select(Patient)
+        .filter(Patient.id == (UUID(patient_id) if isinstance(patient_id, str) else patient_id)))).scalars().first()
     )
     if not patient:
         raise HTTPException(

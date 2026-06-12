@@ -20,10 +20,11 @@ from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
+from slowapi.middleware import SlowAPIMiddleware
 from asgi_correlation_id import CorrelationIdMiddleware
 import sentry_sdk
 from pythonjsonlogger import jsonlogger
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from .security import limiter
 from .database import Base, engine, get_db
@@ -32,6 +33,7 @@ from .routers import doctors
 from .routers import vitals, records, reminders, notifications
 from .routers import staff
 from .routers import clinical_safety, audit_log, diagnoses
+from .routers import telehealth
 from .routers import admin as admin_routers
 
 
@@ -74,6 +76,7 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
 
 cors_origins = os.getenv("CORS_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000").split(",")
 
@@ -137,6 +140,7 @@ app.include_router(medicines.router,        prefix="/v1/medicines",       tags=[
 app.include_router(diagnoses.router,        prefix="/v1/diagnoses",       tags=["diagnoses"])
 app.include_router(clinical_safety.router,  prefix="/v1/safety",          tags=["clinical-safety"])
 app.include_router(audit_log.router,        prefix="/v1/audit-logs",      tags=["audit"])
+app.include_router(telehealth.router,       prefix="/v1/teleconsult",     tags=["telehealth"])
 
 # Admin Routers
 app.include_router(admin_routers.orgs_router,         prefix="/v1/admin")
@@ -153,10 +157,10 @@ async def health_check():
     return {"status": "ok", "service": "clinic-emr-api", "version": "0.3.0"}
 
 @app.get("/ready", tags=["infra"])
-async def readiness_check(db: Session = Depends(get_db)):
+async def readiness_check(db: AsyncSession = Depends(get_db)):
     try:
         from sqlalchemy import text
-        db.execute(text("SELECT 1"))
+        await db.execute(text("SELECT 1"))
         return {"status": "ready"}
     except Exception as e:
         logger.error(f"Readiness check failed: {e}")

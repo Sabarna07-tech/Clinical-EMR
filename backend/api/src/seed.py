@@ -4,9 +4,11 @@ Run from backend/api:
     python -m src.seed
 """
 
+import asyncio
 from datetime import date
 
 from .database import Base, SessionLocal, engine
+from sqlalchemy import select, func
 from .models import (
     Appointment,
     Clinic,
@@ -18,16 +20,16 @@ from .models import (
 )
 
 
-def seed_db() -> None:
+async def seed_db() -> None:
     Base.metadata.create_all(bind=engine)
 
     db = SessionLocal()
     try:
-        clinic = db.query(Clinic).filter(Clinic.name == "Poddar Care Clinic").first()
+        clinic = (await db.execute(select(Clinic).filter(Clinic.name == "Poddar Care Clinic"))).scalars().first()
         if clinic is None:
             clinic = Clinic(name="Poddar Care Clinic", address="Salt Lake, Kolkata")
             db.add(clinic)
-            db.flush()
+            await db.flush()
             print("[seed] Created clinic: Poddar Care Clinic")
         else:
             print("[seed] Clinic already exists: Poddar Care Clinic")
@@ -51,7 +53,7 @@ def seed_db() -> None:
             "can_manage_prescriptions": False,
         }
 
-        doctor = db.query(ClinicStaff).filter(ClinicStaff.phone == "1234567890").first()
+        doctor = (await db.execute(select(ClinicStaff).filter(ClinicStaff.phone == "1234567890"))).scalars().first()
         if doctor is None:
             doctor = ClinicStaff(
                 clinic_id=clinic.id,
@@ -62,7 +64,7 @@ def seed_db() -> None:
                 is_active=True,
             )
             db.add(doctor)
-            db.flush()
+            await db.flush()
             print("[seed] Created doctor staff: Dr. Rohit Poddar")
         else:
             doctor.clinic_id = clinic.id
@@ -72,7 +74,7 @@ def seed_db() -> None:
             doctor.is_active = True
             print("[seed] Doctor staff already exists; updated fields")
 
-        frontdesk = db.query(ClinicStaff).filter(ClinicStaff.phone == "0987654321").first()
+        frontdesk = (await db.execute(select(ClinicStaff).filter(ClinicStaff.phone == "0987654321"))).scalars().first()
         if frontdesk is None:
             frontdesk = ClinicStaff(
                 clinic_id=clinic.id,
@@ -83,7 +85,7 @@ def seed_db() -> None:
                 is_active=True,
             )
             db.add(frontdesk)
-            db.flush()
+            await db.flush()
             print("[seed] Created front desk staff: Alice Receptionist")
         else:
             frontdesk.clinic_id = clinic.id
@@ -94,9 +96,8 @@ def seed_db() -> None:
             print("[seed] Front desk staff already exists; updated fields")
 
         patient = (
-            db.query(Patient)
-            .filter(Patient.clinic_id == clinic.id, Patient.phone == "9999999999")
-            .first()
+            (await db.execute(select(Patient)
+            .filter(Patient.clinic_id == clinic.id, Patient.phone == "9999999999"))).scalars().first()
         )
         if patient is None:
             patient = Patient(
@@ -107,21 +108,20 @@ def seed_db() -> None:
                 blood_group="O+",
             )
             db.add(patient)
-            db.flush()
+            await db.flush()
             print("[seed] Created patient: Test Patient")
         else:
             print("[seed] Patient already exists: Test Patient")
 
         appointment = (
-            db.query(Appointment)
+            (await db.execute(select(Appointment)
             .filter(
                 Appointment.clinic_id == clinic.id,
                 Appointment.patient_id == patient.id,
                 Appointment.doctor_id == doctor.id,
                 Appointment.appointment_date == date.today(),
                 Appointment.appointment_time == "10:30",
-            )
-            .first()
+            ))).scalars().first()
         )
         if appointment is None:
             appointment = Appointment(
@@ -134,21 +134,20 @@ def seed_db() -> None:
                 reason="Routine follow-up",
             )
             db.add(appointment)
-            db.flush()
+            await db.flush()
             print("[seed] Created appointment")
         else:
             print("[seed] Appointment already exists for today")
 
         visit = (
-            db.query(Visit)
+            (await db.execute(select(Visit)
             .filter(
                 Visit.clinic_id == clinic.id,
                 Visit.patient_id == patient.id,
                 Visit.doctor_id == doctor.id,
                 Visit.appointment_id == appointment.id,
                 Visit.visit_date == date.today(),
-            )
-            .first()
+            ))).scalars().first()
         )
         if visit is None:
             visit = Visit(
@@ -168,9 +167,8 @@ def seed_db() -> None:
 
         # --- Seed doctor slots (weekly template) ---
         existing_slots = (
-            db.query(DoctorSlot)
-            .filter(DoctorSlot.doctor_id == doctor.id, DoctorSlot.clinic_id == clinic.id)
-            .count()
+            (await db.execute(select(func.count()).select_from((select(DoctorSlot)
+            .filter(DoctorSlot.doctor_id == doctor.id, DoctorSlot.clinic_id == clinic.id)).subquery()))).scalar()
         )
         if existing_slots == 0:
             slot_times = [
@@ -203,9 +201,8 @@ def seed_db() -> None:
 
         # --- Seed patient allergies ---
         existing_allergies = (
-            db.query(PatientAllergy)
-            .filter(PatientAllergy.patient_id == patient.id)
-            .count()
+            (await db.execute(select(func.count()).select_from((select(PatientAllergy)
+            .filter(PatientAllergy.patient_id == patient.id)).subquery()))).scalar()
         )
         if existing_allergies == 0:
             allergies = [
@@ -231,18 +228,18 @@ def seed_db() -> None:
         else:
             print(f"[seed] Patient allergies already exist ({existing_allergies})")
 
-        db.commit()
+        await db.commit()
         print("[seed] Seed complete.")
     except Exception:
-        db.rollback()
+        await db.rollback()
         raise
     finally:
-        db.close()
+        await db.close()
 
 
 def seed() -> None:
-    seed_db()
+    asyncio.run(seed_db())
 
 
 if __name__ == "__main__":
-    seed_db()
+    seed()

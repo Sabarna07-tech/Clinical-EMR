@@ -5,12 +5,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
 from ..models import ClinicStaff
 from ..schemas import StaffCreateRequest, StaffResponse, StaffUpdate
 from ..security import get_current_staff_user, require_doctor_user
+from sqlalchemy import select
 
 router = APIRouter()
 
@@ -77,31 +78,30 @@ def _as_staff_response(staff: ClinicStaff) -> StaffResponse:
 
 
 @router.get("/", response_model=list[StaffResponse])
-def list_staff(
+async def list_staff(
     clinic_id: UUID | None = Query(None),
     skip: int = 0,
     limit: int = 100,
     current_user: ClinicStaff = Depends(get_current_staff_user),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     _ensure_staff_admin_access(current_user)
     _validate_requested_clinic_scope(current_user, clinic_id)
 
     staff_members = (
-        db.query(ClinicStaff)
+        (await db.execute(select(ClinicStaff)
         .filter(ClinicStaff.clinic_id == current_user.clinic_id)
         .offset(skip)
-        .limit(limit)
-        .all()
+        .limit(limit))).scalars().all()
     )
     return [_as_staff_response(item) for item in staff_members]
 
 
 @router.post("/", response_model=StaffResponse, status_code=status.HTTP_201_CREATED)
-def create_staff(
+async def create_staff(
     payload: StaffCreateRequest,
     current_user: ClinicStaff = Depends(require_doctor_user),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     staff = ClinicStaff(
         clinic_id=current_user.clinic_id,
@@ -113,32 +113,31 @@ def create_staff(
     )
     db.add(staff)
     try:
-        db.commit()
+        await db.commit()
     except IntegrityError as exc:
-        db.rollback()
+        await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Unable to create staff: {exc}",
         ) from exc
-    db.refresh(staff)
+    await db.refresh(staff)
     return _as_staff_response(staff)
 
 
 @router.put("/{staff_id}", response_model=StaffResponse)
-def update_staff(
+async def update_staff(
     staff_id: UUID,
     clinic_id: UUID | None = Query(None),
     payload: StaffUpdate | None = None,
     current_user: ClinicStaff = Depends(get_current_staff_user),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     _ensure_staff_admin_access(current_user)
     _validate_requested_clinic_scope(current_user, clinic_id)
 
     staff = (
-        db.query(ClinicStaff)
-        .filter(ClinicStaff.id == staff_id, ClinicStaff.clinic_id == current_user.clinic_id)
-        .first()
+        (await db.execute(select(ClinicStaff)
+        .filter(ClinicStaff.id == staff_id, ClinicStaff.clinic_id == current_user.clinic_id))).scalars().first()
     )
     if not staff:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff member not found")
@@ -154,35 +153,34 @@ def update_staff(
             setattr(staff, field, value)
 
     try:
-        db.commit()
+        await db.commit()
     except IntegrityError as exc:
-        db.rollback()
+        await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Unable to update staff: {exc}",
         ) from exc
-    db.refresh(staff)
+    await db.refresh(staff)
     return _as_staff_response(staff)
 
 
 @router.delete("/{staff_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_staff(
+async def delete_staff(
     staff_id: UUID,
     clinic_id: UUID | None = Query(None),
     current_user: ClinicStaff = Depends(get_current_staff_user),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     _ensure_staff_admin_access(current_user)
     _validate_requested_clinic_scope(current_user, clinic_id)
 
     staff = (
-        db.query(ClinicStaff)
-        .filter(ClinicStaff.id == staff_id, ClinicStaff.clinic_id == current_user.clinic_id)
-        .first()
+        (await db.execute(select(ClinicStaff)
+        .filter(ClinicStaff.id == staff_id, ClinicStaff.clinic_id == current_user.clinic_id))).scalars().first()
     )
     if not staff:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff member not found")
 
-    db.delete(staff)
-    db.commit()
+    await db.delete(staff)
+    await db.commit()
     return None

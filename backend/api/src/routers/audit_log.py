@@ -8,18 +8,19 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
 from ..models import AuditLog, ClinicStaff
 from ..permissions import require_permission
 from ..schemas import AuditLogResponse
+from sqlalchemy import select
 
 router = APIRouter()
 
 
 @router.get("/", response_model=list[AuditLogResponse])
-def list_audit_logs(
+async def list_audit_logs(
     clinic_id: UUID | None = Query(default=None),
     staff_id: Optional[UUID] = Query(default=None),
     entity_type: Optional[str] = Query(default=None),
@@ -28,7 +29,7 @@ def list_audit_logs(
     skip: int = 0,
     limit: int = 100,
     current_user: ClinicStaff = Depends(require_permission("can_manage_branch_admin")),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     """Query audit logs with optional filters.
 
@@ -36,7 +37,7 @@ def list_audit_logs(
     Results are ordered newest-first.
     """
     actual_clinic_id = current_user.clinic_id
-    query = db.query(AuditLog).filter(AuditLog.clinic_id == actual_clinic_id)
+    query = select(AuditLog).filter(AuditLog.clinic_id == actual_clinic_id)
     if staff_id:
         query = query.filter(AuditLog.staff_id == staff_id)
     if entity_type:
@@ -46,4 +47,4 @@ def list_audit_logs(
     if action:
         query = query.filter(AuditLog.action == action)
 
-    return query.order_by(AuditLog.created_at.desc()).offset(skip).limit(limit).all()
+    return (await db.execute(query.order_by(AuditLog.created_at.desc()).offset(skip).limit(limit))).scalars().all()
