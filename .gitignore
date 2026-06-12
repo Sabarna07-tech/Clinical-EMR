@@ -45,6 +45,10 @@ app.*.map.json
 # Local secrets
 backend/api/.env
 
+# Python virtual environments
+.venv/
+venv/
+
 # SQLite dev databases
 *.db
 *.db-shm
