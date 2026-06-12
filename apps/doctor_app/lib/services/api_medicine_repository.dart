@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/api_config.dart';
@@ -74,6 +75,12 @@ class ApiMedicineRepository {
 
   String get _baseUrl => ApiConfig.getBaseUrl();
 
+  Future<Map<String, String>> _authHeaders() async {
+    const secureStorage = FlutterSecureStorage();
+    final token = await secureStorage.read(key: 'jwt_token');
+    return {if (token != null) 'Authorization': 'Bearer $token'};
+  }
+
   Future<List<ApiMedicineMaster>> searchMedicines(String query) async {
     if (query.length < 2) return [];
 
@@ -82,7 +89,7 @@ class ApiMedicineRepository {
     ).replace(queryParameters: {'q': query});
 
     try {
-      final response = await _client.get(uri);
+      final response = await _client.get(uri, headers: await _authHeaders());
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         AppLogger.e(

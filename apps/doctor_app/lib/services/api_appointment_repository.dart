@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:clinic_domain/models/appointment.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/api_config.dart';
@@ -14,6 +15,12 @@ class ApiAppointmentRepository {
   String? _sessionClinicId;
 
   String get _baseUrl => ApiConfig.getBaseUrl();
+
+  Future<Map<String, String>> _authHeaders() async {
+    const secureStorage = FlutterSecureStorage();
+    final token = await secureStorage.read(key: 'jwt_token');
+    return {if (token != null) 'Authorization': 'Bearer $token'};
+  }
 
   void updateSession({String? clinicId}) {
     if (clinicId == null || clinicId.trim().isEmpty || _isZeroUuid(clinicId)) {
@@ -48,7 +55,7 @@ class ApiAppointmentRepository {
     ).replace(queryParameters: queryParameters);
 
     try {
-      final response = await _client.get(uri);
+      final response = await _client.get(uri, headers: await _authHeaders());
       if (response.statusCode < 200 || response.statusCode >= 300) {
         AppLogger.e(
           'ApiAppointmentRepository: getAppointments failed - ${response.statusCode} ${response.body}',
@@ -100,7 +107,10 @@ class ApiAppointmentRepository {
     ).replace(queryParameters: {'clinic_id': clinicId});
 
     try {
-      final response = await _client.patch(uri);
+      final response = await _client.patch(
+        uri,
+        headers: await _authHeaders(),
+      );
       return response.statusCode >= 200 && response.statusCode < 300;
     } catch (_) {
       return false;
