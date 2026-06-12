@@ -21,7 +21,8 @@ from .models import (
 
 
 async def seed_db() -> None:
-    Base.metadata.create_all(bind=engine)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
 
     db = SessionLocal()
     try:
