@@ -40,15 +40,15 @@ abstract class InboundEntity {
   }
 
   void fromMapMixin(Map<String, dynamic> map) {
-    id = map['id'];
-    patientId = map['patient_id'];
-    externalReference = map['external_reference'];
-    payloadJson = map['payload_json'];
-    sourceType = map['source_type'];
-    reviewStatus = map['review_status'] ?? 'pending';
-    reviewedBy = map['reviewed_by'];
-    createdAt = map['created_at'];
-    updatedAt = map['updated_at'];
+    id = map['id']?.toString();
+    patientId = map['patient_id']?.toString();
+    externalReference = map['external_reference']?.toString();
+    payloadJson = map['payload_json']?.toString() ?? '{}';
+    sourceType = map['source_type']?.toString() ?? 'patient_app';
+    reviewStatus = map['review_status']?.toString() ?? 'pending';
+    reviewedBy = map['reviewed_by']?.toString();
+    createdAt = map['created_at']?.toString() ?? '';
+    updatedAt = map['updated_at']?.toString() ?? '';
     isDeleted = map['is_deleted'] ?? 0;
   }
 }
@@ -182,5 +182,3 @@ class CommunicationEvent extends InboundEntity {
     return entity;
   }
 }
-
-

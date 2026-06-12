@@ -7,10 +7,10 @@ class Patient {
   final String address;
   final String createdAt;
   final String allergies;
+  final String? abhaId;
 
   // Extended profile fields (Phase 24)
   final String? profilePhotoPath;
-  final String? abhaId;
   final String? alternateMobile;
   final String? dateOfBirth; // YYYY-MM-DD
   final String? bloodGroup;
@@ -21,7 +21,8 @@ class Patient {
   final String? pincode;
   final String? emergencyContact;
   final String? emergencyPhone;
-  final String profileSource; // entered_by_doctor, entered_by_staff, future_patient_app, imported
+  final String
+  profileSource; // entered_by_doctor, entered_by_staff, future_patient_app, imported
 
   Patient({
     this.patientId,
@@ -32,8 +33,8 @@ class Patient {
     required this.address,
     required this.createdAt,
     this.allergies = '',
-    this.profilePhotoPath,
     this.abhaId,
+    this.profilePhotoPath,
     this.alternateMobile,
     this.dateOfBirth,
     this.bloodGroup,
@@ -57,8 +58,8 @@ class Patient {
       'address': address,
       'created_at': createdAt,
       'allergies': allergies,
-      'profile_photo_path': profilePhotoPath,
       'abha_id': abhaId,
+      'profile_photo_path': profilePhotoPath,
       'alternate_mobile': alternateMobile,
       'date_of_birth': dateOfBirth,
       'blood_group': bloodGroup,
@@ -75,7 +76,7 @@ class Patient {
 
   factory Patient.fromMap(Map<String, dynamic> map) {
     return Patient(
-      patientId: map['patient_id'],
+      patientId: map['patient_id']?.toString(),
       name: map['name'],
       age: map['age'],
       sex: map['sex'],
@@ -83,8 +84,8 @@ class Patient {
       address: map['address'],
       createdAt: map['created_at'],
       allergies: map['allergies'] ?? '',
-      profilePhotoPath: map['profile_photo_path'],
       abhaId: map['abha_id'],
+      profilePhotoPath: map['profile_photo_path'],
       alternateMobile: map['alternate_mobile'],
       dateOfBirth: map['date_of_birth'],
       bloodGroup: map['blood_group'],
@@ -109,8 +110,8 @@ class Patient {
     String? address,
     String? createdAt,
     String? allergies,
-    String? profilePhotoPath,
     String? abhaId,
+    String? profilePhotoPath,
     String? alternateMobile,
     String? dateOfBirth,
     String? bloodGroup,
@@ -132,8 +133,8 @@ class Patient {
       address: address ?? this.address,
       createdAt: createdAt ?? this.createdAt,
       allergies: allergies ?? this.allergies,
-      profilePhotoPath: profilePhotoPath ?? this.profilePhotoPath,
       abhaId: abhaId ?? this.abhaId,
+      profilePhotoPath: profilePhotoPath ?? this.profilePhotoPath,
       alternateMobile: alternateMobile ?? this.alternateMobile,
       dateOfBirth: dateOfBirth ?? this.dateOfBirth,
       bloodGroup: bloodGroup ?? this.bloodGroup,
@@ -148,4 +149,3 @@ class Patient {
     );
   }
 }
-

@@ -2,7 +2,8 @@ class PatientPreferences {
   String? id;
   String patientId;
   String preferredLanguage;
-  String communicationMode; // phone, sms, whatsapp_future, email_future, app_future
+  String
+  communicationMode; // phone, sms, whatsapp_future, email_future, app_future
   int allowReminders; // 0 or 1
   int allowFollowUpMessages; // 0 or 1
   int allowReportNotifications; // 0 or 1
@@ -43,8 +44,8 @@ class PatientPreferences {
 
   factory PatientPreferences.fromMap(Map<String, dynamic> map) {
     return PatientPreferences(
-      id: map['id'],
-      patientId: map['patient_id'],
+      id: map['id']?.toString(),
+      patientId: map['patient_id']?.toString() ?? '',
       preferredLanguage: map['preferred_language'] ?? 'en',
       communicationMode: map['communication_mode'] ?? 'phone',
       allowReminders: map['allow_reminders'] ?? 1,
@@ -57,5 +58,3 @@ class PatientPreferences {
     );
   }
 }
-
-
