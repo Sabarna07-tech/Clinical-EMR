@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:go_router/go_router.dart';
 
 import 'auth_provider.dart';
 import '../screens/login_screen.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/branches_screen.dart';
+import '../screens/departments_screen.dart';
 import '../screens/facilities_screen.dart';
 import '../screens/staff_screen.dart';
 import '../screens/role_templates_screen.dart';
@@ -53,6 +53,10 @@ GoRouter createRouter(AuthProvider authProvider) {
           GoRoute(
             path: '/branches',
             builder: (context, state) => const BranchesScreen(),
+          ),
+          GoRoute(
+            path: '/departments',
+            builder: (context, state) => const DepartmentsScreen(),
           ),
           GoRoute(
             path: '/facilities',

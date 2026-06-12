@@ -4,7 +4,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class AdminApiClient {
   // Hardcoded for now based on doctor_app config, should ideally be in env
-  static const String baseUrl = 'http://localhost:8000/v1/admin'; 
+  static const String apiRoot = 'http://localhost:8000';
+  static const String baseUrl = '$apiRoot/v1/admin';
   final _storage = const FlutterSecureStorage();
 
   Future<Map<String, String>> _getHeaders() async {
@@ -21,6 +22,15 @@ class AdminApiClient {
   Future<dynamic> get(String endpoint) async {
     final response = await http.get(
       Uri.parse('$baseUrl$endpoint'),
+      headers: await _getHeaders(),
+    );
+    return _handleResponse(response);
+  }
+
+  /// GET against the non-admin API surface (e.g. /v1/audit-logs).
+  Future<dynamic> getV1(String endpoint) async {
+    final response = await http.get(
+      Uri.parse('$apiRoot/v1$endpoint'),
       headers: await _getHeaders(),
     );
     return _handleResponse(response);
