@@ -1,4 +1,4 @@
-package com.example.patient_app
+package com.pulsedesk.doctor
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 
