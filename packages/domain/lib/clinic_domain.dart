@@ -9,6 +9,9 @@ library clinic_domain;
 // Core entities
 export 'models/advice_master.dart';
 export 'models/ai_assist_models.dart';
+export 'models/ambulance.dart';
+export 'models/ambulance_request.dart';
+export 'models/ambulance_vehicle_type.dart';
 export 'models/appointment.dart';
 export 'models/appointment_request.dart';
 export 'models/audit_log.dart';
