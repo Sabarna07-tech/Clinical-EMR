@@ -34,6 +34,7 @@ from .routers import vitals, records, reminders, notifications
 from .routers import staff
 from .routers import clinical_safety, audit_log, diagnoses
 from .routers import telehealth
+from .routers import ambulance
 from .routers import admin as admin_routers
 
 
@@ -141,6 +142,7 @@ app.include_router(diagnoses.router,        prefix="/v1/diagnoses",       tags=[
 app.include_router(clinical_safety.router,  prefix="/v1/safety",          tags=["clinical-safety"])
 app.include_router(audit_log.router,        prefix="/v1/audit-logs",      tags=["audit"])
 app.include_router(telehealth.router,       prefix="/v1/teleconsult",     tags=["telehealth"])
+app.include_router(ambulance.router,        prefix="/v1/ambulance",       tags=["ambulance"])
 
 # Admin Routers
 app.include_router(admin_routers.orgs_router,         prefix="/v1/admin")
@@ -150,6 +152,7 @@ app.include_router(admin_routers.facilities_router,   prefix="/v1/admin")
 app.include_router(admin_routers.staff_router,        prefix="/v1/admin")
 app.include_router(admin_routers.master_data_router,  prefix="/v1/admin")
 app.include_router(admin_routers.compliance_router,   prefix="/v1/admin")
+app.include_router(admin_routers.ambulances_router,   prefix="/v1/admin")
 
 
 @app.get("/health", tags=["infra"])
