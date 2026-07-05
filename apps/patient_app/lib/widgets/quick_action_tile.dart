@@ -10,11 +10,15 @@ class QuickActionTile extends StatelessWidget {
     required this.title,
     required this.icon,
     this.onTap,
+    this.iconColor,
   });
 
   final String title;
   final IconData icon;
   final VoidCallback? onTap;
+
+  /// Overrides the default primary accent (e.g. emergency-red for Ambulance).
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -28,10 +32,10 @@ class QuickActionTile extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(AppSpacing.sm),
             decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.1),
+              color: (iconColor ?? AppColors.primary).withValues(alpha: 0.1),
               borderRadius: AppRadius.mdBorder,
             ),
-            child: Icon(icon, color: AppColors.primary),
+            child: Icon(icon, color: iconColor ?? AppColors.primary),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(

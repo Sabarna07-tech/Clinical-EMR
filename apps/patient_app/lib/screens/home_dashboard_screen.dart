@@ -9,6 +9,7 @@ import '../providers/patient_dashboard_provider.dart';
 import 'log_vitals_screen.dart';
 import 'doctor_discovery_screen.dart';
 import 'patient_records_screen.dart';
+import 'request_ambulance_screen.dart';
 import '../widgets/next_appointment_card.dart';
 import '../widgets/quick_action_tile.dart';
 
@@ -69,6 +70,18 @@ class HomeDashboardScreen extends StatelessWidget {
             crossAxisSpacing: AppSpacing.sm,
             childAspectRatio: 1.3,
             children: [
+              QuickActionTile(
+                title: 'Ambulance',
+                icon: Icons.emergency,
+                iconColor: AppColors.error,
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const RequestAmbulanceScreen(),
+                    ),
+                  );
+                },
+              ),
               QuickActionTile(
                 title: 'Book Appointment',
                 icon: Icons.calendar_month,

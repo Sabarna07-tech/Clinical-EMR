@@ -2,6 +2,7 @@ import 'package:clinic_ui_widgets/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'providers/ambulance_provider.dart';
 import 'providers/patient_auth_provider.dart';
 import 'providers/patient_dashboard_provider.dart';
 import 'screens/main_shell.dart';
@@ -37,6 +38,9 @@ class PatientApp extends StatelessWidget {
             repository: context.read<MockPatientRepository>(),
             authProvider: context.read<PatientAuthProvider>(),
           ),
+        ),
+        ChangeNotifierProvider<AmbulanceProvider>(
+          create: (_) => AmbulanceProvider(),
         ),
       ],
       child: MaterialApp(
