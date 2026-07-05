@@ -1,7 +1,8 @@
 # Implementation Status — Master Plan Execution (2026-06-12)
 
-All nine steps of the master implementation plan were executed. Summary of what
-changed, how it was verified, and what configuration each feature needs.
+All nine steps of the master implementation plan were executed, followed by a
+tenth feature (ambulance service, 2026-07-06). Summary of what changed, how it
+was verified, and what configuration each feature needs.
 
 ## Step 1 — Monorepo import migration ✅
 - All doctor app imports now use the shared packages (`clinic_domain`,
@@ -85,9 +86,45 @@ changed, how it was verified, and what configuration each feature needs.
 - Log redaction: phone numbers masked in auth logs; mock OTP value is only
   logged outside production (`ENV != production`).
 
+## Step 10 — Ambulance service ✅ (2026-07-06)
+- **Data layer**: `src/ambulance_models.py` — `Ambulance` (fleet unit, unique
+  `(clinic_id, registration_number)`, live coords, fare rates), `AmbulanceRequest`
+  (booking + CAD lifecycle with a per-status timestamp column each),
+  `AmbulanceLocationPing` (append-only GPS series), `AmbulanceStatusEvent`
+  (immutable transition log). Migration `a7c3e91f4d20` (down_revision
+  `1df882c4cbb0`). Seed adds a `Driver`, a 4-vehicle fleet (BLS/ALS/ICU/PTV),
+  and one sample `requested` booking (idempotent).
+- **API**: `src/routers/ambulance.py` at `/v1/ambulance` — `GET /types`,
+  `POST /estimate` (haversine), `POST/GET /requests`, `GET /requests/{id}`,
+  `PATCH /requests/{id}/assign` (dispatcher), `PATCH /requests/{id}/status`
+  (validated state machine; auto-invoice on `completed`, frees the vehicle),
+  `PATCH /requests/{id}/cancel` (patient self-cancel until `patient_loaded`),
+  `POST /ambulances/{id}/location`, `GET /requests/{id}/track`, and a WebSocket
+  relay `/track/{request_id}/ws?token=JWT`. Admin fleet router
+  `src/routers/admin/ambulances.py` at `/v1/admin` mirrors `facilities.py`
+  (`AdminContext`, `PaginatedResponse`, `log_admin_action`, branch scoping).
+  New permission flag `can_manage_ambulance` on `StaffPermissions`.
+- **Billing/notifications/audit**: reused — `InvoiceRecord`/`InvoiceLineItem`
+  on completion, `NotificationMessage` on each transition, `log_audit` /
+  `log_admin_action` for every mutation.
+- **Flutter**: shared `clinic_domain` models (`Ambulance`, `AmbulanceRequest`,
+  `AmbulanceVehicleType` + fare/tracking); patient app service + provider +
+  `RequestAmbulanceScreen`/`AmbulanceTrackingScreen` + emergency-red home quick
+  action; admin app Fleet Management + Dispatch Console. `local_cache` left
+  untouched (ambulance data is fetched live, not cached).
+- **Driver extension point**: no dedicated driver app in scope — location is
+  posted through the authenticated `POST /v1/ambulance/ambulances/{id}/location`
+  endpoint (a future driver app or the dispatcher console calls it).
+- **Tests**: backend `test_ambulance_api.py` (28) + `test_ambulance_models.py`
+  (11) → suite **60 → 99**; patient app **11 → 19**; admin app +2 widget tests;
+  `packages/domain` ambulance round-trip tests.
+
 ## Known deferrals
 - SQLCipher encryption of the local cache (dependency swap of `sqflite` →
   `sqflite_sqlcipher`) — flagged in the plan as device-deployment dependent.
+- Ambulance nearest-available auto-assignment (GPS-ranked) and real map tiles
+  are not wired — assignment is dispatcher-driven and tracking shows
+  coordinates/ETA; the timestamps needed for response-time analytics are stored.
 - ABDM sandbox OTP flows: `abha_id` storage and `/abha/link` endpoint exist;
   real `/v0.5/users/auth/*` gateway calls still mock the verification step.
 - The Stripe webhook does not write to `audit_logs` (schema requires a
@@ -106,9 +143,10 @@ changed, how it was verified, and what configuration each feature needs.
 ## Verification snapshot
 | Target | Result |
 | --- | --- |
-| `backend/api` pytest | 60/60 pass |
+| `backend/api` pytest | 99/99 pass |
 | `alembic upgrade head` (async) | ✅ |
 | `apps/doctor_app` analyze / test | clean / 171 pass |
-| `apps/patient_app` analyze / test | clean / 11 pass |
-| `apps/admin_app` analyze | no errors (15 pre-existing-style info lints) |
+| `apps/patient_app` analyze / test | clean / 19 pass |
+| `apps/admin_app` analyze / test | no errors (15 pre-existing-style info lints) / 2 pass |
+| `packages/domain` test | ambulance model round-trips pass |
 | packages (domain, local_cache, ui_widgets) analyze | clean |

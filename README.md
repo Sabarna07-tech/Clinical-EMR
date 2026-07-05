@@ -37,6 +37,7 @@ clinic_emr/
 - **AI ambient scribe** — `POST /v1/ai/scribe` accepts recorded encounter audio, runs Gemini multimodal, and returns a structured SOAP note that auto-fills the doctor's visit screen.
 - **Drug safety / CDSS** — `/v1/safety/check-prescription` plus an automatic inline severity-coded warning banner in the doctor visit screen on every medicine change.
 - **Telehealth** — WebRTC video calls (`flutter_webrtc` + Google STUN) with an in-process WebSocket signaling relay at `/v1/teleconsult/{session_id}/signal?token=JWT`. Doctor is the caller, patient the callee.
+- **Ambulance service** — full dispatch domain modeled on Indian EMS (108/102 + private aggregators): a clinic fleet (`BLS`/`ALS`/`ICU`/`PTV`/`NEONATAL`/`MORTUARY`), patient booking with a haversine fare estimate (`base_fare + per_km_rate × km`), and a CAD-style lifecycle `requested → assigned → dispatched → en_route_to_pickup → arrived_at_pickup → patient_loaded → en_route_to_destination → completed` (plus `cancelled`) with a per-status timestamp at each transition. Dispatchers (`can_manage_ambulance`) assign vehicles and advance status; on completion an `InvoiceRecord` is auto-created so the existing Stripe `pay-intent` flow works unchanged. Live location flows through `POST /v1/ambulance/ambulances/{id}/location` (driver/dispatcher extension point) to a polling `GET /requests/{id}/track` and a WebSocket relay at `/v1/ambulance/track/{request_id}/ws?token=JWT`. Patient app: an emergency-red **Ambulance** quick action → booking → live tracking → pay. Admin app: **Fleet Management** + **Dispatch Console**.
 - **Self-pay** — `POST /v1/invoices/{id}/pay-intent` creates a Stripe PaymentIntent; the patient app presents the Stripe payment sheet; a signature-verified webhook reconciles paid amounts.
 - **Family / proxy accounts** — `GET/POST /v1/patients/{id}/family` and in-app profile switching.
 - **Security** — global rate limiting (slowapi), strict `10/minute` limits on OTP/login/registration, PHI access logging on `GET /v1/patients/{id}` (visible in the admin Compliance screen), phone-number masking in logs, JWT in `FlutterSecureStorage`.
@@ -139,7 +140,7 @@ The `123456` fallback and OTP logging are disabled when `ENV=production`.
 
 ## API surface (prefix `/v1`)
 
-`/auth`, `/doctors`, `/patients`, `/vitals`, `/records`, `/reminders`, `/staff`, `/visits`, `/appointments`, `/prescriptions`, `/reports`, `/notifications`, `/invoices` (incl. `pay-intent` + Stripe webhook), `/ai` (scribe, interpret), `/medicines`, `/diagnoses`, `/safety` (CDSS), `/audit-logs`, `/teleconsult` (sessions + WebSocket signaling), and `/admin/*` (orgs, branches, departments, facilities, staff, master-data, compliance).
+`/auth`, `/doctors`, `/patients`, `/vitals`, `/records`, `/reminders`, `/staff`, `/visits`, `/appointments`, `/prescriptions`, `/reports`, `/notifications`, `/invoices` (incl. `pay-intent` + Stripe webhook), `/ai` (scribe, interpret), `/medicines`, `/diagnoses`, `/safety` (CDSS), `/audit-logs`, `/teleconsult` (sessions + WebSocket signaling), `/ambulance` (types, estimate, requests, assign, status, cancel, location, track + WebSocket tracking relay), and `/admin/*` (orgs, branches, departments, facilities, staff, master-data, compliance, ambulances + ambulance-requests dispatch view).
 
 Explore everything interactively at http://localhost:8000/docs.
 
@@ -149,7 +150,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 60 tests)
+### Backend (pytest — 99 tests)
 
 ```bash
 cd backend/api
@@ -171,7 +172,11 @@ Test files:
 | `tests/test_admin_api.py` | Admin endpoints (orgs, staff, master data, compliance) |
 | `tests/test_multi_tenant_access.py` | Cross-clinic data isolation |
 | `tests/test_ai_router.py` | Scribe/interpret endpoints (mocked Gemini) |
+| `tests/test_ambulance_api.py` | Fleet CRUD, booking, fare estimate, assignment, lifecycle state machine, ownership/tenant isolation, tracking, notifications/audit (28 tests) |
+| `tests/test_ambulance_models.py` | Ambulance models/defaults/constraints, schemas, WebSocket tracking relay (11 tests) |
 | `tests/test_hospital_models.py` / `test_schemas.py` | Models and Pydantic schemas |
+
+> The suite reads `DATABASE_URL`; point it at SQLite to run locally, e.g. `DATABASE_URL="sqlite+aiosqlite:///./test.db" pytest` (the checked-in `.env` targets Postgres).
 
 ### Flutter — analyze + unit/widget tests
 
@@ -179,11 +184,14 @@ Test files:
 # Doctor app: 171 tests
 cd apps/doctor_app && flutter analyze && flutter test
 
-# Patient app: 11 tests
+# Patient app: 19 tests (incl. ambulance service + screen tests)
 cd apps/patient_app && flutter analyze && flutter test
 
-# Admin app: analyze only (15 pre-existing info lints, no errors)
-cd apps/admin_app && flutter analyze
+# Admin app: analyze + 2 ambulance widget tests (15 pre-existing info lints, no errors)
+cd apps/admin_app && flutter analyze && flutter test
+
+# Shared domain: ambulance model round-trip tests
+cd packages/domain && flutter test
 
 # Shared packages: analyze each
 cd packages/domain && flutter pub get && flutter analyze
@@ -197,12 +205,13 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 
 | Target | Result |
 | --- | --- |
-| `backend/api` pytest | 60/60 pass |
+| `backend/api` pytest | 99/99 pass |
 | `alembic upgrade head` | succeeds (async) |
 | doctor_app analyze / test | clean / 171 pass |
-| patient_app analyze / test | clean / 11 pass |
-| admin_app analyze | no errors (info lints only) |
+| patient_app analyze / test | clean / 19 pass |
+| admin_app analyze / test | no errors (info lints only) / 2 pass |
 | all 3 packages analyze | clean |
+| packages/domain test | ambulance model round-trips pass |
 
 ## 2. Manual end-to-end testing
 
@@ -259,9 +268,17 @@ Start the backend first (`uvicorn src.main:app --reload --port 8000`) and seed (
 2. Open a patient record from the doctor app, then check Admin → **Compliance**: a PHI access-log row (who, IP, user-agent) must appear for that `GET /v1/patients/{id}`.
 3. Exercise Master Data (services/tariffs), Departments CRUD, Attendance, and the Audit Console with the entity filter.
 
-### 2.9 API-level smoke test (no apps needed)
+### 2.9 Ambulance service
 
-Use Swagger at `/docs`: request OTP (`POST /v1/auth/otp/request`), verify (`POST /v1/auth/otp/verify`), click **Authorize** with the returned bearer token, then hit `/v1/patients`, `/v1/appointments`, etc.
+1. Patient app → home dashboard → **Ambulance** (emergency-red) quick action.
+2. Choose Emergency, enter pickup + contact, pick a vehicle type → the live fare estimate updates → **Request Ambulance Now**.
+3. Admin app → **Dispatch Console** → the new request appears → **Assign** an available ambulance → step it through the lifecycle with the → button.
+4. Back in the patient app **Track Ambulance** screen: the status timeline advances, driver/ETA/location update (polling every 5s; a WebSocket relay is also available), and on completion a **Pay ₹…** button appears (auto-created invoice → existing Stripe `pay-intent`).
+5. Admin app → **Fleet Management** → register a vehicle and toggle availability.
+
+### 2.10 API-level smoke test (no apps needed)
+
+Use Swagger at `/docs`: request OTP (`POST /v1/auth/otp/request`), verify (`POST /v1/auth/otp/verify`), click **Authorize** with the returned bearer token, then hit `/v1/patients`, `/v1/appointments`, etc. For ambulance: `GET /v1/ambulance/types` → `POST /v1/ambulance/requests` → (as a dispatcher) `PATCH /v1/ambulance/requests/{id}/assign` → advance `/status` to `completed` → the request gains an `invoice_id`.
 
 ## 3. Continuous integration
 
