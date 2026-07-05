@@ -54,6 +54,27 @@ class AdminApiClient {
     return _handleResponse(response);
   }
 
+  /// POST against the non-admin API surface (e.g. /v1/ambulance/...).
+  Future<dynamic> postV1(String endpoint, Map<String, dynamic> body) async {
+    final response = await http.post(
+      Uri.parse('$apiRoot/v1$endpoint'),
+      headers: await _getHeaders(),
+      body: jsonEncode(body),
+    );
+    return _handleResponse(response);
+  }
+
+  /// PATCH against the non-admin API surface (e.g. dispatcher endpoints on
+  /// /v1/ambulance/requests/{id}/assign and /status).
+  Future<dynamic> patchV1(String endpoint, Map<String, dynamic> body) async {
+    final response = await http.patch(
+      Uri.parse('$apiRoot/v1$endpoint'),
+      headers: await _getHeaders(),
+      body: jsonEncode(body),
+    );
+    return _handleResponse(response);
+  }
+
   dynamic _handleResponse(http.Response response) {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.body.isNotEmpty) {

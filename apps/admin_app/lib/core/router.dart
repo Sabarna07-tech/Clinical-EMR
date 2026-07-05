@@ -13,6 +13,8 @@ import '../screens/attendance_screen.dart';
 import '../screens/master_data_screen.dart';
 import '../screens/audit_console_screen.dart';
 import '../screens/compliance_screen.dart';
+import '../screens/fleet_management_screen.dart';
+import '../screens/dispatch_console_screen.dart';
 import '../widgets/responsive_layout.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -73,6 +75,14 @@ GoRouter createRouter(AuthProvider authProvider) {
           GoRoute(
             path: '/attendance',
             builder: (context, state) => const AttendanceScreen(),
+          ),
+          GoRoute(
+            path: '/fleet',
+            builder: (context, state) => const FleetManagementScreen(),
+          ),
+          GoRoute(
+            path: '/dispatch',
+            builder: (context, state) => const DispatchConsoleScreen(),
           ),
           GoRoute(
             path: '/master-data',
