@@ -88,12 +88,16 @@ PATIENT_CANCELLABLE_STATUSES = {
 }
 
 
-def _get_context(token: dict) -> tuple[str, str, str]:
-    """Returns (user_type, user_id, clinic_id) from token."""
+def _get_context(token: dict) -> tuple[str, str, UUID]:
+    """Returns (user_type, user_id, clinic_id) from token.
+
+    ``clinic_id`` is returned as a ``UUID`` so it can be compared directly
+    against UUID columns (SQLite's UUID bind processor rejects raw strings).
+    """
     return (
         token.get("sub_type"),
         str(token.get("sub")),
-        str(token.get("clinic_id")),
+        UUID(str(token.get("clinic_id"))),
     )
 
 
@@ -302,7 +306,7 @@ async def create_request(
         estimated_fare = _compute_fare(base_fare, per_km_rate, distance_km)
 
     req = AmbulanceRequest(
-        clinic_id=UUID(clinic_id),
+        clinic_id=clinic_id,
         patient_id=patient_id,
         requested_by_type=user_type,
         requested_by_id=UUID(user_id),
@@ -332,7 +336,7 @@ async def create_request(
             f"Your {payload.vehicle_type} ambulance request has been received.")
     if user_type == "staff":
         log_audit(
-            db, staff_id=UUID(user_id), clinic_id=UUID(clinic_id),
+            db, staff_id=UUID(user_id), clinic_id=clinic_id,
             action="create_ambulance_request", entity_type="ambulance_request",
             entity_id=req.id, details={"vehicle_type": payload.vehicle_type},
         )
@@ -356,7 +360,7 @@ async def list_requests(
 
     if user_type == "patient":
         # Force patient filter to own ID
-        query = query.filter(AmbulanceRequest.patient_id == user_id)
+        query = query.filter(AmbulanceRequest.patient_id == UUID(user_id))
     elif patient_id is not None:
         query = query.filter(AmbulanceRequest.patient_id == patient_id)
 
