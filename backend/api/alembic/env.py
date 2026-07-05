@@ -24,6 +24,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from src.database import DATABASE_URL, Base  # noqa: E402  (also coerces URL to async driver)
 import src.models  # noqa: E402,F401
 import src.hospital_models  # noqa: E402,F401  (hospital/admin models)
+import src.ambulance_models  # noqa: E402,F401  (ambulance service models)
 
 target_metadata = Base.metadata
 

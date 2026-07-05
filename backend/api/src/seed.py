@@ -9,6 +9,8 @@ from datetime import date
 
 from .database import Base, SessionLocal, engine
 from sqlalchemy import select, func
+from . import hospital_models  # noqa: F401  (registers branches et al. on Base.metadata)
+from .ambulance_models import Ambulance, AmbulanceRequest
 from .models import (
     Appointment,
     Clinic,
@@ -43,6 +45,7 @@ async def seed_db() -> None:
             "can_manage_lab_tests": True,
             "can_manage_branch_admin": True,
             "can_manage_prescriptions": True,
+            "can_manage_ambulance": True,
         }
         restricted_permissions = {
             "can_add_patient": True,
@@ -228,6 +231,89 @@ async def seed_db() -> None:
             print("[seed] Created 2 patient allergies (Aspirin, Penicillin)")
         else:
             print(f"[seed] Patient allergies already exist ({existing_allergies})")
+
+        # --- Seed ambulance fleet + driver + sample request ---
+        driver = (await db.execute(select(ClinicStaff).filter(ClinicStaff.phone == "8888888888"))).scalars().first()
+        if driver is None:
+            driver = ClinicStaff(
+                clinic_id=clinic.id,
+                role="Driver",
+                phone="8888888888",
+                name="Ravi Kumar",
+                permissions={"can_manage_ambulance": True},
+                is_active=True,
+            )
+            db.add(driver)
+            await db.flush()
+            print("[seed] Created ambulance driver: Ravi Kumar")
+        else:
+            print("[seed] Ambulance driver already exists")
+
+        fleet = [
+            # (registration, type, base_fare, per_km_rate, lat, lng)
+            ("WB01AB1234", "BLS", 500, 15, 22.5850, 88.4100),
+            ("WB01CD5678", "ALS", 1500, 30, 22.5760, 88.4200),
+            ("WB01EF9012", "ICU", 2500, 45, 22.5900, 88.4150),
+            ("WB01GH3456", "PTV", 300, 10, 22.5800, 88.4050),
+        ]
+        created_ambulances = 0
+        first_ambulance = None
+        for reg, vtype, base, rate, lat, lng in fleet:
+            amb = (
+                (await db.execute(select(Ambulance)
+                .filter(Ambulance.clinic_id == clinic.id, Ambulance.registration_number == reg))).scalars().first()
+            )
+            if amb is None:
+                amb = Ambulance(
+                    clinic_id=clinic.id,
+                    registration_number=reg,
+                    vehicle_type=vtype,
+                    status="available",
+                    driver_id=driver.id,
+                    driver_name=driver.name,
+                    driver_phone=driver.phone,
+                    current_lat=lat,
+                    current_lng=lng,
+                    base_fare=base,
+                    per_km_rate=rate,
+                    equipment={"oxygen": True, "stretcher": True, "ventilator": vtype in ("ALS", "ICU")},
+                    is_active=True,
+                )
+                db.add(amb)
+                await db.flush()
+                created_ambulances += 1
+            if first_ambulance is None:
+                first_ambulance = amb
+        print(f"[seed] Ambulance fleet ready ({created_ambulances} created)")
+
+        existing_request = (
+            (await db.execute(select(AmbulanceRequest)
+            .filter(AmbulanceRequest.clinic_id == clinic.id, AmbulanceRequest.status == "requested"))).scalars().first()
+        )
+        if existing_request is None:
+            db.add(AmbulanceRequest(
+                clinic_id=clinic.id,
+                patient_id=patient.id,
+                requested_by_type="patient",
+                requested_by_id=patient.id,
+                vehicle_type="BLS",
+                request_type="emergency",
+                priority="high",
+                status="requested",
+                pickup_address="AB Block, Salt Lake, Kolkata",
+                pickup_lat=22.5867,
+                pickup_lng=88.4172,
+                destination_address="Poddar Care Clinic, Salt Lake",
+                destination_lat=22.5800,
+                destination_lng=88.4100,
+                contact_phone=patient.phone,
+                chief_complaint="Chest pain, needs urgent transport",
+                estimated_fare=600,
+                distance_km=6.5,
+            ))
+            print("[seed] Created sample ambulance request (requested)")
+        else:
+            print("[seed] Sample ambulance request already exists")
 
         await db.commit()
         print("[seed] Seed complete.")
