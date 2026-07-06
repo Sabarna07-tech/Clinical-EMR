@@ -57,7 +57,7 @@ Deliverable: the same app, containerized, running locally via `docker compose up
 
 This is the most important phase and the one most teams skip. Do it **before** running more than one instance.
 
-1. **Lab reports → object storage.** Abstract file writes in `reports.py` behind a small `StorageBackend` interface with two implementations: `LocalStorage` (dev) and `SupabaseStorage`/S3 (prod). Store the object key/URL in the `reports` table (already has `file_path`/`file_name`); serve via signed URLs. Migrate any existing files. *Until this is done, every redeploy deletes uploaded reports.*
+1. **Lab reports → object storage. ✅ Done (Phase 2a).** File writes in `reports.py` now go through a small `StorageBackend` abstraction (`src/storage.py`) with `LocalStorage` (dev default, unchanged) and `SupabaseStorage`/S3 (prod). The opaque stored ref lives in `reports.file_path`: object refs are scheme-prefixed `supabase:<bucket>/<key>`, local refs stay bare paths so **legacy rows keep downloading** via the local backend (no migration required for reads). `get_storage()` is a FastAPI dependency: it *writes* via the configured `STORAGE_BACKEND` and *reads/deletes* by routing on the ref scheme. Downloads **stream through the app** behind the existing auth + clinic-isolation checks — no signed/public URLs, no PHI in logs. Selected via `STORAGE_BACKEND` (`local` default; `supabase`/`s3` in prod, requiring `STORAGE_BUCKET` + `SUPABASE_URL`/`SUPABASE_KEY`, enforced by the prod fail-fast check). *To fully retire local disk in prod, backfill/migrate any existing on-disk files into the bucket; new uploads already go straight to object storage.*
 2. **Introduce managed Redis** (Upstash, Supabase's partner, or the PaaS add-on) for:
    - **Rate limiting** — point slowapi at Redis (`storage_uri`) so limits are global, not per-instance.
    - **WebSocket fan-out** (Phase 5) — reserve it now.
@@ -121,7 +121,9 @@ Rollback: keep the previous image; PaaS instant-rollback + a no-op migration dow
 | `ENV` | 1 | `production` disables mock OTP + `123456`. |
 | `CORS_ORIGINS` | 1 | Explicit comma-separated allowlist. |
 | `REDIS_URL` | 2 | Rate limiting now; WS fan-out in Phase 5. |
-| `STORAGE_BACKEND` / bucket creds | 2 | `supabase`/`s3` in prod, `local` in dev. |
+| `STORAGE_BACKEND` | 2a | `local` (default, dev) or `supabase`/`s3` (prod). Selects the report file backend. |
+| `STORAGE_BUCKET` | 2a | Object-storage bucket name. Required when `STORAGE_BACKEND != local`. |
+| `SUPABASE_URL` / `SUPABASE_KEY` | 2a | Supabase project URL + service key for object storage. Required when `STORAGE_BACKEND != local`. |
 | `SMS_PROVIDER` + keys | 4 | MSG91 / Gupshup / Twilio. Required for prod login. |
 | `GEMINI_API_KEY`, `STRIPE_*`, `SENTRY_DSN` | 4 | Rotate the leaked Gemini key first. |
 

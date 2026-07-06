@@ -92,6 +92,9 @@ uvicorn src.main:app --reload --port 8000
 | `DATABASE_URL` | yes in production (dev defaults to SQLite) | `postgresql://…` or `sqlite:///./clinic_emr.db` — async driver added automatically |
 | `JWT_SECRET` | required in production | Token signing key (`openssl rand -hex 32`) |
 | `CORS_ORIGINS` | required in production | Comma-separated browser origin allowlist (e.g. `https://app.example.com`). Dev defaults to `http://localhost:8000,http://127.0.0.1:8000` |
+| `STORAGE_BACKEND` | no (default `local`) | Report file storage: `local` (dev, on-disk under `uploads/reports/`) or `supabase`/`s3` (object storage) |
+| `STORAGE_BUCKET` | required if `STORAGE_BACKEND != local` | Object-storage bucket name |
+| `SUPABASE_URL` / `SUPABASE_KEY` | required if `STORAGE_BACKEND != local` | Supabase project URL + service key for object storage |
 | `GEMINI_API_KEY` | for AI features | Ambient scribe + report interpretation |
 | `STRIPE_SECRET_KEY` | for payments | Server-side Stripe key (use `sk_test_…` in dev) |
 | `STRIPE_PUBLISHABLE_KEY` | for payments | Returned to the patient app with the pay-intent |
@@ -99,7 +102,7 @@ uvicorn src.main:app --reload --port 8000
 | `STRIPE_CURRENCY` | no (default `inr`) | PaymentIntent currency |
 | `RATE_LIMIT_DEFAULT` | no (default `1000/minute`) | Global slowapi rate limit |
 | `WEB_CONCURRENCY` | no (default `1`) | Uvicorn worker count in the container. Keep at `1` until the in-memory WS rooms + rate limiter move to Redis (Phase 2/5) |
-| `ENV` | no (`production` in prod) | `production` disables mock-OTP logging + the `123456` fallback, and makes `JWT_SECRET`, `DATABASE_URL`, `CORS_ORIGINS` required (fail-fast at startup) |
+| `ENV` | no (`production` in prod) | `production` disables mock-OTP logging + the `123456` fallback, and makes `JWT_SECRET`, `DATABASE_URL`, `CORS_ORIGINS` (plus `STORAGE_BUCKET`/`SUPABASE_*` when object storage is on) required (fail-fast at startup) |
 
 ### Running in a container (Phase 1)
 
@@ -179,7 +182,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 110 tests)
+### Backend (pytest — 118 tests)
 
 ```bash
 cd backend/api
@@ -204,7 +207,8 @@ Test files:
 | `tests/test_ambulance_api.py` | Fleet CRUD, booking, fare estimate, assignment, lifecycle state machine, ownership/tenant isolation, tracking, notifications/audit (28 tests) |
 | `tests/test_ambulance_models.py` | Ambulance models/defaults/constraints, schemas, WebSocket tracking relay (11 tests) |
 | `tests/test_cors.py` | CORS allowlist: listed origins get `Access-Control-Allow-Origin`, unlisted ones don't (3 tests) |
-| `tests/test_config_validation.py` | Fail-fast production config check for `DATABASE_URL` / `CORS_ORIGINS` (4 tests) |
+| `tests/test_config_validation.py` | Fail-fast production config check for `DATABASE_URL` / `CORS_ORIGINS` / object-storage vars (6 tests) |
+| `tests/test_reports_storage.py` | Pluggable report storage: LocalStorage + DispatchStorage units, upload/download/delete round-trips (local + injected object backend), clinic isolation, legacy bare-path back-compat (6 tests) |
 | `tests/test_hospital_models.py` / `test_schemas.py` | Models and Pydantic schemas |
 
 > The suite reads `DATABASE_URL`; point it at SQLite to run locally, e.g. `DATABASE_URL="sqlite+aiosqlite:///./test.db" pytest` (the checked-in `.env` targets Postgres).
@@ -236,7 +240,7 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 
 | Target | Result |
 | --- | --- |
-| `backend/api` pytest | 110/110 pass |
+| `backend/api` pytest | 118/118 pass |
 | `alembic upgrade head` | succeeds (async) |
 | doctor_app analyze / test | clean / 171 pass |
 | patient_app analyze / test | clean / 19 pass |
