@@ -17,7 +17,7 @@ import os
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, Request, Depends
+from fastapi import FastAPI, Request, Depends, Response
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
@@ -234,11 +234,15 @@ async def health_check():
     return {"status": "ok", "service": "clinic-emr-api", "version": "0.3.0"}
 
 @app.get("/ready", tags=["infra"])
-async def readiness_check(db: AsyncSession = Depends(get_db)):
+async def readiness_check(response: Response, db: AsyncSession = Depends(get_db)):
+    """Readiness probe — pings the DB. Returns 503 when it is unreachable so a
+    load balancer / Fly health check actually gates traffic on DB reachability
+    (the error detail is logged, not returned, to avoid leaking the DB host)."""
     try:
         from sqlalchemy import text
         await db.execute(text("SELECT 1"))
         return {"status": "ready"}
     except Exception as e:
-        logger.error(f"Readiness check failed: {e}")
-        return {"status": "not_ready", "error": str(e)}
+        logger.error("Readiness check failed: %s", e)
+        response.status_code = HTTPStatus.SERVICE_UNAVAILABLE
+        return {"status": "not_ready"}
