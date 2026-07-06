@@ -192,7 +192,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 144 tests)
+### Backend (pytest — 154 tests)
 
 ```bash
 cd backend/api
@@ -253,7 +253,7 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 
 | Target | Result |
 | --- | --- |
-| `backend/api` pytest | 144/144 pass |
+| `backend/api` pytest | 154/154 pass |
 | `alembic upgrade head` | succeeds (async) |
 | doctor_app analyze / test | clean / 171 pass |
 | patient_app analyze / test | clean / 19 pass |
