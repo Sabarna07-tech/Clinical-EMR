@@ -176,20 +176,53 @@ hub = _SignalingHub()
 
 
 @router.websocket("/{session_id}/signal")
-async def signaling(websocket: WebSocket, session_id: UUID):
-    """WebRTC signaling relay. Authenticate via `?token=<JWT>` query param."""
+async def signaling(
+    websocket: WebSocket,
+    session_id: UUID,
+    db: AsyncSession = Depends(get_db),
+):
+    """WebRTC signaling relay — authenticated **and** authorized.
+
+    Authenticate via the ``?token=<JWT>`` query param (``db`` is passed so
+    revoked/blacklisted tokens are rejected). The caller must belong to the
+    session's clinic and be one of its two parties — the assigned doctor
+    (``staff`` sub == ``doctor_id``) or the patient (``patient`` sub ==
+    ``patient_id``). Relay stays bidirectional, but only between those two
+    peers: the peer id is the authenticated role, so the room is capped at two
+    (a reconnecting role replaces its own socket) and ``from`` can never be
+    spoofed from client-supplied fields.
+    """
     token_value = websocket.query_params.get("token")
     if not token_value:
-        await websocket.close(code=4401)
+        await websocket.close(code=4401)  # unauthenticated
         return
 
     try:
-        payload = await decode_access_token(token_value)
+        payload = await decode_access_token(token_value, db)
     except HTTPException:
         await websocket.close(code=4401)
         return
 
-    peer_id = f"{payload.get('sub_type')}:{payload.get('sub')}"
+    # Authorize against the specific session: clinic isolation + participant id.
+    session = (
+        (await db.execute(
+            select(TeleconsultSession).filter(TeleconsultSession.id == session_id)
+        )).scalars().first()
+    )
+    if not session or str(session.clinic_id) != str(payload.get("clinic_id")):
+        await websocket.close(code=4404)  # not found / wrong tenant
+        return
+
+    sub = str(payload.get("sub"))
+    sub_type = payload.get("sub_type")
+    if sub_type == "patient" and sub == str(session.patient_id):
+        peer_id = "patient"
+    elif sub_type == "staff" and sub == str(session.doctor_id):
+        peer_id = "doctor"
+    else:
+        await websocket.close(code=4403)  # forbidden — not a party to this session
+        return
+
     room = str(session_id)
 
     await websocket.accept()
@@ -199,6 +232,7 @@ async def signaling(websocket: WebSocket, session_id: UUID):
             message = await websocket.receive_json()
             if not isinstance(message, dict):
                 continue
+            # Stamp the authenticated role — never trust a client-supplied `from`.
             message["from"] = peer_id
             await hub.broadcast(room, peer_id, message)
     except WebSocketDisconnect:
