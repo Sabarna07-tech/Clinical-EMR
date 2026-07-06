@@ -1,0 +1,33 @@
+# Keep the build context small and never ship dev scratch or secrets.
+# (The Dockerfile also COPYs selectively, so this is belt-and-suspenders.)
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+
+# Local SQLite databases
+*.db
+
+# One-off dev/patch scripts that are not part of the runtime
+patch_*.py
+drop_tables.py
+fix_migration.py
+sync_db.py
+
+# Tests are not needed in the runtime image
+tests/
+
+# Python caches / build artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Editor / VCS noise
+.git/
+.gitignore
+.vscode/
+.idea/
