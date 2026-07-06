@@ -28,7 +28,7 @@ from pythonjsonlogger import jsonlogger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .security import limiter
-from .database import Base, engine, get_db
+from .database import Base, engine, get_db, ssl_disabled
 from .routers import auth, patients, visits, appointments, prescriptions, reports, billing, ai, medicines
 from .routers import doctors
 from .routers import vitals, records, reminders, notifications
@@ -46,7 +46,8 @@ def validate_production_config(env: Mapping[str, str]) -> None:
     production we additionally require an explicit ``DATABASE_URL`` and CORS
     allowlist (never the SQLite dev DB / dev origins), object-storage credentials
     when object storage is on, and a **real** SMS provider — the mock sender only
-    logs, so shipping it would silently break OTP login. Dev defaults are untouched.
+    logs, so shipping it would silently break OTP login. We also refuse to run
+    against a Postgres DB with SSL explicitly disabled. Dev defaults are untouched.
     """
     if env.get("ENV") != "production":
         return
@@ -79,6 +80,14 @@ def validate_production_config(env: Mapping[str, str]) -> None:
     else:
         problems.append(
             f"Unknown SMS_PROVIDER '{sms_provider}' (expected 'msg91' or 'twilio')"
+        )
+
+    # DB SSL footgun: refuse to run prod against Postgres with TLS explicitly off.
+    db_url = env.get("DATABASE_URL", "")
+    if db_url.startswith("postgres") and ssl_disabled(env.get("DB_SSL")):
+        problems.append(
+            "DB_SSL is explicitly disabled but ENV=production with a Postgres "
+            "DATABASE_URL — database SSL must be enabled"
         )
 
     if missing:

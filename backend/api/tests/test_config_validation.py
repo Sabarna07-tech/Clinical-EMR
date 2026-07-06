@@ -122,3 +122,23 @@ def test_production_rejects_unknown_sms_provider():
     with pytest.raises(RuntimeError) as exc:
         validate_production_config({**_PROD_BASE, "SMS_PROVIDER": "carrier-pigeon"})
     assert "SMS_PROVIDER" in str(exc.value)
+
+
+def test_production_rejects_postgres_with_ssl_disabled():
+    with pytest.raises(RuntimeError) as exc:
+        validate_production_config(
+            {
+                **_PROD_BASE,
+                "DATABASE_URL": "postgresql://u:p@h:5432/db",
+                "DB_SSL": "disable",
+                **_REAL_SMS,
+            }
+        )
+    assert "DB_SSL" in str(exc.value)
+
+
+def test_production_postgres_ssl_default_is_fine():
+    # DB_SSL unset in prod → SSL defaults on → no complaint.
+    validate_production_config(
+        {**_PROD_BASE, "DATABASE_URL": "postgresql://u:p@h:5432/db", **_REAL_SMS}
+    )
