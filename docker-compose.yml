@@ -9,8 +9,10 @@ services:
       - "8000:8000"
     environment:
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/clinic_emr
-      - JWT_SECRET_KEY=supersecretkey
-      - JWT_ALGORITHM=HS256
+      # Code reads JWT_SECRET (src/security.py); algorithm is fixed to HS256 there.
+      # A mismatched/absent name means a random per-boot key that invalidates
+      # every issued token on restart.
+      - JWT_SECRET=supersecretkey
       - SUPABASE_URL=${SUPABASE_URL:-}
       - SUPABASE_KEY=${SUPABASE_KEY:-}
     depends_on:
