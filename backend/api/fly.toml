@@ -1,0 +1,71 @@
+# fly.toml — PulseDesk API on Fly.io.
+#
+# SINGLE INSTANCE ONLY (Phase 4). The telehealth signaling hub, the ambulance
+# `/v1/ambulance/track/{id}/ws` tracking rooms, and the slowapi rate limiter all
+# hold state in process memory. They are NOT multi-instance-safe until Phase 5
+# (Redis pub/sub fan-out) + Phase 2b (Redis rate limiting). Do not add machines
+# or raise WEB_CONCURRENCY beyond 1 until then. WebSockets work over Fly's
+# default HTTP service pass-through as long as exactly one machine serves them.
+#
+# This file defaults to the STAGING app. Deploy prod with an explicit target:
+#   cd backend/api
+#   fly deploy                      # -> pulsedesk-staging (app value below)
+#   fly deploy -a pulsedesk-prod    # -> production
+# The Docker build context is this directory (backend/api); the Dockerfile's
+# COPY paths (src/, alembic/, docker-entrypoint.sh) are relative to it.
+
+app = "pulsedesk-staging"
+primary_region = "bom"  # Mumbai
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Runs BEFORE traffic shifts, in a temporary machine with the app's secrets.
+  # `release` -> `alembic upgrade head` over DIRECT_DATABASE_URL (direct 5432),
+  # never the pooler. The release machine must be able to reach the direct DB.
+  release_command = "/app/docker-entrypoint.sh release"
+  # Single instance: replace in place. Brief restart blip on deploy; rollback is
+  # fast (see docs/DEPLOY_flyio.md). No bluegreen/canary with one machine.
+  strategy = "immediate"
+
+[env]
+  # One uvicorn worker — in-memory WS rooms + rate limiter are single-worker safe only.
+  WEB_CONCURRENCY = "1"
+  # All other config (ENV, DATABASE_URL, JWT_SECRET, SMS_*, storage, ...) comes
+  # from `fly secrets set` — never put secrets in this file. See the runbook.
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = false   # keep the single machine always on
+  auto_start_machines = false
+  min_machines_running = 1
+  max_machines_running = 1     # pinned single instance — do NOT autoscale yet
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+  # Liveness — static, no DB. Fly routes traffic only to a passing machine.
+  [[http_service.checks]]
+    method = "get"
+    path = "/health"
+    interval = "15s"
+    timeout = "3s"
+    grace_period = "10s"
+
+  # Readiness — pings the DB; /ready returns 503 when the DB is unreachable.
+  # Gentler cadence + grace so a transient Supabase blip doesn't flap the
+  # single instance.
+  [[http_service.checks]]
+    method = "get"
+    path = "/ready"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
