@@ -13,7 +13,7 @@ Target architecture: **Supabase** (managed Postgres + object Storage + connectio
 | Database | Async SQLAlchemy; `DATABASE_URL` auto-coerces to `asyncpg`. Already pointed at Supabase Postgres in dev. | ✅ Mostly — needs pooler + backups |
 | Migrations | Alembic; `lifespan` does *not* auto-create tables (good). | ✅ — run as a deploy step |
 | File storage | Lab reports written to local disk `backend/api/uploads/reports/` (`reports.py`), mounted as a Docker volume. | ❌ **Ephemeral on PaaS — must move to object storage** |
-| Auth / OTP | OTP is **mock** (`MOCK SMS` log + `123456` fallback); real path disabled when `ENV=production`. | ❌ **Needs a real SMS provider before prod** |
+| Auth / OTP | Pluggable `SmsSender` (`src/sms.py`): `MockSmsSender` (dev, logs `MOCK SMS`) + `Msg91SmsSender`/`TwilioSmsSender` (real). `generate_and_store_otp` delivers via the configured sender; prod fails fast if `SMS_PROVIDER` is mock/unset. | ✅ **Done** — needs DLT sender ID + template configured before go-live |
 | Realtime | Telehealth signaling + ambulance `tracking_hub` keep state **in process memory**. | ⚠️ Works single-instance; breaks on 2+ instances |
 | Rate limiting | slowapi with **in-memory** store. | ⚠️ Works single-instance; per-instance limits otherwise |
 | CORS | `allow_origins=["*"]` **with** `allow_credentials=True`. | ❌ Invalid + insecure for prod — lock down |
@@ -85,7 +85,7 @@ Start with **one instance** to sidestep the in-memory realtime/rate-limit issue 
    - **Render** — easiest UX, managed WebSockets, built-in health checks and preview envs.
    - **Railway** — fastest to stand up; good for staging.
 2. **Wire secrets** via the platform store: `DATABASE_URL` (Supavisor URL), `JWT_SECRET`, `GEMINI_API_KEY`, `STRIPE_*`, `SMS_*`, `CORS_ORIGINS`, `ENV=production`, `SENTRY_DSN`.
-3. **Real SMS/OTP provider** (hard blocker — prod disables the `123456` fallback): integrate an Indian-friendly gateway (MSG91, Gupshup, or Twilio) behind the existing OTP-send seam in `auth.py`. Keep the mock for `ENV!=production`.
+3. **Real SMS/OTP provider ✅ Done.** OTP delivery goes through a pluggable `SmsSender` (`src/sms.py`): `MockSmsSender` (dev/test, logs `MOCK SMS`) and `Msg91SmsSender` (India-first, primary) / `TwilioSmsSender`, selected by `SMS_PROVIDER` and injected as a FastAPI dependency. `generate_and_store_otp` sends after storing; a provider failure returns a single generic error (no OTP/enumeration leak). Prod fails fast if `SMS_PROVIDER` is `mock`/unset or a provider's keys are missing. **Operational prerequisite:** MSG91 needs a **DLT-registered sender ID + approved OTP template** (the template variable, default `OTP`, carries the code) — configure `MSG91_AUTH_KEY`/`MSG91_SENDER_ID`/`MSG91_TEMPLATE_ID` before go-live.
 4. **Migrations as a gated release step**: `alembic upgrade head` runs on deploy, before traffic shifts, against the direct (5432) connection.
 5. **Point the apps**: set each Flutter app's `.env` `API_BASE_URL` to the HTTPS cloud URL. Rebuild.
 6. **Smoke test in staging** end-to-end: OTP login → book ambulance → assign → advance lifecycle → invoice → Stripe test pay → live tracking (WS). Then promote to prod.
@@ -124,7 +124,9 @@ Rollback: keep the previous image; PaaS instant-rollback + a no-op migration dow
 | `STORAGE_BACKEND` | 2a | `local` (default, dev) or `supabase`/`s3` (prod). Selects the report file backend. |
 | `STORAGE_BUCKET` | 2a | Object-storage bucket name. Required when `STORAGE_BACKEND != local`. |
 | `SUPABASE_URL` / `SUPABASE_KEY` | 2a | Supabase project URL + service key for object storage. Required when `STORAGE_BACKEND != local`. |
-| `SMS_PROVIDER` + keys | 4 | MSG91 / Gupshup / Twilio. Required for prod login. |
+| `SMS_PROVIDER` | 4 | `mock` (dev) / `msg91` / `twilio`. Prod refuses to start on `mock`. |
+| `MSG91_AUTH_KEY` / `MSG91_SENDER_ID` / `MSG91_TEMPLATE_ID` | 4 | Required when `SMS_PROVIDER=msg91` (DLT sender ID + approved template). |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM` | 4 | Required when `SMS_PROVIDER=twilio`. |
 | `GEMINI_API_KEY`, `STRIPE_*`, `SENTRY_DSN` | 4 | Rotate the leaked Gemini key first. |
 
 ---
