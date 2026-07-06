@@ -21,14 +21,17 @@ if config.config_file_name is not None:
 # add your model's MetaData object here
 # for 'autogenerate' support
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from src.database import DATABASE_URL, Base  # noqa: E402  (also coerces URL to async driver)
+# Migrations (DDL) run over the *direct* connection (Supabase 5432), never the
+# transaction pooler — the pooler can't run DDL reliably and drops prepared
+# statements. DIRECT_DATABASE_URL falls back to DATABASE_URL so dev is unaffected.
+from src.database import DIRECT_DATABASE_URL, Base, ssl_connect_args  # noqa: E402  (also coerces URL to async driver)
 import src.models  # noqa: E402,F401
 import src.hospital_models  # noqa: E402,F401  (hospital/admin models)
 import src.ambulance_models  # noqa: E402,F401  (ambulance service models)
 
 target_metadata = Base.metadata
 
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
+config.set_main_option("sqlalchemy.url", DIRECT_DATABASE_URL)
 
 
 def run_migrations_offline() -> None:
@@ -68,6 +71,9 @@ async def run_async_migrations() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        # SSL for Postgres (required by Supabase); empty for SQLite. No pooler
+        # statement-cache tweaks — the direct connection supports prepared statements.
+        connect_args=ssl_connect_args(DIRECT_DATABASE_URL, os.environ),
     )
 
     async with connectable.connect() as connection:
