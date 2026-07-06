@@ -89,22 +89,51 @@ uvicorn src.main:app --reload --port 8000
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | yes (defaults to SQLite) | `postgresql://…` or `sqlite:///./clinic_emr.db` — async driver added automatically |
+| `DATABASE_URL` | yes in production (dev defaults to SQLite) | `postgresql://…` or `sqlite:///./clinic_emr.db` — async driver added automatically |
 | `JWT_SECRET` | required in production | Token signing key (`openssl rand -hex 32`) |
+| `CORS_ORIGINS` | required in production | Comma-separated browser origin allowlist (e.g. `https://app.example.com`). Dev defaults to `http://localhost:8000,http://127.0.0.1:8000` |
 | `GEMINI_API_KEY` | for AI features | Ambient scribe + report interpretation |
 | `STRIPE_SECRET_KEY` | for payments | Server-side Stripe key (use `sk_test_…` in dev) |
 | `STRIPE_PUBLISHABLE_KEY` | for payments | Returned to the patient app with the pay-intent |
 | `STRIPE_WEBHOOK_SECRET` | for payments | Webhook signature verification |
 | `STRIPE_CURRENCY` | no (default `inr`) | PaymentIntent currency |
 | `RATE_LIMIT_DEFAULT` | no (default `1000/minute`) | Global slowapi rate limit |
-| `ENV` | no | Set to `production` to disable mock-OTP logging and the `123456` fallback |
+| `WEB_CONCURRENCY` | no (default `1`) | Uvicorn worker count in the container. Keep at `1` until the in-memory WS rooms + rate limiter move to Redis (Phase 2/5) |
+| `ENV` | no (`production` in prod) | `production` disables mock-OTP logging + the `123456` fallback, and makes `JWT_SECRET`, `DATABASE_URL`, `CORS_ORIGINS` required (fail-fast at startup) |
 
-### Docker option
+### Running in a container (Phase 1)
+
+The API ships as a hardened image: pinned `python:3.12-slim`, dependencies in a
+cached layer, and it runs as a **non-root** user. No secrets are baked in — all
+config comes from runtime env (see the table above).
 
 ```bash
 docker compose up --build
-# API on :8000, PostgreSQL 15 on :5432 (postgres/postgres, db clinic_emr)
+# db: PostgreSQL 15 on :5432 (postgres/postgres, db clinic_emr)
+# api: served on :8000 as a non-root user
 ```
+
+**Migrations are a gated release step — they do not run on app boot.** Apply
+them once per deploy, before shifting traffic, using the `release` command
+(which runs `alembic upgrade head`):
+
+```bash
+# local (postgres from compose must be up):
+docker compose run --rm api release
+# on a PaaS: set `release` (i.e. alembic upgrade head) as the platform's
+# "release command", run against the direct 5432 connection.
+```
+
+Then seed demo data if you want it: `docker compose run --rm api python -m src.seed`.
+
+Health probes for the load balancer:
+
+- Liveness → `GET /health`
+- Readiness (pings the DB) → `GET /ready`
+
+Worker count is `WEB_CONCURRENCY` (default `1`). Keep it at `1` until the
+in-memory WebSocket tracking rooms and the slowapi rate limiter are moved to
+Redis — see Phase 2 / Phase 5 in [docs/CLOUD_MIGRATION_RUNBOOK.md](docs/CLOUD_MIGRATION_RUNBOOK.md).
 
 ## Flutter apps setup
 
@@ -150,7 +179,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 99 tests)
+### Backend (pytest — 110 tests)
 
 ```bash
 cd backend/api
@@ -174,6 +203,8 @@ Test files:
 | `tests/test_ai_router.py` | Scribe/interpret endpoints (mocked Gemini) |
 | `tests/test_ambulance_api.py` | Fleet CRUD, booking, fare estimate, assignment, lifecycle state machine, ownership/tenant isolation, tracking, notifications/audit (28 tests) |
 | `tests/test_ambulance_models.py` | Ambulance models/defaults/constraints, schemas, WebSocket tracking relay (11 tests) |
+| `tests/test_cors.py` | CORS allowlist: listed origins get `Access-Control-Allow-Origin`, unlisted ones don't (3 tests) |
+| `tests/test_config_validation.py` | Fail-fast production config check for `DATABASE_URL` / `CORS_ORIGINS` (4 tests) |
 | `tests/test_hospital_models.py` / `test_schemas.py` | Models and Pydantic schemas |
 
 > The suite reads `DATABASE_URL`; point it at SQLite to run locally, e.g. `DATABASE_URL="sqlite+aiosqlite:///./test.db" pytest` (the checked-in `.env` targets Postgres).
@@ -205,7 +236,7 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 
 | Target | Result |
 | --- | --- |
-| `backend/api` pytest | 99/99 pass |
+| `backend/api` pytest | 110/110 pass |
 | `alembic upgrade head` | succeeds (async) |
 | doctor_app analyze / test | clean / 171 pass |
 | patient_app analyze / test | clean / 19 pass |
