@@ -94,7 +94,12 @@ def test_doctor_register_and_login_flow_returns_expected_json_structure():
 
         request_otp_response = client.post("/v1/auth/request-otp", json={"phone": "7777777777"})
         assert request_otp_response.status_code == 200
-        assert request_otp_response.json()["message"] == "OTP sent"
+        # Anti-enumeration: login request-otp now returns a generic message that
+        # is identical for registered and unregistered numbers.
+        assert (
+            request_otp_response.json()["message"]
+            == "If this number is registered, an OTP has been sent."
+        )
         dynamic_otp = "123456"
 
         login_response = client.post(

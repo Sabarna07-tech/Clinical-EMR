@@ -99,7 +99,12 @@ def test_full_doctor_lifecycle():
             json={"phone": random_phone},
         )
         assert request_otp_response.status_code == 200
-        assert request_otp_response.json()["message"] == "OTP sent"
+        # Anti-enumeration: login request-otp returns a generic message identical
+        # for registered and unregistered numbers.
+        assert (
+            request_otp_response.json()["message"]
+            == "If this number is registered, an OTP has been sent."
+        )
         dynamic_otp = "123456"
 
         verify_response = client.post(
