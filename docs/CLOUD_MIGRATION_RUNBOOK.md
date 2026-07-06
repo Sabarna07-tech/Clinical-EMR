@@ -118,19 +118,33 @@ nothing here is automated by this repo:
 
 ## Phase 4 — Deploy the backend, single instance (lowest ops)
 
-Start with **one instance** to sidestep the in-memory realtime/rate-limit issue while everything else stabilizes.
+**Artifacts ready ✅ — the deploy itself is a human step** (see the precise
+runbook: [DEPLOY_flyio.md](DEPLOY_flyio.md)). Target: **Fly.io, one machine in
+`bom` (Mumbai)**, staging → prod. Start with **one instance** to sidestep the
+in-memory realtime/rate-limit issue; do not scale out until Phase 2b + Phase 5.
 
-1. **Pick the PaaS** (all support Docker + WebSockets):
-   - **Fly.io** — native, persistent WebSockets, regions close to India (e.g. `bom`/Mumbai), simple secrets. Great default here.
-   - **Render** — easiest UX, managed WebSockets, built-in health checks and preview envs.
-   - **Railway** — fastest to stand up; good for staging.
-2. **Wire secrets** via the platform store: `DATABASE_URL` (Supavisor URL), `JWT_SECRET`, `GEMINI_API_KEY`, `STRIPE_*`, `SMS_*`, `CORS_ORIGINS`, `ENV=production`, `SENTRY_DSN`.
-3. **Real SMS/OTP provider ✅ Done.** OTP delivery goes through a pluggable `SmsSender` (`src/sms.py`): `MockSmsSender` (dev/test, logs `MOCK SMS`) and `Msg91SmsSender` (India-first, primary) / `TwilioSmsSender`, selected by `SMS_PROVIDER` and injected as a FastAPI dependency. `generate_and_store_otp` sends after storing; a provider failure returns a single generic error (no OTP/enumeration leak). Prod fails fast if `SMS_PROVIDER` is `mock`/unset or a provider's keys are missing. **Operational prerequisite:** MSG91 needs a **DLT-registered sender ID + approved OTP template** (the template variable, default `OTP`, carries the code) — configure `MSG91_AUTH_KEY`/`MSG91_SENDER_ID`/`MSG91_TEMPLATE_ID` before go-live.
-4. **Migrations as a gated release step**: `alembic upgrade head` runs on deploy, before traffic shifts, against the direct (5432) connection.
-5. **Point the apps**: set each Flutter app's `.env` `API_BASE_URL` to the HTTPS cloud URL. Rebuild.
-6. **Smoke test in staging** end-to-end: OTP login → book ambulance → assign → advance lifecycle → invoice → Stripe test pay → live tracking (WS). Then promote to prod.
+Artifacts in the repo:
 
-Rollback: keep the previous image; PaaS instant-rollback + a no-op migration downgrade path.
+- **[backend/api/fly.toml](../backend/api/fly.toml)** — single machine
+  (`min = max = 1`), `primary_region = "bom"`, builds the existing Dockerfile,
+  `[deploy] release_command = "/app/docker-entrypoint.sh release"` (migrations
+  over the direct 5432 URL, before traffic shifts), `force_https`, HTTP health
+  checks on `/health` (liveness) + `/ready` (readiness/DB ping — now returns 503
+  when the DB is unreachable), `WEB_CONCURRENCY = 1`.
+- **[scripts/smoke_test.sh](../scripts/smoke_test.sh)** — post-deploy check:
+  `/health` + `/ready`, plus an OTP path (`--full` completes login via `dev_otp`
+  on staging; default is side-effect-free for prod).
+- **[DEPLOY_flyio.md](DEPLOY_flyio.md)** — prereqs, the full secret list, the
+  staging→prod sequence, rollback, app repoint, and a go-live checklist.
+
+Human steps (summary — full detail in the runbook): install `flyctl` →
+`fly auth login` → create `pulsedesk-staging` + `pulsedesk-prod` → `fly secrets
+set` every var → `fly deploy` (staging) → smoke test → `fly deploy -a
+pulsedesk-prod` → repoint the Flutter apps' `API_BASE_URL`. Rollback via
+`fly releases rollback`; keep migrations backward-compatible.
+
+> **Do not scale past one instance / `WEB_CONCURRENCY=1`** until Phase 2b (Redis
+> rate limiting) and Phase 5 (Redis WebSocket fan-out) land.
 
 ---
 

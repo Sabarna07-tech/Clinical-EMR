@@ -192,7 +192,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 141 tests)
+### Backend (pytest — 144 tests)
 
 ```bash
 cd backend/api
@@ -219,6 +219,7 @@ Test files:
 | `tests/test_cors.py` | CORS allowlist: listed origins get `Access-Control-Allow-Origin`, unlisted ones don't (3 tests) |
 | `tests/test_config_validation.py` | Fail-fast production config: `DATABASE_URL` / `CORS_ORIGINS` / object-storage vars / real SMS provider / DB SSL (12 tests) |
 | `tests/test_database_config.py` | Engine options: SQLite untouched, Postgres bounded pool, Supavisor pooled disables prepared statements, SSL in prod, migration URL selection (10 tests) |
+| `tests/test_health.py` | Liveness/readiness probes: `/health` ok, `/ready` 200 when DB up and 503 (no error leak) when down (3 tests) |
 | `tests/test_reports_storage.py` | Pluggable report storage: LocalStorage + DispatchStorage units, upload/download/delete round-trips (local + injected object backend), clinic isolation, legacy bare-path back-compat (6 tests) |
 | `tests/test_sms.py` | Pluggable OTP delivery: provider selection, mock logging (masked, prod-suppressed), sender wiring in `generate_and_store_otp`, generic send-failure (no leak) (7 tests) |
 | `tests/test_hospital_models.py` / `test_schemas.py` | Models and Pydantic schemas |
@@ -252,7 +253,7 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 
 | Target | Result |
 | --- | --- |
-| `backend/api` pytest | 141/141 pass |
+| `backend/api` pytest | 144/144 pass |
 | `alembic upgrade head` | succeeds (async) |
 | doctor_app analyze / test | clean / 171 pass |
 | patient_app analyze / test | clean / 19 pass |
