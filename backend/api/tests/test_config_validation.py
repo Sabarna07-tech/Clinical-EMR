@@ -49,3 +49,32 @@ def test_development_config_is_not_enforced():
     # Dev defaults untouched: no ENV, or ENV != production, never raises.
     validate_production_config({})
     validate_production_config({"ENV": "development"})
+
+
+def test_production_object_storage_requires_bucket_and_credentials():
+    with pytest.raises(RuntimeError) as exc:
+        validate_production_config(
+            {
+                "ENV": "production",
+                "DATABASE_URL": "postgresql+asyncpg://u:p@h/db",
+                "CORS_ORIGINS": "https://app.example.com",
+                "STORAGE_BACKEND": "supabase",
+                # STORAGE_BUCKET / SUPABASE_URL / SUPABASE_KEY intentionally missing
+            }
+        )
+    msg = str(exc.value)
+    assert "STORAGE_BUCKET" in msg
+    assert "SUPABASE_URL" in msg
+    assert "SUPABASE_KEY" in msg
+
+
+def test_production_local_storage_needs_no_bucket():
+    # STORAGE_BACKEND=local (the default) must not require object-storage vars.
+    validate_production_config(
+        {
+            "ENV": "production",
+            "DATABASE_URL": "postgresql+asyncpg://u:p@h/db",
+            "CORS_ORIGINS": "https://app.example.com",
+            "STORAGE_BACKEND": "local",
+        }
+    )
