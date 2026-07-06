@@ -50,6 +50,14 @@ def validate_production_config(env: Mapping[str, str]) -> None:
     if env.get("ENV") != "production":
         return
     missing = [name for name in ("DATABASE_URL", "CORS_ORIGINS") if not env.get(name)]
+    # Object storage (STORAGE_BACKEND != local) needs its bucket + credentials;
+    # local dev needs none of these.
+    if env.get("STORAGE_BACKEND", "local").lower() != "local":
+        missing += [
+            name
+            for name in ("STORAGE_BUCKET", "SUPABASE_URL", "SUPABASE_KEY")
+            if not env.get(name)
+        ]
     if missing:
         raise RuntimeError(
             "Missing required production environment variable(s): "

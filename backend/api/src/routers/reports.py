@@ -4,14 +4,14 @@ Files are stored to ``backend/api/uploads/reports/`` with UUID-based naming.
 """
 from __future__ import annotations
 
-import os
+import logging
 import uuid as _uuid
 from pathlib import Path
 from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
@@ -20,18 +20,22 @@ from ..models import ClinicStaff, Patient, ReportRecord
 from ..permissions import require_permission
 from ..schemas import ReportResponse
 from ..security import get_current_user_token, verify_patient_access
+from ..storage import StorageBackend, get_storage
 from sqlalchemy import select
 
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
-supabase_client = None
-if SUPABASE_URL and SUPABASE_KEY:
-    from supabase import create_client
-    supabase_client = create_client(SUPABASE_URL, SUPABASE_KEY)
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads" / "reports"
+
+def _clinic_uuid(token: dict) -> UUID:
+    """Token clinic_id claim as a UUID.
+
+    Report columns use the Postgres UUID type, which needs a real ``UUID`` for
+    bind params (a raw string 500s on SQLite and is fragile on asyncpg). Mirrors
+    the coercion other routers already do.
+    """
+    return UUID(str(token.get("clinic_id")))
 
 
 async def _ensure_report_exists(db: AsyncSession, report_id: UUID, clinic_id: UUID) -> ReportRecord:
@@ -56,22 +60,22 @@ async def upload_report(
     title: str = Form(default=""),
     visit_id: Optional[UUID] = Form(default=None),
     file: UploadFile = File(...),
-    token: dict = Depends(get_current_user_token),
+    current_user: ClinicStaff = Depends(require_permission("can_manage_lab_tests")),
     db: AsyncSession = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
 ):
-    """Upload a report file with metadata."""
-    actual_clinic_id = token.get("clinic_id")
-    
-    # If staff, check permission
-    if token.get("sub_type") == "staff":
-        staff = (await db.execute(select(ClinicStaff).filter(ClinicStaff.id == token.get("sub")))).scalars().first()
-        if not staff or "can_manage_lab_tests" not in staff.role.permissions:
-            raise HTTPException(status_code=403, detail="Not enough permissions")
-            
-    # Verify patient access for both staff and patients
-    verify_patient_access(token, str(patient_id), actual_clinic_id)
-    
-    patient = (await db.execute(select(Patient).filter(Patient.id == patient_id, Patient.clinic_id == actual_clinic_id))).scalars().first()
+    """Upload a report file with metadata.
+
+    Staff-only (``can_manage_lab_tests``; Doctors implicitly pass). The clinic is
+    taken from the authenticated staff member, so uploads are clinic-isolated.
+    Bytes go to the configured storage backend — never straight to ephemeral
+    container disk in production.
+    """
+    actual_clinic_id = current_user.clinic_id
+
+    patient = (await db.execute(select(Patient).filter(
+        Patient.id == patient_id, Patient.clinic_id == actual_clinic_id
+    ))).scalars().first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
@@ -79,34 +83,20 @@ async def upload_report(
     content = await file.read()
     if len(content) > MAX_SIZE:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="File too large. Max 10MB allowed.")
-    
+
     allowed_mimes = {"application/pdf", "image/jpeg", "image/png", "image/jpg"}
     if file.content_type not in allowed_mimes:
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Unsupported file type.")
-    
-    # Ensure upload directory exists
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Generate unique filename
+    # Store under a UUID key; the backend returns an opaque ref kept in file_path.
     ext = Path(file.filename or "report").suffix or ".bin"
     stored_name = f"{_uuid.uuid4().hex}{ext}"
-
-    stored_path_str = ""
-    if supabase_client:
-        try:
-            supabase_client.storage.from_("reports").upload(
-                file=content,
-                path=stored_name,
-                file_options={"content-type": file.content_type}
-            )
-            stored_path_str = supabase_client.storage.from_("reports").get_public_url(stored_name)
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Storage upload failed: {str(e)}")
-    else:
-        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-        stored_path = UPLOAD_DIR / stored_name
-        stored_path.write_bytes(content)
-        stored_path_str = str(stored_path)
+    try:
+        stored_ref = storage.save(stored_name, content, file.content_type)
+    except Exception:
+        # Never surface storage internals (paths/keys) to the caller or logs.
+        logger.error("Report storage upload failed for patient %s", patient_id)
+        raise HTTPException(status_code=500, detail="Storage upload failed")
 
     report = ReportRecord(
         clinic_id=actual_clinic_id,
@@ -114,7 +104,7 @@ async def upload_report(
         visit_id=visit_id,
         report_type=report_type,
         title=title or (file.filename or "Untitled Report"),
-        file_path=stored_path_str,
+        file_path=stored_ref,
         file_name=file.filename,
         file_size=len(content),
         mime_type=file.content_type,
@@ -152,7 +142,7 @@ async def list_reports(
     token: dict = Depends(get_current_user_token),
 ):
     """List reports with optional filters."""
-    actual_clinic_id = token.get("clinic_id")
+    actual_clinic_id = _clinic_uuid(token)
     if token.get("sub_type") == "patient":
         patient_id = token.get("sub")
     verify_patient_access(token, patient_id or token.get("sub"), actual_clinic_id)
@@ -176,7 +166,7 @@ async def get_report(
     token: dict = Depends(get_current_user_token),
 ):
     """Get a single report's metadata."""
-    actual_clinic_id = token.get("clinic_id")
+    actual_clinic_id = _clinic_uuid(token)
     report = await _ensure_report_exists(db, report_id, actual_clinic_id)
     verify_patient_access(token, report.patient_id, actual_clinic_id)
     return report
@@ -188,20 +178,41 @@ async def download_report(
     clinic_id: UUID | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token),
+    storage: StorageBackend = Depends(get_storage),
 ):
-    """Download the report file."""
-    actual_clinic_id = token.get("clinic_id")
+    """Download the report file.
+
+    Streams through the app behind the existing auth + clinic-isolation checks
+    (no public/signed URLs). Local files use ``FileResponse`` unchanged; object
+    storage is streamed so bytes never land on the container's local disk.
+    """
+    actual_clinic_id = _clinic_uuid(token)
     report = await _ensure_report_exists(db, report_id, actual_clinic_id)
     verify_patient_access(token, report.patient_id, actual_clinic_id)
-    if not report.file_path or not os.path.exists(report.file_path):
+    if not report.file_path:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Report file not found on server.",
         )
-    return FileResponse(
-        path=report.file_path,
-        filename=report.file_name or "report",
-        media_type=report.mime_type or "application/octet-stream",
+
+    filename = report.file_name or "report"
+    media_type = report.mime_type or "application/octet-stream"
+
+    local = storage.local_path(report.file_path)
+    if local is not None:
+        return FileResponse(path=local, filename=filename, media_type=media_type)
+
+    try:
+        data = storage.load(report.file_path)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Report file not found on server.",
+        )
+    return StreamingResponse(
+        iter([data]),
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
@@ -211,11 +222,20 @@ async def delete_report(
     clinic_id: UUID | None = Query(default=None),
     current_user: ClinicStaff = Depends(require_permission("can_manage_lab_tests")),
     db: AsyncSession = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
 ):
-    """Soft-delete a report (keeps file on disk)."""
+    """Soft-delete a report and best-effort remove its stored file."""
     actual_clinic_id = current_user.clinic_id
     report = await _ensure_report_exists(db, report_id, actual_clinic_id)
     report.is_deleted = True
+
+    # Best-effort: reclaim the object; a storage failure must not block the
+    # soft-delete (the row is the source of truth for access control).
+    if report.file_path:
+        try:
+            storage.delete(report.file_path)
+        except Exception:
+            logger.warning("Best-effort storage delete failed for report %s", report.id)
 
     await log_audit(
         db,
