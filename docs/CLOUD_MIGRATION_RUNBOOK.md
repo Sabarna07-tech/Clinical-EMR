@@ -10,7 +10,7 @@ Target architecture: **Supabase** (managed Postgres + object Storage + connectio
 
 | Area | Current state | Cloud-ready? |
 | --- | --- | --- |
-| Database | Async SQLAlchemy; `DATABASE_URL` auto-coerces to `asyncpg`. Already pointed at Supabase Postgres in dev. | ✅ Mostly — needs pooler + backups |
+| Database | Async SQLAlchemy; env-driven engine (`build_engine_options`): pooler-safe (no prepared statements + `NullPool`), bounded direct pool, SSL in prod, direct URL for migrations. | ✅ Connectivity done — human ops (backups/PITR/least-privilege) still pending |
 | Migrations | Alembic; `lifespan` does *not* auto-create tables (good). | ✅ — run as a deploy step |
 | File storage | Lab reports written to local disk `backend/api/uploads/reports/` (`reports.py`), mounted as a Docker volume. | ❌ **Ephemeral on PaaS — must move to object storage** |
 | Auth / OTP | Pluggable `SmsSender` (`src/sms.py`): `MockSmsSender` (dev, logs `MOCK SMS`) + `Msg91SmsSender`/`TwilioSmsSender` (real). `generate_and_store_otp` delivers via the configured sender; prod fails fast if `SMS_PROVIDER` is mock/unset. | ✅ **Done** — needs DLT sender ID + template configured before go-live |
@@ -68,11 +68,51 @@ This is the most important phase and the one most teams skip. Do it **before** r
 
 ## Phase 3 — Managed data layer (Supabase, hardened)
 
-1. **Connection pooling**: connect through Supabase's pooler (**Supavisor**, port 6543) in transaction mode for the serverless/many-instance case; keep a direct connection (port 5432) only for Alembic migrations. Async `asyncpg` + a bounded SQLAlchemy pool.
-2. **SSL enforced** on all DB connections (`sslmode=require` / asyncpg SSL context).
-3. **Backups & recovery**: enable automated daily backups + Point-In-Time Recovery. **Rehearse a restore** into a scratch project — an untested backup is not a backup.
-4. **Separate environments**: distinct Supabase projects (or at least databases) for `staging` and `production`. Never test migrations against prod first.
-5. **Least privilege**: app connects as a role scoped to the schema, not the Supabase superuser.
+### Code — connectivity ✅ Done
+
+`src/database.py` builds the async engine from the environment via a pure,
+unit-tested `build_engine_options(database_url, env)`:
+
+- **Two URLs.** The app connects via `DATABASE_URL` → point it at the Supabase
+  **pooler** (Supavisor, **6543**) in prod. Migrations use `DIRECT_DATABASE_URL`
+  → the **direct** connection (**5432**); it falls back to `DATABASE_URL` so dev
+  is unaffected. `alembic/env.py` uses the direct URL. **Never migrate through
+  the pooler.**
+- **Pooler-safe (the key footgun).** When pooled (`DB_POOLED=true`, or auto-detected
+  from `:6543`/`pooler.supabase.com`), prepared statements are disabled in both
+  asyncpg (`statement_cache_size=0`) **and** the SQLAlchemy asyncpg adapter
+  (`prepared_statement_cache_size=0`), with **`NullPool`** so Supavisor owns
+  pooling. This prevents the intermittent `prepared statement "__asyncpg_..."
+  does not exist` failures that transaction pooling otherwise causes.
+- **Direct pool.** A non-pooled Postgres connection uses a bounded pool:
+  `DB_POOL_SIZE` (5) / `DB_MAX_OVERFLOW` (10) / `DB_POOL_TIMEOUT` (30) /
+  `pool_pre_ping` / `DB_POOL_RECYCLE` (300).
+- **SSL.** On by default in production for Postgres (asyncpg SSL context via
+  `DB_SSL`); startup **fails fast** if `ENV=production` + Postgres + `DB_SSL`
+  explicitly disabled. SQLite gets **none** of these options — local dev is
+  unchanged and needs no new env vars.
+
+**Decision:** with transaction pooling, `NullPool` is the safe default (let
+Supavisor pool). Use the direct 5432 connection + a bounded SQLAlchemy pool only
+for long-lived single-instance workloads or migrations.
+
+### Human ops checklist (Supabase dashboard / infra — NOT done by code)
+
+These must be performed by a human in the Supabase console / infra and verified;
+nothing here is automated by this repo:
+
+- [ ] **Backups + PITR:** enable automated daily backups **and** Point-In-Time
+  Recovery. **Rehearse a restore** into a scratch project — an untested backup is
+  not a backup. Record RPO/RTO.
+- [ ] **Separate environments:** distinct Supabase projects (or at least
+  databases) for `staging` and `production`. Never run an unproven migration
+  against prod first.
+- [ ] **Least privilege:** create an application DB role scoped to the schema
+  (not the Supabase superuser) for `DATABASE_URL`; keep the superuser only for
+  migrations if strictly required.
+- [ ] **Record connection strings:** app → pooler (6543) as `DATABASE_URL`;
+  migrations → direct (5432) as `DIRECT_DATABASE_URL`. Store both in the platform
+  secret store, never in git.
 
 ---
 
@@ -116,7 +156,11 @@ Rollback: keep the previous image; PaaS instant-rollback + a no-op migration dow
 
 | Var | Phase | Notes |
 | --- | --- | --- |
-| `DATABASE_URL` | 3 | Supavisor pooled URL (6543) for the app; direct (5432) for Alembic. SSL required. |
+| `DATABASE_URL` | 3 | App DB URL → Supavisor **pooled** (6543) in prod. SSL enforced. |
+| `DIRECT_DATABASE_URL` | 3 | Direct (5432) URL for Alembic migrations. Falls back to `DATABASE_URL` (dev). |
+| `DB_POOLED` | 3 | `true` forces pooler-safe mode (auto-detected for `:6543`/`pooler.supabase.com`). |
+| `DB_SSL` | 3 | DB TLS. On by default in prod; `disable` rejected in prod for Postgres. |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` / `DB_POOL_TIMEOUT` / `DB_POOL_RECYCLE` | 3 | Bounded pool sizing for a **direct** Postgres connection (defaults 5/10/30/300). |
 | `JWT_SECRET` | 0 | Strong 32-byte secret in the platform store. Fix the `JWT_SECRET_KEY` mismatch in compose. |
 | `ENV` | 1 | `production` disables mock OTP + `123456`. |
 | `CORS_ORIGINS` | 1 | Explicit comma-separated allowlist. |

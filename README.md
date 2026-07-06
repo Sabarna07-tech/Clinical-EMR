@@ -89,7 +89,11 @@ uvicorn src.main:app --reload --port 8000
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | yes in production (dev defaults to SQLite) | `postgresql://…` or `sqlite:///./clinic_emr.db` — async driver added automatically |
+| `DATABASE_URL` | yes in production (dev defaults to SQLite) | App DB URL. `postgresql://…` or `sqlite:///./clinic_emr.db` — async driver added automatically. In prod point this at the Supabase **pooler** (6543). |
+| `DIRECT_DATABASE_URL` | no (falls back to `DATABASE_URL`) | Direct (5432) URL used **only for migrations** (`alembic upgrade head`). Never the pooler. |
+| `DB_POOLED` | no (auto-detected for `:6543`/`pooler.supabase.com`) | `true` to treat the DB as the Supabase transaction pooler: disables prepared statements (asyncpg + SQLAlchemy) and uses `NullPool`. |
+| `DB_SSL` | no (default: **on** in production for Postgres) | `false`/`disable` to turn off TLS (rejected in prod for Postgres). SQLite ignores it. |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` / `DB_POOL_TIMEOUT` / `DB_POOL_RECYCLE` | no (defaults `5` / `10` / `30` / `300`) | Bounded pool sizing for a **direct** Postgres connection (ignored when pooled or SQLite). |
 | `JWT_SECRET` | required in production | Token signing key (`openssl rand -hex 32`) |
 | `CORS_ORIGINS` | required in production | Comma-separated browser origin allowlist (e.g. `https://app.example.com`). Dev defaults to `http://localhost:8000,http://127.0.0.1:8000` |
 | `STORAGE_BACKEND` | no (default `local`) | Report file storage: `local` (dev, on-disk under `uploads/reports/`) or `supabase`/`s3` (object storage) |
@@ -106,7 +110,7 @@ uvicorn src.main:app --reload --port 8000
 | `STRIPE_CURRENCY` | no (default `inr`) | PaymentIntent currency |
 | `RATE_LIMIT_DEFAULT` | no (default `1000/minute`) | Global slowapi rate limit |
 | `WEB_CONCURRENCY` | no (default `1`) | Uvicorn worker count in the container. Keep at `1` until the in-memory WS rooms + rate limiter move to Redis (Phase 2/5) |
-| `ENV` | no (`production` in prod) | `production` disables mock-OTP logging + the `123456` fallback, and makes `JWT_SECRET`, `DATABASE_URL`, `CORS_ORIGINS`, a real `SMS_PROVIDER` + its keys (plus `STORAGE_BUCKET`/`SUPABASE_*` when object storage is on) required (fail-fast at startup) |
+| `ENV` | no (`production` in prod) | `production` disables mock-OTP logging + the `123456` fallback, enables DB SSL by default, and makes `JWT_SECRET`, `DATABASE_URL`, `CORS_ORIGINS`, a real `SMS_PROVIDER` + its keys (plus `STORAGE_BUCKET`/`SUPABASE_*` when object storage is on) required, and refuses a Postgres DB with `DB_SSL` disabled (fail-fast at startup) |
 
 > **India DLT note:** MSG91 (and any Indian SMS route) requires a **DLT-registered sender ID** and an **approved template** whose variable carries the OTP. Register these on the DLT portal before enabling `SMS_PROVIDER=msg91`; unregistered sends are rejected by the carrier.
 
@@ -188,7 +192,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 129 tests)
+### Backend (pytest — 141 tests)
 
 ```bash
 cd backend/api
@@ -213,7 +217,8 @@ Test files:
 | `tests/test_ambulance_api.py` | Fleet CRUD, booking, fare estimate, assignment, lifecycle state machine, ownership/tenant isolation, tracking, notifications/audit (28 tests) |
 | `tests/test_ambulance_models.py` | Ambulance models/defaults/constraints, schemas, WebSocket tracking relay (11 tests) |
 | `tests/test_cors.py` | CORS allowlist: listed origins get `Access-Control-Allow-Origin`, unlisted ones don't (3 tests) |
-| `tests/test_config_validation.py` | Fail-fast production config: `DATABASE_URL` / `CORS_ORIGINS` / object-storage vars / real SMS provider (10 tests) |
+| `tests/test_config_validation.py` | Fail-fast production config: `DATABASE_URL` / `CORS_ORIGINS` / object-storage vars / real SMS provider / DB SSL (12 tests) |
+| `tests/test_database_config.py` | Engine options: SQLite untouched, Postgres bounded pool, Supavisor pooled disables prepared statements, SSL in prod, migration URL selection (10 tests) |
 | `tests/test_reports_storage.py` | Pluggable report storage: LocalStorage + DispatchStorage units, upload/download/delete round-trips (local + injected object backend), clinic isolation, legacy bare-path back-compat (6 tests) |
 | `tests/test_sms.py` | Pluggable OTP delivery: provider selection, mock logging (masked, prod-suppressed), sender wiring in `generate_and_store_otp`, generic send-failure (no leak) (7 tests) |
 | `tests/test_hospital_models.py` / `test_schemas.py` | Models and Pydantic schemas |
@@ -247,7 +252,7 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 
 | Target | Result |
 | --- | --- |
-| `backend/api` pytest | 129/129 pass |
+| `backend/api` pytest | 141/141 pass |
 | `alembic upgrade head` | succeeds (async) |
 | doctor_app analyze / test | clean / 171 pass |
 | patient_app analyze / test | clean / 19 pass |
