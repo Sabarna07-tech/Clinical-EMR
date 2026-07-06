@@ -125,6 +125,11 @@ def _as_staff_response(staff: ClinicStaff, access_token: str | None = None, refr
     )
 
 
+# Identical response for every login OTP request, registered or not, so the
+# endpoint can't be used to enumerate which phone numbers have staff accounts.
+GENERIC_OTP_RESPONSE = "If this number is registered, an OTP has been sent."
+
+
 @router.post("/request-otp")
 @limiter.limit("10/minute")
 async def request_otp(request: Request, req: RequestOtpRequest, db: AsyncSession = Depends(get_db), sender: SmsSender = Depends(get_sms_sender)):
@@ -135,12 +140,13 @@ async def request_otp(request: Request, req: RequestOtpRequest, db: AsyncSession
 
     staff_member = (await db.execute(query)).scalars().first()
     if not staff_member:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Phone number not registered. Please register your clinic first.",
-        )
+        # Anti-enumeration: unknown numbers get the same response as known ones,
+        # with no OTP generated and no SMS sent. (Same generic stance already
+        # used for send failures.) A timing side-channel remains — real accounts
+        # incur SMS latency — which is an accepted tradeoff for now.
+        return {"message": GENERIC_OTP_RESPONSE}
     otp = await generate_and_store_otp(req.phone.strip(), "login", db, sender)
-    return {"message": "OTP sent"} | ({"dev_otp": otp} if os.getenv("DEBUG_OTP_MODE") == "True" else {})
+    return {"message": GENERIC_OTP_RESPONSE} | ({"dev_otp": otp} if os.getenv("DEBUG_OTP_MODE") == "True" else {})
 
 
 @router.post("/verify-otp", response_model=StaffResponse)
