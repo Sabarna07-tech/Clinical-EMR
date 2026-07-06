@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
 from ..models import Clinic, ClinicStaff, Patient
+from ..sms import SmsSender, get_sms_sender, mask_phone as _mask_phone
 from ..schemas import (
     DoctorRegisterRequest,
     PatientLoginRequest,
@@ -33,20 +34,16 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 DEFAULT_TEST_CLINIC_NAME = "PulseDesk Default Test Clinic"
 
-def _mask_phone(phone: str | None) -> str:
-    """Redact a phone number for logs, keeping only the last 2 digits."""
-    if not phone:
-        return "<none>"
-    return "*" * max(len(phone) - 2, 0) + phone[-2:]
 
-
-async def generate_and_store_otp(phone: str, purpose: str, db: AsyncSession) -> str:
+async def generate_and_store_otp(
+    phone: str, purpose: str, db: AsyncSession, sender: SmsSender
+) -> str:
     otp = "".join([str(secrets.randbelow(10)) for _ in range(6)])
     if os.getenv("ENV") != "production" and not os.getenv("DEBUG_OTP_MODE"):
         otp = "123456" # deterministic fallback in tests unless explicitly overriding
-        
+
     otp_hash = pwd_context.hash(otp)
-    
+
     session = (await db.execute(select(OtpChallenge).filter(OtpChallenge.phone == phone, OtpChallenge.purpose == purpose, OtpChallenge.consumed_at.is_(None)))).scalars().first()
     if session:
         if session.attempts >= 5:
@@ -63,8 +60,18 @@ async def generate_and_store_otp(phone: str, purpose: str, db: AsyncSession) -> 
         )
         db.add(session)
     await db.commit()
-    if os.getenv("ENV") != "production":
-        logger.info(f"MOCK SMS: OTP for {_mask_phone(phone)} is {otp}")
+
+    # Deliver via the configured backend. Mock logs; real providers send. A
+    # failure surfaces one generic error for every phone (no enumeration signal)
+    # and never leaks the OTP or provider internals.
+    try:
+        await sender.send_otp(phone, otp)
+    except Exception:
+        logger.error("OTP delivery failed for %s", _mask_phone(phone))
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not send OTP, please try again.",
+        )
     return otp
 
 async def verify_and_clear_otp(phone: str, purpose: str, otp: str, db: AsyncSession):
@@ -117,7 +124,7 @@ def _as_staff_response(staff: ClinicStaff, access_token: str | None = None, refr
 
 @router.post("/request-otp")
 @limiter.limit("10/minute")
-async def request_otp(request: Request, req: RequestOtpRequest, db: AsyncSession = Depends(get_db)):
+async def request_otp(request: Request, req: RequestOtpRequest, db: AsyncSession = Depends(get_db), sender: SmsSender = Depends(get_sms_sender)):
     logger.info("request_otp called — phone=%s, clinic_id=%s", _mask_phone(req.phone), req.clinic_id)
     query = select(ClinicStaff).filter(ClinicStaff.phone == req.phone.strip())
     if req.clinic_id:
@@ -129,7 +136,7 @@ async def request_otp(request: Request, req: RequestOtpRequest, db: AsyncSession
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Phone number not registered. Please register your clinic first.",
         )
-    otp = await generate_and_store_otp(req.phone.strip(), "login", db)
+    otp = await generate_and_store_otp(req.phone.strip(), "login", db, sender)
     return {"message": "OTP sent"} | ({"dev_otp": otp} if os.getenv("DEBUG_OTP_MODE") == "True" else {})
 
 
@@ -186,7 +193,7 @@ async def _get_or_create_default_test_clinic(db: AsyncSession) -> Clinic:
 
 @router.post("/patient/request-otp")
 @limiter.limit("10/minute")
-async def patient_request_otp(request: Request, req: RequestOtpRequest, db: AsyncSession = Depends(get_db)):
+async def patient_request_otp(request: Request, req: RequestOtpRequest, db: AsyncSession = Depends(get_db), sender: SmsSender = Depends(get_sms_sender)):
     normalized_phone = req.phone.strip()
     query = select(Patient).filter(Patient.phone == normalized_phone)
     if req.clinic_id:
@@ -200,7 +207,7 @@ async def patient_request_otp(request: Request, req: RequestOtpRequest, db: Asyn
             "registration_required": True,
         }
 
-    otp = await generate_and_store_otp(normalized_phone, "login", db)
+    otp = await generate_and_store_otp(normalized_phone, "login", db, sender)
     resp = {
         "message": "OTP sent",
         "registration_required": False,
@@ -213,7 +220,7 @@ async def patient_request_otp(request: Request, req: RequestOtpRequest, db: Asyn
 
 @router.post("/patient/register")
 @limiter.limit("10/minute")
-async def patient_register(request: Request, req: PatientRegisterRequest, db: AsyncSession = Depends(get_db)):
+async def patient_register(request: Request, req: PatientRegisterRequest, db: AsyncSession = Depends(get_db), sender: SmsSender = Depends(get_sms_sender)):
     normalized_phone = req.phone.strip()
     clinic = (await db.execute(select(Clinic).filter(Clinic.id == req.clinic_id))).scalars().first()
     if not clinic:
@@ -240,7 +247,7 @@ async def patient_register(request: Request, req: PatientRegisterRequest, db: As
     await db.commit()
     await db.refresh(patient)
 
-    otp = await generate_and_store_otp(normalized_phone, "login", db)
+    otp = await generate_and_store_otp(normalized_phone, "login", db, sender)
     resp = {
         "message": "Registration successful. OTP sent for verification.",
         "registration_required": False,
