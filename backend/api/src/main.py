@@ -9,6 +9,7 @@ Run locally:
 Swagger UI: http://localhost:8000/docs
 OpenAPI spec: http://localhost:8000/openapi.json
 """
+from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 import logging
@@ -36,6 +37,30 @@ from .routers import clinical_safety, audit_log, diagnoses
 from .routers import telehealth
 from .routers import ambulance
 from .routers import admin as admin_routers
+
+
+def validate_production_config(env: Mapping[str, str]) -> None:
+    """Fail fast at startup when required production config is missing.
+
+    ``JWT_SECRET`` is already enforced in ``security.py`` at import time. In
+    production we additionally require an explicit ``DATABASE_URL`` and CORS
+    allowlist so the app never silently falls back to the SQLite dev database
+    (see ``database.py``) or the dev CORS origins. Dev defaults are untouched.
+    """
+    if env.get("ENV") != "production":
+        return
+    missing = [name for name in ("DATABASE_URL", "CORS_ORIGINS") if not env.get(name)]
+    if missing:
+        raise RuntimeError(
+            "Missing required production environment variable(s): "
+            + ", ".join(missing)
+            + " (ENV=production). Set them in the platform secret store — see "
+            "docs/CLOUD_MIGRATION_RUNBOOK.md."
+        )
+
+
+# .env is already loaded (via the database import above); enforce prod config now.
+validate_production_config(os.environ)
 
 
 logger = logging.getLogger()
