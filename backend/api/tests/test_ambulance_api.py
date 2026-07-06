@@ -536,3 +536,49 @@ def test_notifications_and_audit_written():
         db.close()
     assert len(notifs) >= 3  # requested + assigned + ... + completed
     assert len(audits) >= 2  # assign + status updates
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 9. Live-tracking WebSocket — authentication & authorization
+# ═══════════════════════════════════════════════════════════════════════════
+
+def _raw_token(headers: dict) -> str:
+    return headers["Authorization"].split(" ", 1)[1]
+
+
+def test_track_ws_owner_can_connect():
+    """The patient who owns the request can open the tracking socket."""
+    r = _make_request(patient_token("patient_a_id"))
+    assert r.status_code == 201, r.text
+    req_id = r.json()["id"]
+    tok = _raw_token(patient_token("patient_a_id"))
+    with client.websocket_connect(f"/v1/ambulance/track/{req_id}/ws?token={tok}") as ws:
+        ws.close()
+
+
+def test_track_ws_rejects_missing_token():
+    r = _make_request(patient_token("patient_a_id"))
+    req_id = r.json()["id"]
+    with pytest.raises(Exception):
+        with client.websocket_connect(f"/v1/ambulance/track/{req_id}/ws") as ws:
+            ws.receive_text()
+
+
+def test_track_ws_rejects_other_patient_same_clinic():
+    """A different patient in the same clinic must not track someone else's trip."""
+    r = _make_request(patient_token("patient_a_id"))
+    req_id = r.json()["id"]
+    tok_b = _raw_token(patient_token("patient_b_id"))
+    with pytest.raises(Exception):
+        with client.websocket_connect(f"/v1/ambulance/track/{req_id}/ws?token={tok_b}") as ws:
+            ws.receive_text()
+
+
+def test_track_ws_rejects_cross_clinic_staff():
+    """Staff from another clinic cannot subscribe to this clinic's request."""
+    r = _make_request(patient_token("patient_a_id"))
+    req_id = r.json()["id"]
+    tok_other = _raw_token(admin_token(clinic_key="clinic2_id", staff_key="admin2_id"))
+    with pytest.raises(Exception):
+        with client.websocket_connect(f"/v1/ambulance/track/{req_id}/ws?token={tok_other}") as ws:
+            ws.receive_text()

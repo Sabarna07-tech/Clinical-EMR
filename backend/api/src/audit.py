@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
-def log_audit(
+async def log_audit(
     db: AsyncSession,
     *,
     staff_id: uuid.UUID,
@@ -23,6 +23,12 @@ def log_audit(
     details: dict[str, Any] | None = None,
 ) -> None:
     """Write a single audit-log row.
+
+    Declared ``async`` so callers can uniformly ``await log_audit(...)`` (the
+    convention used across every router). The 19 existing ``await log_audit``
+    call sites require this; previously the function was a plain ``def`` and
+    awaiting its ``None`` return would have raised ``TypeError`` on any code
+    path that reached it.
 
     Import the model lazily to avoid circular-import issues at module level.
     """

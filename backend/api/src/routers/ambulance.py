@@ -335,7 +335,7 @@ async def create_request(
     _notify(db, patient_id, "Ambulance requested",
             f"Your {payload.vehicle_type} ambulance request has been received.")
     if user_type == "staff":
-        log_audit(
+        await log_audit(
             db, staff_id=UUID(user_id), clinic_id=clinic_id,
             action="create_ambulance_request", entity_type="ambulance_request",
             entity_id=req.id, details={"vehicle_type": payload.vehicle_type},
@@ -436,7 +436,7 @@ async def assign_ambulance(
 
     _notify(db, req.patient_id, "Ambulance assigned",
             f"Ambulance {ambulance.registration_number} ({ambulance.vehicle_type}) has been assigned to you.")
-    log_audit(
+    await log_audit(
         db, staff_id=staff.id, clinic_id=req.clinic_id,
         action="assign_ambulance", entity_type="ambulance_request",
         entity_id=req.id, details={"ambulance_id": str(ambulance.id)},
@@ -530,7 +530,7 @@ async def update_request_status(
     else:
         _notify(db, req.patient_id, "Ambulance update", f"Trip status: {target.replace('_', ' ')}")
 
-    log_audit(
+    await log_audit(
         db, staff_id=staff.id, clinic_id=req.clinic_id,
         action="update_ambulance_status", entity_type="ambulance_request",
         entity_id=req.id, details={"to_status": target},
@@ -572,7 +572,7 @@ async def cancel_request(
 
     _notify(db, req.patient_id, "Ambulance request cancelled", f"Reason: {payload.reason}")
     if user_type == "staff":
-        log_audit(
+        await log_audit(
             db, staff_id=UUID(user_id), clinic_id=req.clinic_id,
             action="cancel_ambulance_request", entity_type="ambulance_request",
             entity_id=req.id, details={"reason": payload.reason},
@@ -724,16 +724,40 @@ tracking_hub = _TrackingHub()
 
 
 @router.websocket("/track/{request_id}/ws")
-async def track_websocket(websocket: WebSocket, request_id: UUID):
-    """Live tracking relay. Authenticate via `?token=<JWT>` query param."""
+async def track_websocket(
+    websocket: WebSocket,
+    request_id: UUID,
+    db: AsyncSession = Depends(get_db),
+):
+    """Live tracking relay — authenticated and authorized, receive-only.
+
+    Authenticate via the ``?token=<JWT>`` query param. The caller must belong
+    to the request's clinic, and a patient may only track their **own** request.
+    Clients do not push into the room: location updates are broadcast
+    server-side from ``POST /ambulances/{id}/location``, so there is no
+    cross-tenant location leak and no message-spoofing vector.
+    """
     token_value = websocket.query_params.get("token")
     if not token_value:
-        await websocket.close(code=4401)
+        await websocket.close(code=4401)  # unauthenticated
         return
     try:
-        payload = await decode_access_token(token_value)
+        payload = await decode_access_token(token_value, db)
     except HTTPException:
         await websocket.close(code=4401)
+        return
+
+    # Authorize against the specific request: clinic isolation + patient ownership.
+    req = (
+        (await db.execute(select(AmbulanceRequest).filter(
+            AmbulanceRequest.id == request_id
+        ))).scalars().first()
+    )
+    if not req or str(req.clinic_id) != str(payload.get("clinic_id")):
+        await websocket.close(code=4404)  # not found / wrong tenant
+        return
+    if payload.get("sub_type") == "patient" and str(req.patient_id) != str(payload.get("sub")):
+        await websocket.close(code=4403)  # forbidden
         return
 
     room = str(request_id)
@@ -741,12 +765,9 @@ async def track_websocket(websocket: WebSocket, request_id: UUID):
     tracking_hub.join(room, websocket)
     try:
         while True:
-            # Subscribers may also push messages (e.g. a dispatcher console
-            # relaying location) — rebroadcast them to the room.
-            message = await websocket.receive_json()
-            if isinstance(message, dict):
-                message["from"] = f"{payload.get('sub_type')}:{payload.get('sub')}"
-                await tracking_hub.broadcast(room, message)
+            # Read only to detect disconnect; inbound client messages are
+            # ignored (read-only channel — never rebroadcast).
+            await websocket.receive_text()
     except WebSocketDisconnect:
         pass
     finally:

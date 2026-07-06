@@ -1,0 +1,28 @@
+# Normalize line endings across platforms.
+# Prevents the CRLF/LF churn that made whole-file diffs and broke parsing on
+# Linux (cloud/CI) containers. Text files are stored with LF in the repo.
+* text=auto eol=lf
+
+# Explicit LF for code/config that MUST be LF at runtime on Linux hosts.
+*.py    text eol=lf
+*.dart  text eol=lf
+*.sh    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.json  text eol=lf
+*.toml  text eol=lf
+*.md    text eol=lf
+Dockerfile text eol=lf
+*.env.example text eol=lf
+
+# Binary assets — never touch.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+*.ttf   binary
+*.otf   binary
+*.woff  binary
+*.woff2 binary

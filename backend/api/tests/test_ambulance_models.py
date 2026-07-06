@@ -202,7 +202,20 @@ def _build_ws_env():
     s.flush()
     patient = Patient(clinic_id=clinic.id, phone="ws-p", name="WS Patient")
     s.add(patient)
+    s.flush()
+    # A real request the patient owns — the hardened WS authorizes against it
+    # (clinic isolation + patient ownership), so tracking needs a persisted row.
+    req = AmbulanceRequest(
+        clinic_id=clinic.id,
+        patient_id=patient.id,
+        requested_by_type="patient",
+        requested_by_id=patient.id,
+        pickup_address="WS pickup",
+        contact_phone="ws-phone",
+    )
+    s.add(req)
     s.commit()
+    req_id = str(req.id)
     token = create_access_token(
         {"sub": str(patient.id), "sub_type": "patient", "clinic_id": str(clinic.id)},
         expires_delta=timedelta(minutes=15),
@@ -216,13 +229,12 @@ def _build_ws_env():
         if os.path.exists(db_path):
             os.remove(db_path)
 
-    return TestClient(app), token, cleanup
+    return TestClient(app), token, req_id, cleanup
 
 
 def test_ws_track_rejects_missing_token():
-    client, token, cleanup = _build_ws_env()
+    client, token, req_id, cleanup = _build_ws_env()
     try:
-        req_id = uuid4()
         with pytest.raises(Exception):
             with client.websocket_connect(f"/v1/ambulance/track/{req_id}/ws"):
                 pass
@@ -231,13 +243,27 @@ def test_ws_track_rejects_missing_token():
 
 
 def test_ws_track_authenticates_and_relays():
-    client, token, cleanup = _build_ws_env()
+    """Owner connects to their real request and receives server-side broadcasts.
+
+    The channel is receive-only: clients never push messages into the room
+    (location updates are broadcast from the server via ``tracking_hub``), so
+    this drives the retained relay path rather than the removed client-echo.
+    """
+    from src.routers.ambulance import tracking_hub
+
+    client, token, req_id, cleanup = _build_ws_env()
     try:
-        req_id = uuid4()
         with client.websocket_connect(f"/v1/ambulance/track/{req_id}/ws?token={token}") as ws:
-            ws.send_json({"type": "ping", "lat": 22.5, "lng": 88.4})
+            # Emit a server-side broadcast on the app's event loop, exactly as
+            # the location-update endpoint does, and confirm the socket relays it.
+            ws.portal.call(
+                tracking_hub.broadcast,
+                req_id,
+                {"type": "location", "lat": 22.5, "lng": 88.4, "status": "en_route_to_pickup"},
+            )
             msg = ws.receive_json()
-            assert msg["type"] == "ping"
-            assert msg["from"].startswith("patient:")
+            assert msg["type"] == "location"
+            assert msg["lat"] == 22.5
+            assert msg["status"] == "en_route_to_pickup"
     finally:
         cleanup()

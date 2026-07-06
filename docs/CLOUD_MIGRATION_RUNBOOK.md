@@ -1,0 +1,138 @@
+# PulseDesk — Cloud Migration Runbook (Supabase + Container PaaS)
+
+A phased, low-risk path to run PulseDesk in the cloud **without downtime or data loss**. The strategy is deliberately incremental: each phase is independently shippable, reversible, and gated by tests. Nothing here is a big-bang cutover.
+
+Target architecture: **Supabase** (managed Postgres + object Storage + connection pooler) with the FastAPI backend deployed as a **container on a PaaS** (Fly.io, Render, or Railway). The three Flutter apps simply repoint `API_BASE_URL` at the cloud HTTPS URL.
+
+---
+
+## 0. Where we are today (honest assessment)
+
+| Area | Current state | Cloud-ready? |
+| --- | --- | --- |
+| Database | Async SQLAlchemy; `DATABASE_URL` auto-coerces to `asyncpg`. Already pointed at Supabase Postgres in dev. | ✅ Mostly — needs pooler + backups |
+| Migrations | Alembic; `lifespan` does *not* auto-create tables (good). | ✅ — run as a deploy step |
+| File storage | Lab reports written to local disk `backend/api/uploads/reports/` (`reports.py`), mounted as a Docker volume. | ❌ **Ephemeral on PaaS — must move to object storage** |
+| Auth / OTP | OTP is **mock** (`MOCK SMS` log + `123456` fallback); real path disabled when `ENV=production`. | ❌ **Needs a real SMS provider before prod** |
+| Realtime | Telehealth signaling + ambulance `tracking_hub` keep state **in process memory**. | ⚠️ Works single-instance; breaks on 2+ instances |
+| Rate limiting | slowapi with **in-memory** store. | ⚠️ Works single-instance; per-instance limits otherwise |
+| CORS | `allow_origins=["*"]` **with** `allow_credentials=True`. | ❌ Invalid + insecure for prod — lock down |
+| Secrets | `.env` (gitignored). `JWT_SECRET` enforced in prod. `docker-compose.yml` sets `JWT_SECRET_KEY` but code reads `JWT_SECRET` (**name mismatch**). | ❌ Fix env names; use platform secret store |
+| Health checks | `/health` and `/ready` (DB ping) already exist. | ✅ — wire to the load balancer |
+| Observability | Sentry (optional) + JSON logs + correlation IDs + PHI access logging. | ✅ Good foundation |
+| Containers | `backend/api/Dockerfile` + `docker-compose.yml` exist. | ✅ — harden for prod |
+
+**Golden rule for "no flaw":** never let a phase depend on state that lives only in one container's memory or local disk. The three things that bite when you scale — local file uploads, in-memory WebSocket rooms, and in-memory rate limiting — are all called out below.
+
+---
+
+## Phase 0 — Pre-flight: stop the bleeding (do before any deploy)
+
+These are prerequisites, not cloud work. Ship them to your current setup first.
+
+1. **Rotate the leaked secrets.** The Supabase Postgres password and Gemini API key were pasted into `backend/api/.env.example` in the working tree. The file has been reverted to placeholders (secrets never entered git history), but the credentials were exposed on disk — **rotate both now**: reset the Supabase database password and regenerate the Gemini key. Move real values only into `.env` (gitignored) / the platform secret store.
+2. **Apply the three code fixes** (done in this pass — verify with your local suite):
+   - Ambulance tracking WebSocket now authorizes by clinic + patient ownership and is receive-only (was: any valid JWT could subscribe to any trip and spoof messages).
+   - `log_audit` is now `async` and awaited consistently (was: a sync `def` with 19 `await` call sites that would `TypeError` if hit).
+   - `.env.example` restored to placeholders.
+3. **Add secret scanning to CI** (`gitleaks` or `trufflehog`) so this can't recur.
+4. **Normalize line endings** — a `.gitattributes` (added) pins LF. Run `git add --renormalize .` once so Linux containers never see stray CRLF/CR.
+5. **Fix the `JWT_SECRET` env-name mismatch** in `docker-compose.yml` (it sets `JWT_SECRET_KEY`; the code reads `JWT_SECRET`). A random per-boot key silently invalidates every token on restart.
+6. **Verify green:** `DATABASE_URL="sqlite+aiosqlite:///./test.db" pytest` (99 + the 4 new WebSocket auth tests), `flutter analyze` across apps/packages.
+
+---
+
+## Phase 1 — Make it 12-factor & container-clean (no new infra)
+
+1. **Production Dockerfile**: multi-stage, non-root user, pinned base (`python:3.12-slim`), `uvicorn` workers behind the platform's proxy. Do **not** bake secrets; read all config from env. Copy only what's needed; run `alembic upgrade head` as a *release command*, not in `lifespan`.
+2. **Lock down CORS**: replace `allow_origins=["*"]` with an env-driven allowlist (`CORS_ORIGINS`) and keep `allow_credentials=True` only against that explicit list (browsers reject `*` + credentials anyway).
+3. **Config audit**: one canonical env var per concern; document them (table below). Enforce `ENV=production`, a strong `JWT_SECRET`, and fail fast if required vars are missing.
+4. **Health checks**: point the platform's liveness probe at `/health` and readiness at `/ready`.
+
+Deliverable: the same app, containerized, running locally via `docker compose up` with prod-shaped config. No behavior change.
+
+---
+
+## Phase 2 — Externalize state (the "no flaw at scale" phase)
+
+This is the most important phase and the one most teams skip. Do it **before** running more than one instance.
+
+1. **Lab reports → object storage.** Abstract file writes in `reports.py` behind a small `StorageBackend` interface with two implementations: `LocalStorage` (dev) and `SupabaseStorage`/S3 (prod). Store the object key/URL in the `reports` table (already has `file_path`/`file_name`); serve via signed URLs. Migrate any existing files. *Until this is done, every redeploy deletes uploaded reports.*
+2. **Introduce managed Redis** (Upstash, Supabase's partner, or the PaaS add-on) for:
+   - **Rate limiting** — point slowapi at Redis (`storage_uri`) so limits are global, not per-instance.
+   - **WebSocket fan-out** (Phase 5) — reserve it now.
+   - Optionally OTP challenge / session caching.
+3. **Background work**: move SMS/notification sends off the request path into a queue/worker (RQ, Celery, or the platform's cron/worker) so a slow provider can't stall API requests.
+
+---
+
+## Phase 3 — Managed data layer (Supabase, hardened)
+
+1. **Connection pooling**: connect through Supabase's pooler (**Supavisor**, port 6543) in transaction mode for the serverless/many-instance case; keep a direct connection (port 5432) only for Alembic migrations. Async `asyncpg` + a bounded SQLAlchemy pool.
+2. **SSL enforced** on all DB connections (`sslmode=require` / asyncpg SSL context).
+3. **Backups & recovery**: enable automated daily backups + Point-In-Time Recovery. **Rehearse a restore** into a scratch project — an untested backup is not a backup.
+4. **Separate environments**: distinct Supabase projects (or at least databases) for `staging` and `production`. Never test migrations against prod first.
+5. **Least privilege**: app connects as a role scoped to the schema, not the Supabase superuser.
+
+---
+
+## Phase 4 — Deploy the backend, single instance (lowest ops)
+
+Start with **one instance** to sidestep the in-memory realtime/rate-limit issue while everything else stabilizes.
+
+1. **Pick the PaaS** (all support Docker + WebSockets):
+   - **Fly.io** — native, persistent WebSockets, regions close to India (e.g. `bom`/Mumbai), simple secrets. Great default here.
+   - **Render** — easiest UX, managed WebSockets, built-in health checks and preview envs.
+   - **Railway** — fastest to stand up; good for staging.
+2. **Wire secrets** via the platform store: `DATABASE_URL` (Supavisor URL), `JWT_SECRET`, `GEMINI_API_KEY`, `STRIPE_*`, `SMS_*`, `CORS_ORIGINS`, `ENV=production`, `SENTRY_DSN`.
+3. **Real SMS/OTP provider** (hard blocker — prod disables the `123456` fallback): integrate an Indian-friendly gateway (MSG91, Gupshup, or Twilio) behind the existing OTP-send seam in `auth.py`. Keep the mock for `ENV!=production`.
+4. **Migrations as a gated release step**: `alembic upgrade head` runs on deploy, before traffic shifts, against the direct (5432) connection.
+5. **Point the apps**: set each Flutter app's `.env` `API_BASE_URL` to the HTTPS cloud URL. Rebuild.
+6. **Smoke test in staging** end-to-end: OTP login → book ambulance → assign → advance lifecycle → invoice → Stripe test pay → live tracking (WS). Then promote to prod.
+
+Rollback: keep the previous image; PaaS instant-rollback + a no-op migration downgrade path.
+
+---
+
+## Phase 5 — Scale-out hardening (only when you need >1 instance)
+
+1. **WebSockets across instances**: replace the in-memory `tracking_hub` and telehealth signaling hub with **Redis pub/sub** fan-out (publish location/status to a channel; each instance relays to its local sockets), *or* offload realtime to **Supabase Realtime**/Ably/Pusher. This is the prerequisite for horizontal scale — a subscriber on instance A must receive a ping that lands on instance B.
+2. **Rate limiting on Redis** (from Phase 2) so limits are global.
+3. **Enable autoscaling** / 2+ instances behind the load balancer with `/ready` gating and rolling deploys. Add sticky sessions only if a component still needs affinity.
+4. **CDN** in front of object-store report downloads.
+
+---
+
+## Phase 6 — Production operations & PHI compliance
+
+- **Observability**: Sentry (already wired) + centralized logs (platform or Grafana/Loki) + uptime checks on `/health` + DB metrics + alerts on error rate, latency, and pool saturation. Keep phone-number masking (already present) — no PHI in logs.
+- **CI/CD**: GitHub Actions (the repo already has `flutter.yml` + `backend.yml`) → build image → run pytest + `pip-audit` → deploy to **staging** → manual promote to **prod**; migrations as a gated job with a documented rollback trigger (see the `deploy-checklist` skill).
+- **Security**: secret rotation schedule, TLS everywhere, least-privilege DB role, encrypted backups, dependency scanning, and a pass on the `security-review` skill before go-live.
+- **DR**: PITR + periodic restore drills; define RPO/RTO. For PHI, confirm data residency (Supabase region) and retention/deletion policies — the `retention_policies` / `deletion_requests` models already exist to back this.
+
+---
+
+## Environment variables (single source of truth)
+
+| Var | Phase | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | 3 | Supavisor pooled URL (6543) for the app; direct (5432) for Alembic. SSL required. |
+| `JWT_SECRET` | 0 | Strong 32-byte secret in the platform store. Fix the `JWT_SECRET_KEY` mismatch in compose. |
+| `ENV` | 1 | `production` disables mock OTP + `123456`. |
+| `CORS_ORIGINS` | 1 | Explicit comma-separated allowlist. |
+| `REDIS_URL` | 2 | Rate limiting now; WS fan-out in Phase 5. |
+| `STORAGE_BACKEND` / bucket creds | 2 | `supabase`/`s3` in prod, `local` in dev. |
+| `SMS_PROVIDER` + keys | 4 | MSG91 / Gupshup / Twilio. Required for prod login. |
+| `GEMINI_API_KEY`, `STRIPE_*`, `SENTRY_DSN` | 4 | Rotate the leaked Gemini key first. |
+
+---
+
+## Do-this-first checklist (the first PR)
+
+- [ ] Rotate Supabase password + Gemini key; confirm `.env.example` has only placeholders.
+- [ ] Run `git add --renormalize .` (with the new `.gitattributes`) and verify the suite stays green.
+- [ ] Fix `JWT_SECRET` name in `docker-compose.yml`; lock down CORS via `CORS_ORIGINS`.
+- [ ] Add `gitleaks` to CI.
+- [ ] Confirm the three code fixes pass locally: `pytest` (incl. the 4 new WS auth tests) + `flutter analyze`.
+
+Once these are green, Phase 1 (production Dockerfile) is the natural next step.
