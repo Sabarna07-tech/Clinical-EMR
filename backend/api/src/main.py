@@ -40,16 +40,20 @@ from .routers import admin as admin_routers
 
 
 def validate_production_config(env: Mapping[str, str]) -> None:
-    """Fail fast at startup when required production config is missing.
+    """Fail fast at startup when production config is missing or unsafe.
 
     ``JWT_SECRET`` is already enforced in ``security.py`` at import time. In
     production we additionally require an explicit ``DATABASE_URL`` and CORS
-    allowlist so the app never silently falls back to the SQLite dev database
-    (see ``database.py``) or the dev CORS origins. Dev defaults are untouched.
+    allowlist (never the SQLite dev DB / dev origins), object-storage credentials
+    when object storage is on, and a **real** SMS provider — the mock sender only
+    logs, so shipping it would silently break OTP login. Dev defaults are untouched.
     """
     if env.get("ENV") != "production":
         return
+
+    problems: list[str] = []
     missing = [name for name in ("DATABASE_URL", "CORS_ORIGINS") if not env.get(name)]
+
     # Object storage (STORAGE_BACKEND != local) needs its bucket + credentials;
     # local dev needs none of these.
     if env.get("STORAGE_BACKEND", "local").lower() != "local":
@@ -58,11 +62,33 @@ def validate_production_config(env: Mapping[str, str]) -> None:
             for name in ("STORAGE_BUCKET", "SUPABASE_URL", "SUPABASE_KEY")
             if not env.get(name)
         ]
+
+    # OTP delivery must use a real SMS provider in production.
+    sms_provider = env.get("SMS_PROVIDER", "mock").lower()
+    sms_required = {
+        "msg91": ("MSG91_AUTH_KEY", "MSG91_SENDER_ID", "MSG91_TEMPLATE_ID"),
+        "twilio": ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM"),
+    }
+    if sms_provider == "mock":
+        problems.append(
+            "SMS_PROVIDER must be a real provider (e.g. 'msg91') in production; "
+            "the mock sender does not deliver OTPs"
+        )
+    elif sms_provider in sms_required:
+        missing += [name for name in sms_required[sms_provider] if not env.get(name)]
+    else:
+        problems.append(
+            f"Unknown SMS_PROVIDER '{sms_provider}' (expected 'msg91' or 'twilio')"
+        )
+
     if missing:
+        problems.append(
+            "Missing required production environment variable(s): " + ", ".join(missing)
+        )
+    if problems:
         raise RuntimeError(
-            "Missing required production environment variable(s): "
-            + ", ".join(missing)
-            + " (ENV=production). Set them in the platform secret store — see "
+            "; ".join(problems)
+            + " (ENV=production). Set values in the platform secret store — see "
             "docs/CLOUD_MIGRATION_RUNBOOK.md."
         )
 

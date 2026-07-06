@@ -15,6 +15,15 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.main import validate_production_config  # noqa: E402
 
+# A fully-configured real SMS provider — production requires one, so "complete
+# config" cases include it to avoid the mock-in-production guard.
+_REAL_SMS = {
+    "SMS_PROVIDER": "msg91",
+    "MSG91_AUTH_KEY": "k",
+    "MSG91_SENDER_ID": "PULSED",
+    "MSG91_TEMPLATE_ID": "t",
+}
+
 
 def test_production_requires_database_url_and_cors_origins():
     with pytest.raises(RuntimeError) as exc:
@@ -41,6 +50,7 @@ def test_production_passes_when_all_required_set():
             "ENV": "production",
             "DATABASE_URL": "postgresql+asyncpg://u:p@h/db",
             "CORS_ORIGINS": "https://app.example.com",
+            **_REAL_SMS,
         }
     )
 
@@ -76,5 +86,39 @@ def test_production_local_storage_needs_no_bucket():
             "DATABASE_URL": "postgresql+asyncpg://u:p@h/db",
             "CORS_ORIGINS": "https://app.example.com",
             "STORAGE_BACKEND": "local",
+            **_REAL_SMS,
         }
     )
+
+
+_PROD_BASE = {
+    "ENV": "production",
+    "DATABASE_URL": "postgresql+asyncpg://u:p@h/db",
+    "CORS_ORIGINS": "https://app.example.com",
+}
+
+
+def test_production_rejects_mock_sms_provider():
+    # A prod build must configure a real provider — the mock only logs.
+    with pytest.raises(RuntimeError) as exc:
+        validate_production_config({**_PROD_BASE})  # SMS_PROVIDER unset -> mock
+    assert "SMS_PROVIDER" in str(exc.value)
+
+
+def test_production_msg91_requires_its_keys():
+    with pytest.raises(RuntimeError) as exc:
+        validate_production_config({**_PROD_BASE, "SMS_PROVIDER": "msg91"})
+    msg = str(exc.value)
+    assert "MSG91_AUTH_KEY" in msg
+    assert "MSG91_SENDER_ID" in msg
+    assert "MSG91_TEMPLATE_ID" in msg
+
+
+def test_production_msg91_passes_with_keys():
+    validate_production_config({**_PROD_BASE, **_REAL_SMS})  # should not raise
+
+
+def test_production_rejects_unknown_sms_provider():
+    with pytest.raises(RuntimeError) as exc:
+        validate_production_config({**_PROD_BASE, "SMS_PROVIDER": "carrier-pigeon"})
+    assert "SMS_PROVIDER" in str(exc.value)
