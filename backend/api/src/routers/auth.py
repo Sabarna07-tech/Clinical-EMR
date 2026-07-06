@@ -46,8 +46,11 @@ async def generate_and_store_otp(
 
     session = (await db.execute(select(OtpChallenge).filter(OtpChallenge.phone == phone, OtpChallenge.purpose == purpose, OtpChallenge.consumed_at.is_(None)))).scalars().first()
     if session:
-        if session.attempts >= 5:
-            raise HTTPException(status_code=429, detail="Too many attempts. Request a new OTP.")
+        # Always mint a fresh code. Requesting a new OTP is the intended recovery
+        # path from the verify-side brute-force lockout, so this must never 429 —
+        # not even when the existing challenge is expired or has exhausted its 5
+        # attempts. (A stale/exhausted row here previously caused a permanent
+        # lockout.) Abuse is bounded by the 10/minute request-otp rate limit.
         session.code_hash = otp_hash
         session.expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
         session.attempts = 0
@@ -259,7 +262,8 @@ async def patient_register(request: Request, req: PatientRegisterRequest, db: As
 
 
 @router.post("/patient/verify-otp", response_model=PatientResponse)
-async def patient_verify_otp(req: VerifyOtpRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit("10/minute")
+async def patient_verify_otp(request: Request, req: VerifyOtpRequest, db: AsyncSession = Depends(get_db)):
     normalized_phone = req.phone.strip()
     query = select(Patient).filter(Patient.phone == normalized_phone)
     if req.clinic_id:
