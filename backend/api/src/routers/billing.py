@@ -15,11 +15,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
-from ..models import ClinicStaff, InvoiceLineItem, InvoiceRecord, Patient
+from ..models import ClinicStaff, InvoiceLineItem, InvoiceRecord, Patient, ProcessedStripeEvent
 from ..permissions import require_permission
 from ..schemas import InvoiceCreateSchema, InvoicePayRequest, InvoiceResponse
 from ..security import get_current_user_token, verify_patient_access
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 router = APIRouter()
@@ -306,6 +307,27 @@ async def stripe_webhook(
             detail="Invalid webhook signature",
         ) from exc
 
+    # Idempotency: Stripe may redeliver the same event (retries, at-least-once
+    # delivery). Record the event id before applying anything; if it's already
+    # recorded, this is a duplicate and we short-circuit without re-reconciling.
+    event_id = event["id"]
+    already_processed = (
+        await db.execute(
+            select(ProcessedStripeEvent).filter(ProcessedStripeEvent.event_id == event_id)
+        )
+    ).scalars().first()
+    if already_processed:
+        return {"received": True}
+
+    db.add(ProcessedStripeEvent(event_id=event_id, type=event["type"]))
+    try:
+        await db.flush()
+    except IntegrityError:
+        # A concurrent duplicate delivery inserted the same id first; treat this
+        # delivery as a no-op so the payment is applied exactly once.
+        await db.rollback()
+        return {"received": True}
+
     if event["type"] == "payment_intent.succeeded":
         intent = event["data"]["object"]
         invoice_id = (intent.get("metadata") or {}).get("invoice_id")
@@ -325,7 +347,6 @@ async def stripe_webhook(
                     if float(invoice.paid_amount) >= float(invoice.total_amount)
                     else "partially_paid"
                 )
-                await db.commit()
                 logger.info(
                     "Stripe payment reconciled: invoice=%s amount=%.2f status=%s",
                     invoice_id,
@@ -333,4 +354,7 @@ async def stripe_webhook(
                     invoice.status,
                 )
 
+    # One commit persists both the processed-event record and any reconciliation
+    # atomically, so the dedup marker and the payment can't diverge.
+    await db.commit()
     return {"received": True}
