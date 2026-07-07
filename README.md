@@ -27,7 +27,7 @@ clinic_emr/
 │   └── ai-service/          # AI proxy microservice
 ├── docs/
 │   └── IMPLEMENTATION_STATUS.md   # Detailed status of the 9-step master plan
-├── .github/workflows/       # flutter.yml + backend.yml CI
+├── .github/workflows/       # flutter.yml + backend.yml + security.yml CI
 └── docker-compose.yml       # API + PostgreSQL 15
 ```
 
@@ -192,7 +192,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 154 tests)
+### Backend (pytest — 165 tests)
 
 ```bash
 cd backend/api
@@ -253,7 +253,7 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 
 | Target | Result |
 | --- | --- |
-| `backend/api` pytest | 154/154 pass |
+| `backend/api` pytest | 165/165 pass |
 | `alembic upgrade head` | succeeds (async) |
 | doctor_app analyze / test | clean / 171 pass |
 | patient_app analyze / test | clean / 19 pass |
@@ -330,10 +330,11 @@ Use Swagger at `/docs`: request OTP (`POST /v1/auth/otp/request`), verify (`POST
 
 ## 3. Continuous integration
 
-Two GitHub Actions workflows run on push/PR to `main`:
+Three GitHub Actions workflows run on push/PR to `main`:
 
 - **Flutter CI** (`.github/workflows/flutter.yml`) — pinned Flutter 3.44.0 with caching; analyze + test for doctor_app and patient_app, analyze for all three packages.
 - **Backend CI** (`.github/workflows/backend.yml`) — Python 3.12, `pip-audit` dependency scan, `pytest`.
+- **Security** (`.github/workflows/security.yml`) — `gitleaks` secret scanning (default ruleset + `.gitleaks.toml` allowlists).
 
 Keep both green before merging.
 
