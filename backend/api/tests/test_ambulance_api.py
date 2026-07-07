@@ -8,6 +8,7 @@ import os
 import sys
 from datetime import timedelta
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -363,6 +364,38 @@ def test_assign_requires_permission():
     r = client.patch(f"/v1/ambulance/requests/{req_id}/assign",
                      json={"ambulance_id": amb_id}, headers=staff_token("plain_staff_id"))
     assert r.status_code == 403
+
+
+def test_assign_race_guard_rejects_already_taken_and_does_not_half_assign():
+    """A vehicle claimed by a concurrent dispatcher (status already flipped) must
+    yield 409 via the atomic conditional update, and the losing request must not
+    be left half-assigned."""
+    amb_id, req_id = _book_and_get_amb()
+
+    # Simulate the race outcome: another dispatcher already claimed this vehicle.
+    db = TestingSessionLocal()
+    amb = db.get(Ambulance, UUID(amb_id))
+    amb.status = "on_trip"
+    db.commit()
+    db.close()
+
+    r = client.patch(f"/v1/ambulance/requests/{req_id}/assign",
+                     json={"ambulance_id": amb_id}, headers=staff_token("dispatcher_id"))
+    assert r.status_code == 409
+
+    # The request stays 'requested' with no ambulance attached — not half-assigned.
+    body = client.get(f"/v1/ambulance/requests/{req_id}", headers=staff_token("dispatcher_id")).json()
+    assert body["status"] == "requested"
+    assert body["ambulance_id"] is None
+
+    # And no spurious status-transition event was recorded for the failed assign.
+    db = TestingSessionLocal()
+    from src.ambulance_models import AmbulanceStatusEvent
+    events = db.query(AmbulanceStatusEvent).filter(
+        AmbulanceStatusEvent.request_id == UUID(req_id)
+    ).all()
+    db.close()
+    assert events == []
 
 
 # ═══════════════════════════════════════════════════════════════════════════
