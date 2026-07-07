@@ -8,67 +8,95 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+import os
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
-from src.database import Base, DATABASE_URL
+from src.database import Base, get_db
 
-SYNC_DATABASE_URL = DATABASE_URL.replace("sqlite+aiosqlite:///", "sqlite:///")
-sync_engine = create_engine(SYNC_DATABASE_URL)
+# Hermetic SQLite database for the admin suite. Deriving the engine URL from
+# src.database.DATABASE_URL was fragile: when DATABASE_URL targets Postgres
+# (asyncpg), the aiosqlite->sqlite rewrite missed it, so create_engine built an
+# async driver that was then driven synchronously and create_all raised
+# MissingGreenlet. A dedicated file plus a get_db override (async_sessionmaker +
+# NullPool, seeded through the sync session) keeps the module independent of the
+# ambient DATABASE_URL — the pattern the other test modules already use.
+TEST_DB_PATH = "./test_admin_api.db"
+sync_engine = create_engine(
+    f"sqlite:///{TEST_DB_PATH}", connect_args={"check_same_thread": False}
+)
 SyncSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=sync_engine)
+
+async_engine = create_async_engine(
+    f"sqlite+aiosqlite:///{TEST_DB_PATH}", poolclass=NullPool
+)
+AsyncSessionLocal = async_sessionmaker(bind=async_engine, expire_on_commit=False)
+
+
+async def override_get_db():
+    async with AsyncSessionLocal() as db:
+        yield db
+
+
 from src.main import app
 from src.models import Clinic, ClinicStaff
-from src.hospital_models import HospitalOrganization, Branch, Department
 from src.hospital_models import HospitalOrganization, Branch, Department
 
 client = TestClient(app)
 
 @pytest.fixture(scope="module", autouse=True)
 def setup_db():
+    Base.metadata.drop_all(bind=sync_engine)
     Base.metadata.create_all(bind=sync_engine)
+    app.dependency_overrides[get_db] = override_get_db
     db = SyncSessionLocal()
-    
+
     # 1. Setup clinic
     clinic = Clinic(name="Admin Test Clinic", address="Admin Address")
     db.add(clinic)
     db.flush()
-    
+
     # 2. Setup Hospital Org + Branch mapped to Clinic
     org = HospitalOrganization(name="Admin Test Org")
     db.add(org)
     db.flush()
-    
+
     branch = Branch(org_id=org.id, clinic_id=clinic.id, name="Admin Test Branch")
     db.add(branch)
     db.flush()
-    
+
     # 3. Setup Staff (1 doctor, 1 admin, 1 branch admin)
     doctor = ClinicStaff(
         clinic_id=clinic.id, role="Doctor", phone="0001112222", name="Dr. No Admin"
     )
     db.add(doctor)
-    
+
     admin = ClinicStaff(
         clinic_id=clinic.id, role="Admin", phone="0001113333", name="Super Admin"
     )
     db.add(admin)
-    
+
     branch_admin = ClinicStaff(
         clinic_id=clinic.id, role="FrontDesk", phone="0001114444", name="Branch Admin",
         permissions={"can_manage_branch_admin": True}
     )
     db.add(branch_admin)
-    
+
     db.commit()
-    
+    db.close()
+
     yield
-    
-    # Teardown
-    db.query(ClinicStaff).filter(ClinicStaff.clinic_id == clinic.id).delete()
-    db.query(Branch).filter(Branch.clinic_id == clinic.id).delete()
-    db.query(HospitalOrganization).filter(HospitalOrganization.id == org.id).delete()
-    db.query(Clinic).filter(Clinic.id == clinic.id).delete()
-    db.commit()
+
+    # Teardown: drop the dedicated database and remove the file.
+    app.dependency_overrides.pop(get_db, None)
+    Base.metadata.drop_all(bind=sync_engine)
+    sync_engine.dispose()
+    async_engine.sync_engine.dispose()
+    if os.path.exists(TEST_DB_PATH):
+        os.remove(TEST_DB_PATH)
 
 
 def get_token(phone: str) -> str:
