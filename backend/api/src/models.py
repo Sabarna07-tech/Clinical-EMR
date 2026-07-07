@@ -468,3 +468,17 @@ class TokenBlacklist(Base):
     jti: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.utcnow(), server_default=func.now(), nullable=False)
+
+
+class ProcessedStripeEvent(Base):
+    """Idempotency ledger for Stripe webhook deliveries.
+
+    Each Stripe event id is recorded exactly once. A redelivery with the same id
+    is detected via the primary key (or trips it on a concurrent insert) and is
+    skipped, so a payment is never reconciled onto an invoice twice.
+    """
+    __tablename__ = "processed_stripe_events"
+
+    event_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    type: Mapped[str] = mapped_column(String(100), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.utcnow(), server_default=func.now(), nullable=False)
