@@ -465,6 +465,52 @@ def test_cannot_advance_cancelled_request():
     assert r.status_code == 409
 
 
+def _invoice_count_for_patient_a():
+    db = TestingSessionLocal()
+    try:
+        return db.query(InvoiceRecord).filter(
+            InvoiceRecord.patient_id == ctx["patient_a_id"]
+        ).count()
+    finally:
+        db.close()
+
+
+def test_terminal_completed_rejects_repeat_and_bills_once():
+    """A completed trip is terminal: a repeated completed/cancelled is rejected
+    (409), exactly one invoice exists, and the vehicle is freed once."""
+    amb_id, req_id = _book_and_get_amb()
+    client.patch(f"/v1/ambulance/requests/{req_id}/assign",
+                 json={"ambulance_id": amb_id}, headers=staff_token("dispatcher_id"))
+    for target in LIFECYCLE:
+        assert _advance(req_id, target).status_code == 200, target
+
+    assert _invoice_count_for_patient_a() == 1
+
+    # Terminal state — both a repeat completion and a cancel are rejected.
+    assert _advance(req_id, "completed").status_code == 409
+    assert _advance(req_id, "cancelled").status_code == 409
+
+    # No second invoice; vehicle remains freed exactly once.
+    assert _invoice_count_for_patient_a() == 1
+    amb = client.get("/v1/admin/ambulances", headers=admin_token()).json()["items"][0]
+    assert amb["status"] == "available"
+
+
+def test_terminal_cancelled_rejects_repeat_and_bills_nothing():
+    """A cancelled trip is terminal: a repeat cancelled is 409 (the transition
+    guard fires before the reason check) and no invoice is ever raised."""
+    amb_id, req_id = _book_and_get_amb()
+    client.patch(f"/v1/ambulance/requests/{req_id}/assign",
+                 json={"ambulance_id": amb_id}, headers=staff_token("dispatcher_id"))
+    cancel = client.patch(f"/v1/ambulance/requests/{req_id}/status",
+                          json={"status": "cancelled", "cancellation_reason": "no-show"},
+                          headers=staff_token("dispatcher_id"))
+    assert cancel.status_code == 200
+
+    assert _advance(req_id, "cancelled").status_code == 409
+    assert _invoice_count_for_patient_a() == 0
+
+
 def test_patient_cancel_frees_ambulance_and_records_reason():
     amb_id, req_id = _book_and_get_amb()
     client.patch(f"/v1/ambulance/requests/{req_id}/assign",
