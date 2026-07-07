@@ -20,7 +20,7 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..ambulance_models import (
@@ -422,17 +422,38 @@ async def assign_ambulance(
     )
     if not ambulance:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ambulance not found")
-    if ambulance.status != "available" or not ambulance.is_active:
+
+    # Atomically claim the vehicle instead of check-then-set. The conditional
+    # UPDATE guarded on status='available' lets only one of two concurrent
+    # dispatchers flip a vehicle to 'on_trip'; the loser sees rowcount 0 and a
+    # 409, so a single ambulance can never be double-dispatched. Portable and
+    # lock-free — identical behaviour on SQLite and PostgreSQL.
+    claim = await db.execute(
+        update(Ambulance)
+        .where(
+            Ambulance.id == payload.ambulance_id,
+            Ambulance.clinic_id == clinic_id,
+            Ambulance.status == "available",
+            Ambulance.is_active.is_(True),
+        )
+        .values(status="on_trip")
+        .execution_options(synchronize_session=False)
+    )
+    if claim.rowcount == 0:
+        # Found but not dispatchable: already on a trip / in maintenance /
+        # inactive, or lost the race to a concurrent dispatcher.
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Ambulance is not available (status: {ambulance.status})",
         )
 
+    # Only now, having won the claim, attach the vehicle to the request. Both
+    # writes commit in one transaction, so the request is never left
+    # half-assigned if anything below fails.
     _record_transition(db, req, "assigned", staff.id)
     req.ambulance_id = ambulance.id
     req.status = "assigned"
     req.assigned_at = _now()
-    ambulance.status = "on_trip"
 
     _notify(db, req.patient_id, "Ambulance assigned",
             f"Ambulance {ambulance.registration_number} ({ambulance.vehicle_type}) has been assigned to you.")
