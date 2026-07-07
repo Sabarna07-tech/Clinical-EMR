@@ -1,0 +1,28 @@
+title = "PulseDesk gitleaks config"
+
+# Start from gitleaks' built-in ruleset, then add allowlists so the pipeline is
+# green on the current clean tree while still catching newly introduced secrets.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Non-secret example/config files and known, handled historical leaks"
+
+# Files that only ever hold placeholders or non-secret build config:
+#   - backend/api/.env.example  → placeholder values only
+#   - apps/*/.env               → Flutter API_BASE_URL (http://localhost:8000)
+paths = [
+    '''backend/api/\.env\.example$''',
+    '''apps/[^/]+/\.env$''',
+]
+
+# Historical leak: a Google/Gemini API key was committed to backend/api/.env in
+# the two commits below. It is NOT in the current tree (backend/api/.env is now
+# gitignored). The key must be REVOKED/ROTATED in Google Cloud — it cannot be
+# un-leaked from history without a history rewrite. These commits are
+# allowlisted so a full-history scan does not block CI; every new commit is
+# still fully scanned.
+commits = [
+    "84895ffd0f3b7aa1698e5c4f2701eebed5ef87a2",
+    "a5e2a902c871ca9c820e3e778000d799ba105c59",
+]
