@@ -50,9 +50,15 @@ def _cleanup():
         MIGRATION_DB.unlink()
 
 
-def test_appointment_slot_index_migration_up_and_down():
-    _alembic("upgrade", "head")
-    assert _index_exists(), "partial unique index should exist after upgrade head"
+# Revisions under test, pinned so the check stays correct as later migrations
+# stack on top (a plain "downgrade -1" would target whatever the head is).
+APPOINTMENT_INDEX_REVISION = "c4f8a2b19d30"
+PARENT_REVISION = "a7c3e91f4d20"
 
-    _alembic("downgrade", "-1")
+
+def test_appointment_slot_index_migration_up_and_down():
+    _alembic("upgrade", APPOINTMENT_INDEX_REVISION)
+    assert _index_exists(), "partial unique index should exist after upgrade"
+
+    _alembic("downgrade", PARENT_REVISION)
     assert not _index_exists(), "index should be removed after downgrade"
