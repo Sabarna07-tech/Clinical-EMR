@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, JSON, Numeric, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -75,6 +75,22 @@ class Appointment(Base):
     appointment_time: Mapped[str] = mapped_column(String(10), nullable=False)
     status: Mapped[str] = mapped_column(String(30), default="pending", nullable=False)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        # DB-level guard against double-booking a doctor's slot. Cancelled and
+        # rejected appointments are excluded so freed slots remain re-bookable.
+        # Partial index is portable: SQLite and PostgreSQL both support WHERE.
+        Index(
+            "uq_appointment_active_slot",
+            "clinic_id",
+            "doctor_id",
+            "appointment_date",
+            "appointment_time",
+            unique=True,
+            sqlite_where=text("status NOT IN ('cancelled', 'rejected')"),
+            postgresql_where=text("status NOT IN ('cancelled', 'rejected')"),
+        ),
+    )
 
 
 class Visit(Base):

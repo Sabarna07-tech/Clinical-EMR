@@ -15,12 +15,17 @@ from sqlalchemy import select
 
 router = APIRouter()
 
-def _get_context(token: dict) -> tuple[str, str, str]:
-    """Returns (user_type, user_id, clinic_id) from token."""
+def _get_context(token: dict) -> tuple[str, str, UUID]:
+    """Returns (user_type, user_id, clinic_id) from token.
+
+    clinic_id is returned as a UUID so it binds correctly against the UUID
+    column on every dialect (the raw string trips the UUID bind processor on
+    SQLite); this mirrors the visits/records routers.
+    """
     return (
         token.get("sub_type"),
         str(token.get("sub")),
-        str(token.get("clinic_id"))
+        UUID(str(token.get("clinic_id"))),
     )
 
 @router.get("/", response_model=list[AppointmentResponse])
@@ -61,9 +66,9 @@ async def create_appointment(
     db: AsyncSession = Depends(get_db)
 ):
     user_type, user_id, clinic_id = _get_context(token)
-    
+
     # Force clinic_id from token to prevent cross-tenant creation
-    appt.clinic_id = UUID(clinic_id)
+    appt.clinic_id = clinic_id
         
     if user_type == "patient" and str(appt.patient_id) != user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot create appointment for another patient")
@@ -82,15 +87,37 @@ async def create_appointment(
     if not doctor:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Doctor not found")
 
+    # Reject double-booking: the same doctor cannot hold two active appointments
+    # for one date+time. Cancelled/rejected slots are free to re-book. This is
+    # the fast-path check; the partial unique index is the race-safe backstop.
+    conflict = (
+        await db.execute(
+            select(Appointment).filter(
+                Appointment.clinic_id == appt.clinic_id,
+                Appointment.doctor_id == appt.doctor_id,
+                Appointment.appointment_date == appt.appointment_date,
+                Appointment.appointment_time == appt.appointment_time,
+                Appointment.status.notin_(("cancelled", "rejected")),
+            )
+        )
+    ).scalars().first()
+    if conflict:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This doctor already has an appointment at that date and time.",
+        )
+
     db_appt = Appointment(**appt.model_dump())
     db.add(db_appt)
     try:
         await db.commit()
     except IntegrityError as exc:
+        # A concurrent request won the race and tripped the partial unique index.
+        # Surface the same 409 as the fast-path check above.
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Unable to create appointment: {exc}",
+            detail="This doctor already has an appointment at that date and time.",
         ) from exc
     await db.refresh(db_appt)
     return db_appt
