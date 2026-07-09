@@ -9,11 +9,9 @@
 # Local SQLite databases
 *.db
 
-# One-off dev/patch scripts that are not part of the runtime
+# Belt-and-suspenders: dev scratch scripts were removed from the repo, but keep
+# the pattern so a stray one never lands in the runtime image.
 patch_*.py
-drop_tables.py
-fix_migration.py
-sync_db.py
 
 # Tests are not needed in the runtime image
 tests/
