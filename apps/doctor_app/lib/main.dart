@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'l10n/app_localizations.dart';
+import 'core/auth_http_client.dart';
 import 'providers/auth_provider.dart';
 import 'providers/appointment_provider.dart';
 import 'providers/prescription_language_provider.dart';
@@ -72,7 +73,16 @@ class ClinicApp extends StatelessWidget {
         if (authProvider != null)
           ChangeNotifierProvider<AuthProvider>.value(value: authProvider!)
         else
-          ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProvider(
+            create: (_) {
+              final provider = AuthProvider();
+              // A refresh that can't be recovered signs the doctor out cleanly,
+              // and the root widget routes back to the login screen.
+              sharedAuthHttpClient.onSessionExpired =
+                  provider.handleSessionExpired;
+              return provider;
+            },
+          ),
         ChangeNotifierProxyProvider<AuthProvider, AppointmentProvider>(
           create: (_) =>
               AppointmentProvider(repository: ApiAppointmentRepository()),

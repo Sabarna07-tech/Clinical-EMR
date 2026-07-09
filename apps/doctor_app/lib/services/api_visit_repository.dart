@@ -1,17 +1,16 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart'
-    as flutter_secure_storage;
 
 import '../core/api_config.dart';
+import '../core/auth_http_client.dart';
 import '../core/logger.dart';
 import 'package:clinic_domain/models/medicine.dart';
 import 'package:clinic_domain/models/visit.dart';
 
 class ApiVisitRepository {
-  ApiVisitRepository({http.Client? client}) : _client = client ?? http.Client();
+  /// Authorization + silent refresh/retry come from the shared [AuthHttpClient].
+  ApiVisitRepository({http.Client? client}) : _client = client ?? sharedAuthHttpClient;
 
   final http.Client _client;
   String? _sessionClinicId;
@@ -57,23 +56,13 @@ class ApiVisitRepository {
     AppLogger.i('[ApiVisitRepository] createVisit payload: $payload');
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final encoded = prefs.getString('doctor_auth_session_user');
-      String? token;
-      if (encoded != null && encoded.trim().isNotEmpty) {
-        try {
-          final secureStorage =
-              const flutter_secure_storage.FlutterSecureStorage();
-          token = await secureStorage.read(key: 'jwt_token');
-        } catch (_) {}
-      }
-
-      final headers = {'Content-Type': 'application/json'};
-      if (token != null) {
-        headers['Authorization'] = 'Bearer $token';
-        headers['X-Clinic-Id'] = resolvedClinicId;
-        headers['X-Staff-Id'] = doctorId;
-      }
+      // Authorization is attached by AuthHttpClient. These are tenant-routing
+      // headers, not auth, so they no longer hang off the presence of a token.
+      final headers = {
+        'Content-Type': 'application/json',
+        'X-Clinic-Id': resolvedClinicId,
+        'X-Staff-Id': doctorId,
+      };
 
       final response = await _client.post(
         uri,

@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:clinic_domain/models/staff.dart';
 import '../core/api_config.dart';
+import '../core/auth_http_client.dart';
 
 class ApiDiagnosesService {
-  ApiDiagnosesService({http.Client? client}) : _client = client ?? http.Client();
+  /// Authorization + silent refresh/retry come from the shared [AuthHttpClient].
+  ApiDiagnosesService({http.Client? client}) : _client = client ?? sharedAuthHttpClient;
   final http.Client _client;
   static const String _sessionUserKey = 'doctor_auth_session_user';
 
@@ -26,15 +27,12 @@ class ApiDiagnosesService {
     if (staff.id == null || staff.id!.trim().isEmpty || staff.clinicId.trim().isEmpty) {
       throw Exception('Clinic session is invalid. Please log in again.');
     }
-    const secureStorage = FlutterSecureStorage();
-    final token = await secureStorage.read(key: 'jwt_token');
-    return _AuthenticatedSession(staffId: staff.id!, clinicId: staff.clinicId, token: token);
+    return _AuthenticatedSession(staffId: staff.id!, clinicId: staff.clinicId);
   }
 
   Map<String, String> _buildHeaders(_AuthenticatedSession session, {bool includeJsonContentType = false}) {
     return {
       if (includeJsonContentType) 'Content-Type': 'application/json',
-      if (session.token != null) 'Authorization': 'Bearer ${session.token}',
       'X-Staff-Id': session.staffId,
       'X-Clinic-Id': session.clinicId,
     };
@@ -62,8 +60,7 @@ class ApiDiagnosesService {
 }
 
 class _AuthenticatedSession {
-  const _AuthenticatedSession({required this.staffId, required this.clinicId, this.token});
+  const _AuthenticatedSession({required this.staffId, required this.clinicId});
   final String staffId;
   final String clinicId;
-  final String? token;
 }

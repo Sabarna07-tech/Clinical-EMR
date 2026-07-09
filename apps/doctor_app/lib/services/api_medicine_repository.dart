@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/api_config.dart';
+import '../core/auth_http_client.dart';
 import '../core/logger.dart';
 
 /// Domain model for a medicine from the remote `medicine_master` table.
@@ -68,18 +68,13 @@ class ApiMedicineMaster {
 
 /// Calls [GET /v1/medicines/search?q={query}] and returns up to 20 matches.
 class ApiMedicineRepository {
+  /// Authorization + silent refresh/retry come from the shared [AuthHttpClient].
   ApiMedicineRepository({http.Client? client})
-    : _client = client ?? http.Client();
+    : _client = client ?? sharedAuthHttpClient;
 
   final http.Client _client;
 
   String get _baseUrl => ApiConfig.getBaseUrl();
-
-  Future<Map<String, String>> _authHeaders() async {
-    const secureStorage = FlutterSecureStorage();
-    final token = await secureStorage.read(key: 'jwt_token');
-    return {if (token != null) 'Authorization': 'Bearer $token'};
-  }
 
   Future<List<ApiMedicineMaster>> searchMedicines(String query) async {
     if (query.length < 2) return [];
@@ -89,7 +84,7 @@ class ApiMedicineRepository {
     ).replace(queryParameters: {'q': query});
 
     try {
-      final response = await _client.get(uri, headers: await _authHeaders());
+      final response = await _client.get(uri);
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         AppLogger.e(

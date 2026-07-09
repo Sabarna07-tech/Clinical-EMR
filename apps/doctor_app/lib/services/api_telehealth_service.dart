@@ -1,34 +1,31 @@
 import 'dart:convert';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/api_config.dart';
+import '../core/auth_http_client.dart';
 import '../core/logger.dart';
+import '../core/token_store.dart';
 
 class ApiTelehealthService {
-  ApiTelehealthService({http.Client? client}) : _client = client ?? http.Client();
+  /// Authorization + silent refresh/retry come from the shared [AuthHttpClient].
+  ApiTelehealthService({http.Client? client}) : _client = client ?? sharedAuthHttpClient;
 
   final http.Client _client;
 
+  static const Map<String, String> _jsonHeaders = {
+    'Content-Type': 'application/json',
+  };
+
+  /// Only for the signaling URI below, which authenticates via a query param
+  /// rather than an Authorization header.
+  static const TokenStore _tokenStore = SecureTokenStore();
+
   String get _baseUrl => ApiConfig.getBaseUrl();
-
-  Future<String?> _readToken() async {
-    const storage = FlutterSecureStorage();
-    return storage.read(key: 'jwt_token');
-  }
-
-  Future<Map<String, String>> _headers() async {
-    final token = await _readToken();
-    return {
-      'Content-Type': 'application/json',
-      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
-    };
-  }
 
   /// Builds the WebSocket signaling URI for a session (auth via query token).
   Future<Uri> signalingUri(String sessionId) async {
-    final token = await _readToken() ?? '';
+    final token = await _tokenStore.readAccessToken() ?? '';
     final base = _baseUrl
         .replaceFirst('https://', 'wss://')
         .replaceFirst('http://', 'ws://');
@@ -43,7 +40,7 @@ class ApiTelehealthService {
     try {
       final response = await _client.post(
         uri,
-        headers: await _headers(),
+        headers: _jsonHeaders,
         body: jsonEncode({
           'patient_id': patientId,
           'appointment_id': ?appointmentId,
@@ -70,7 +67,7 @@ class ApiTelehealthService {
   Future<bool> _transition(String sessionId, String action) async {
     final uri = Uri.parse('$_baseUrl/v1/teleconsult/sessions/$sessionId/$action');
     try {
-      final response = await _client.post(uri, headers: await _headers());
+      final response = await _client.post(uri, headers: _jsonHeaders);
       return response.statusCode >= 200 && response.statusCode < 300;
     } catch (error, stackTrace) {
       AppLogger.e('API Error: $action session failed', error, stackTrace);

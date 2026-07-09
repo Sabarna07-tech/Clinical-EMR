@@ -1,13 +1,14 @@
 import 'dart:convert';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/api_config.dart';
+import '../core/auth_http_client.dart';
 import '../core/logger.dart';
 
 class ApiAiRepository {
-  ApiAiRepository({http.Client? client}) : _client = client ?? http.Client();
+  /// Authorization + silent refresh/retry come from the shared [AuthHttpClient].
+  ApiAiRepository({http.Client? client}) : _client = client ?? sharedAuthHttpClient;
 
   final http.Client _client;
 
@@ -18,19 +19,20 @@ class ApiAiRepository {
   Future<Map<String, dynamic>> scribeEncounter(String audioPath) async {
     final uri = Uri.parse('$_baseUrl/v1/ai/scribe');
 
-    try {
+    // A multipart body is a single-subscription stream: once sent it's consumed
+    // and cannot be replayed. Build it from a factory so that if the first
+    // attempt 401s, AuthHttpClient can refresh and re-create the request (audio
+    // re-read from disk) for the retry.
+    Future<http.BaseRequest> buildRequest() async {
       final request = http.MultipartRequest('POST', uri);
       request.files.add(
         await http.MultipartFile.fromPath('file', audioPath),
       );
+      return request;
+    }
 
-      const secureStorage = FlutterSecureStorage();
-      final token = await secureStorage.read(key: 'jwt_token');
-      if (token != null && token.isNotEmpty) {
-        request.headers['Authorization'] = 'Bearer $token';
-      }
-
-      final streamed = await _client.send(request);
+    try {
+      final streamed = await sendRetryable(_client, buildRequest);
       final response = await http.Response.fromStream(streamed);
 
       if (response.statusCode < 200 || response.statusCode >= 300) {

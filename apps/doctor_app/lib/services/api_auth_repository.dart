@@ -7,6 +7,9 @@ import '../core/api_config.dart';
 import '../core/logger.dart';
 
 class ApiAuthRepository {
+  /// Deliberately NOT the shared [AuthHttpClient]: this repository owns login and
+  /// the `/v1/auth/refresh` call that the client itself issues on a 401. Routing
+  /// it through the client would recurse.
   ApiAuthRepository({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;

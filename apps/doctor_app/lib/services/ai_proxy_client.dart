@@ -15,6 +15,12 @@
 ///
 /// This class is intentionally thin — structured response parsing is
 /// handled by the calling service layer.
+///
+/// Deliberately NOT routed through the shared `AuthHttpClient`: [baseUrl] points
+/// at the standalone AI microservice, which has no authentication at all (no
+/// bearer token, no JWT). Attaching the app's access token here would leak it to
+/// a service that neither needs nor validates it, and a 401-refresh cycle would
+/// be meaningless. Revisit if the AI service ever adopts the app JWT.
 library;
 
 import 'dart:convert';
