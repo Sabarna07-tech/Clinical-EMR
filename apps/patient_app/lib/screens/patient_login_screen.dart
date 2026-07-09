@@ -39,11 +39,11 @@ class _PatientLoginScreenState extends State<PatientLoginScreen> {
   Widget build(BuildContext context) {
     final authProvider = context.watch<PatientAuthProvider>();
 
-    String stepText = 'Step 1 of 2 • Enter your registered phone number';
+    String stepText = 'Step 1 of 2 • Enter your phone number';
     if (authProvider.isRegistrationRequired) {
-      stepText = 'Step 2 of 3 • Enter your details to register';
+      stepText = 'Almost there • Complete your profile to finish';
     } else if (authProvider.isOtpRequested) {
-      stepText = 'Step 2 of 2 • Enter OTP to verify your account';
+      stepText = 'Step 2 of 2 • Enter the OTP sent to your phone';
     }
 
     return Scaffold(
@@ -315,7 +315,7 @@ class _PatientLoginScreenState extends State<PatientLoginScreen> {
 
     if (ok) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Registration successful. OTP sent.')),
+        const SnackBar(content: Text('Registration successful.')),
       );
     }
   }

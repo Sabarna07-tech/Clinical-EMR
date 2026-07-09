@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../core/logger.dart';
+import '../models/patient_auth_response.dart';
 import '../services/api_patient_auth_repository.dart';
 import '../services/mock_patient_repository.dart';
 
@@ -40,6 +41,9 @@ class PatientAuthProvider extends ChangeNotifier {
   bool _otpRequested = false;
   bool _registrationRequired = false;
   String? _pendingPhone;
+  // Scoped token from a successful verify of an unregistered phone; authorizes
+  // completing registration for that phone (see registerPatient).
+  String? _registrationToken;
 
   Patient? get currentUser => _currentUser;
   String? get currentPatientId => _currentPatientId;
@@ -69,23 +73,20 @@ class PatientAuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await _authRepository.requestOtp(normalizedPhone);
-      if (!result.success && !result.registrationRequired) {
-        _errorMessage = 'Unable to request OTP or register. Please try again.';
+      // Anti-enumeration: request-otp gives no registration hint. Everyone goes
+      // to the OTP step; whether registration is needed is learned at verify.
+      final ok = await _authRepository.requestOtp(normalizedPhone);
+      if (!ok) {
+        _errorMessage = 'Unable to send OTP. Please try again.';
         AppLogger.e('API Error: patient request OTP failed for $normalizedPhone');
         return false;
       }
 
       _pendingPhone = normalizedPhone;
-      if (result.registrationRequired) {
-        _registrationRequired = true;
-        _otpRequested = false;
-        AppLogger.i('API Success: Registration required for $normalizedPhone');
-      } else {
-        _registrationRequired = false;
-        _otpRequested = true;
-        AppLogger.i('API Success: patient OTP requested for $normalizedPhone');
-      }
+      _registrationRequired = false;
+      _registrationToken = null;
+      _otpRequested = true;
+      AppLogger.i('API Success: patient OTP requested for $normalizedPhone');
       return true;
     } catch (error, stackTrace) {
       _errorMessage = 'Unable to send OTP. Please try again.';
@@ -107,9 +108,9 @@ class PatientAuthProvider extends ChangeNotifier {
     String? dob,
     String? gender,
   }) async {
-    final pendingPhone = _pendingPhone;
-    if (pendingPhone == null || pendingPhone.isEmpty) {
-      _errorMessage = 'Please enter phone number first.';
+    final token = _registrationToken;
+    if (token == null || token.isEmpty) {
+      _errorMessage = 'Please verify your phone number first.';
       notifyListeners();
       return false;
     }
@@ -119,22 +120,23 @@ class PatientAuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final success = await _authRepository.registerPatient(
-        phone: pendingPhone,
+      // The verified phone is carried by the scoped registration token, so no
+      // phone is passed here. Success creates the profile AND logs the patient in.
+      final authResult = await _authRepository.registerPatient(
+        registrationToken: token,
         name: name,
         clinicId: clinicId,
         dob: dob,
         gender: gender,
       );
 
-      if (!success) {
-        _errorMessage = 'Registration failed. Please try again.';
+      if (authResult == null) {
+        _errorMessage = 'Registration failed. Please check the invite code and try again.';
         return false;
       }
 
-      _registrationRequired = false;
-      _otpRequested = true;
-      AppLogger.i('API Success: patient registered and OTP requested');
+      await _applyAuthenticatedSession(authResult);
+      AppLogger.i('API Success: patient registered and logged in');
       return true;
     } catch (error, stackTrace) {
       _errorMessage = 'Registration failed due to an error.';
@@ -166,45 +168,29 @@ class PatientAuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final authResult = await _authRepository.verifyOtp(
+      final result = await _authRepository.verifyOtp(
         phone: pendingPhone,
         otp: normalizedOtp,
       );
+
+      // Verified phone with no profile yet → move to the registration step using
+      // the scoped token. This is a success, not an error.
+      if (result.registrationRequired) {
+        _registrationToken = result.registrationToken;
+        _registrationRequired = true;
+        _otpRequested = false;
+        AppLogger.i('API Success: patient verify OTP — registration required');
+        return true;
+      }
+
+      final authResult = result.auth;
       if (authResult == null) {
-        _errorMessage = 'Invalid OTP or patient not found.';
+        _errorMessage = 'Invalid OTP. Please try again.';
         AppLogger.e('API Error: patient verify OTP failed for $pendingPhone');
         return false;
       }
 
-      _currentPatientId = authResult.patientId;
-      _primaryPatientId = authResult.patientId;
-      _currentUser = authResult.patient;
-      _otpRequested = false;
-      _pendingPhone = null;
-
-      await _persistPatientId(authResult.patientId);
-      if (authResult.accessToken != null) {
-        const storage = FlutterSecureStorage();
-        await storage.write(key: 'jwt_token', value: authResult.accessToken);
-      }
-      if (authResult.refreshToken != null) {
-        const storage = FlutterSecureStorage();
-        await storage.write(key: 'refresh_token', value: authResult.refreshToken);
-      }
-
-      _repository.updateSessionContext(
-        clinicId: authResult.clinicId,
-        patientId: authResult.patientId,
-      );
-
-      if (_currentUser == null) {
-        try {
-          _currentUser = await _repository.getPatientProfile(
-            authResult.patientId,
-          );
-        } catch (_) {}
-      }
-
+      await _applyAuthenticatedSession(authResult);
       AppLogger.i(
         'API Success: patient verify OTP completed for ${authResult.patientId}',
       );
@@ -216,6 +202,39 @@ class PatientAuthProvider extends ChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  /// Applies a successful login/registration result: sets the active profile,
+  /// persists tokens + session, and clears the transient OTP-flow state.
+  Future<void> _applyAuthenticatedSession(PatientAuthResponse authResult) async {
+    _currentPatientId = authResult.patientId;
+    _primaryPatientId = authResult.patientId;
+    _currentUser = authResult.patient;
+    _otpRequested = false;
+    _registrationRequired = false;
+    _registrationToken = null;
+    _pendingPhone = null;
+
+    await _persistPatientId(authResult.patientId);
+    if (authResult.accessToken != null) {
+      const storage = FlutterSecureStorage();
+      await storage.write(key: 'jwt_token', value: authResult.accessToken);
+    }
+    if (authResult.refreshToken != null) {
+      const storage = FlutterSecureStorage();
+      await storage.write(key: 'refresh_token', value: authResult.refreshToken);
+    }
+
+    _repository.updateSessionContext(
+      clinicId: authResult.clinicId,
+      patientId: authResult.patientId,
+    );
+
+    if (_currentUser == null) {
+      try {
+        _currentUser = await _repository.getPatientProfile(authResult.patientId);
+      } catch (_) {}
     }
   }
 
@@ -251,6 +270,7 @@ class PatientAuthProvider extends ChangeNotifier {
   void resetOtpFlow() {
     _otpRequested = false;
     _registrationRequired = false;
+    _registrationToken = null;
     _pendingPhone = null;
     _errorMessage = null;
     notifyListeners();
@@ -270,6 +290,7 @@ class PatientAuthProvider extends ChangeNotifier {
     _primaryPatientId = null;
     _otpRequested = false;
     _registrationRequired = false;
+    _registrationToken = null;
     _pendingPhone = null;
     _errorMessage = null;
     notifyListeners();
