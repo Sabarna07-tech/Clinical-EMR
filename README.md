@@ -10,6 +10,18 @@ A full-stack clinic management platform: a FastAPI backend with async PostgreSQL
 | `backend/api` | FastAPI REST + WebSocket API (async SQLAlchemy, Alembic, JWT, rate limiting) |
 | `backend/ai-service` | Standalone AI proxy microservice (optional) |
 
+## Architecture
+
+New here? Read **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** first — a
+ten-minute map of the monorepo, the OTP → JWT auth flow and silent token refresh,
+multi-tenant `clinic_id` isolation, migrations and pooler-vs-direct connections,
+report storage, and the single-instance WebSocket constraint.
+
+Related: [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md) (what's
+built), [`docs/DEPLOY_flyio.md`](docs/DEPLOY_flyio.md) and
+[`docs/CLOUD_MIGRATION_RUNBOOK.md`](docs/CLOUD_MIGRATION_RUNBOOK.md) (operations),
+[`docs/prompts/`](docs/prompts/) (archive of the task prompts used to build it).
+
 ## Repository layout
 
 ```
@@ -19,7 +31,7 @@ clinic_emr/
 │   ├── patient_app/         # Flutter patient app (22 tests)
 │   └── admin_app/           # Flutter admin console
 ├── packages/
-│   ├── domain/              # clinic_domain — shared Dart models
+│   ├── domain/              # clinic_domain — shared Dart models (6 tests)
 │   ├── local_cache/         # clinic_local_cache — SQLite wrapper (schema v19)
 │   ├── ui_widgets/          # clinic_ui_widgets — shared theme & widgets
 │   └── api_client/          # clinic_api_client — auth HTTP client, silent token refresh (10 tests)
@@ -27,7 +39,10 @@ clinic_emr/
 │   ├── api/                 # FastAPI app (src/, alembic/, tests/)
 │   └── ai-service/          # AI proxy microservice
 ├── docs/
-│   └── IMPLEMENTATION_STATUS.md   # Detailed status of the 9-step master plan
+│   ├── ARCHITECTURE.md            # Start here: 10-minute system map
+│   ├── IMPLEMENTATION_STATUS.md   # Detailed status of the 9-step master plan
+│   ├── CLOUD_MIGRATION_RUNBOOK.md / DEPLOY_flyio.md
+│   └── prompts/                   # Archive of task prompts (process, not product docs)
 ├── .github/workflows/       # flutter.yml + backend.yml + security.yml CI
 └── docker-compose.yml       # API + PostgreSQL 15
 ```
@@ -239,7 +254,7 @@ cd apps/patient_app && flutter analyze && flutter test
 # Admin app: analyze + 2 ambulance widget tests (15 pre-existing info lints, no errors)
 cd apps/admin_app && flutter analyze && flutter test
 
-# Shared domain: ambulance model round-trip tests
+# Shared domain: model round-trip tests (6 tests)
 cd packages/domain && flutter test
 
 # Shared API client: silent token refresh/retry, single-flight, session expiry (10 tests)
