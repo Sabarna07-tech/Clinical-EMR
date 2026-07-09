@@ -16,7 +16,7 @@ A full-stack clinic management platform: a FastAPI backend with async PostgreSQL
 clinic_emr/
 ├── apps/
 │   ├── doctor_app/          # Flutter EMR app (171 tests)
-│   ├── patient_app/         # Flutter patient app (11 tests)
+│   ├── patient_app/         # Flutter patient app (22 tests)
 │   └── admin_app/           # Flutter admin console
 ├── packages/
 │   ├── domain/              # clinic_domain — shared Dart models
@@ -192,7 +192,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 165 tests)
+### Backend (pytest — 167 tests)
 
 ```bash
 cd backend/api
@@ -232,7 +232,7 @@ Test files:
 # Doctor app: 171 tests
 cd apps/doctor_app && flutter analyze && flutter test
 
-# Patient app: 19 tests (incl. ambulance service + screen tests)
+# Patient app: 22 tests (incl. OTP-first auth routing, ambulance service + screen tests)
 cd apps/patient_app && flutter analyze && flutter test
 
 # Admin app: analyze + 2 ambulance widget tests (15 pre-existing info lints, no errors)
