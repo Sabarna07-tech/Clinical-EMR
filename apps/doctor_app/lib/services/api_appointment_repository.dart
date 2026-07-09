@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:clinic_domain/models/appointment.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/api_client.dart';
 import '../core/api_config.dart';
-import '../core/auth_http_client.dart';
 import '../core/logger.dart';
 
 class ApiAppointmentRepository {

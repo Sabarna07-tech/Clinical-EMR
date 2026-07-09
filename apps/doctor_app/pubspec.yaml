@@ -57,6 +57,8 @@ dependencies:
     path: ../../packages/ui_widgets
   clinic_local_cache:
     path: ../../packages/local_cache
+  clinic_api_client:
+    path: ../../packages/api_client
   local_auth: ^3.0.1
   local_auth_android: ^2.0.5
   local_auth_darwin: ^2.0.3

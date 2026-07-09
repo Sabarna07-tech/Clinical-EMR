@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'l10n/app_localizations.dart';
-import 'core/auth_http_client.dart';
+import 'core/api_client.dart';
 import 'providers/auth_provider.dart';
 import 'providers/appointment_provider.dart';
 import 'providers/prescription_language_provider.dart';

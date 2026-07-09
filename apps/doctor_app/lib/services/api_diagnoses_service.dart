@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:clinic_domain/models/staff.dart';
+import '../core/api_client.dart';
 import '../core/api_config.dart';
-import '../core/auth_http_client.dart';
 
 class ApiDiagnosesService {
   /// Authorization + silent refresh/retry come from the shared [AuthHttpClient].

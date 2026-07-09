@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../core/api_client.dart';
 import '../core/api_config.dart';
-import '../core/auth_http_client.dart';
 import '../core/logger.dart';
 import 'package:clinic_domain/models/medicine.dart';
 import 'package:clinic_domain/models/visit.dart';
