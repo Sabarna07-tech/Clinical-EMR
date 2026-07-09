@@ -15,7 +15,7 @@ A full-stack clinic management platform: a FastAPI backend with async PostgreSQL
 ```
 clinic_emr/
 ├── apps/
-│   ├── doctor_app/          # Flutter EMR app (171 tests)
+│   ├── doctor_app/          # Flutter EMR app (179 tests)
 │   ├── patient_app/         # Flutter patient app (30 tests)
 │   └── admin_app/           # Flutter admin console
 ├── packages/
@@ -229,7 +229,7 @@ Test files:
 ### Flutter — analyze + unit/widget tests
 
 ```bash
-# Doctor app: 171 tests
+# Doctor app: 179 tests (incl. silent token refresh/retry)
 cd apps/doctor_app && flutter analyze && flutter test
 
 # Patient app: 30 tests (incl. silent token refresh/retry, OTP-first auth routing, ambulance)
