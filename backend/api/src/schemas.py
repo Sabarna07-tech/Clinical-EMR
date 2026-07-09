@@ -118,6 +118,9 @@ class PatientRegisterRequest(BaseModel):
     clinic_id: UUID
     dob: date | None = None
     gender: str | None = None
+    # Scoped token from patient/verify-otp proving the phone was OTP-verified.
+    # The authoritative phone is taken from this token, not from ``phone``.
+    registration_token: str | None = None
 
 
 class PatientUpdate(BaseModel):

@@ -7,7 +7,7 @@ import secrets
 import os
 from pydantic import BaseModel
 from ..models import OtpChallenge, TokenBlacklist, RefreshToken
-from ..security import limiter, create_access_token, create_refresh_token, pwd_context, get_current_user_token, get_current_staff_user, require_doctor_user
+from ..security import limiter, create_access_token, create_refresh_token, create_registration_token, decode_registration_token, pwd_context, get_current_user_token, get_current_staff_user, require_doctor_user
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status, Request
 from sqlalchemy.exc import IntegrityError
@@ -200,37 +200,38 @@ async def _get_or_create_default_test_clinic(db: AsyncSession) -> Clinic:
     return clinic
 
 
+# Identical response for every patient login OTP request. Registration status is
+# NOT revealed here — only after the caller proves possession of the phone at
+# patient/verify-otp (reveal-after-verify), so this endpoint can't enumerate
+# which numbers have accounts.
+PATIENT_OTP_RESPONSE = "If this number can receive OTP, a code has been sent."
+
+
 @router.post("/patient/request-otp")
 @limiter.limit("10/minute")
 async def patient_request_otp(request: Request, req: RequestOtpRequest, db: AsyncSession = Depends(get_db), sender: SmsSender = Depends(get_sms_sender)):
+    # Always mint + send an OTP keyed by phone alone — no Patient lookup — so the
+    # response is byte-for-byte identical for known and unknown numbers. Whether
+    # a profile still needs to be completed is disclosed only post-verification.
+    # The 10/minute limit bounds SMS abuse now that we also OTP unknown numbers.
     normalized_phone = req.phone.strip()
-    query = select(Patient).filter(Patient.phone == normalized_phone)
-    if req.clinic_id:
-        query = query.filter(Patient.clinic_id == req.clinic_id)
-
-    patient = (await db.execute(query)).scalars().first()
-
-    if not patient:
-        return {
-            "message": "Registration required",
-            "registration_required": True,
-        }
-
     otp = await generate_and_store_otp(normalized_phone, "login", db, sender)
-    resp = {
-        "message": "OTP sent",
-        "registration_required": False,
-        "clinic_id": str(patient.clinic_id),
-    }
+    resp = {"message": PATIENT_OTP_RESPONSE}
     if os.getenv("DEBUG_OTP_MODE") == "True":
         resp["dev_otp"] = otp
     return resp
 
 
-@router.post("/patient/register")
+@router.post("/patient/register", response_model=PatientResponse)
 @limiter.limit("10/minute")
-async def patient_register(request: Request, req: PatientRegisterRequest, db: AsyncSession = Depends(get_db), sender: SmsSender = Depends(get_sms_sender)):
-    normalized_phone = req.phone.strip()
+async def patient_register(request: Request, req: PatientRegisterRequest, db: AsyncSession = Depends(get_db)):
+    # Completes registration for a phone that was already OTP-verified: the caller
+    # must present the scoped registration_token issued by patient/verify-otp. The
+    # authoritative phone comes from the token, so a caller can only create a
+    # profile for a number they've proven they control (no account hijack, and no
+    # OTP is re-sent here — the phone is already verified).
+    verified_phone = decode_registration_token(req.registration_token).strip()
+
     clinic = (await db.execute(select(Clinic).filter(Clinic.id == req.clinic_id))).scalars().first()
     if not clinic:
         raise HTTPException(
@@ -238,16 +239,16 @@ async def patient_register(request: Request, req: PatientRegisterRequest, db: As
             detail="Clinic not found. Invalid invite code."
         )
 
-    patient = (await db.execute(select(Patient).filter(Patient.phone == normalized_phone, Patient.clinic_id == req.clinic_id))).scalars().first()
-    if patient:
+    existing = (await db.execute(select(Patient).filter(Patient.phone == verified_phone, Patient.clinic_id == req.clinic_id))).scalars().first()
+    if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Patient already registered at this clinic."
+            detail="Patient already registered at this clinic. Please log in instead."
         )
 
     patient = Patient(
         clinic_id=req.clinic_id,
-        phone=normalized_phone,
+        phone=verified_phone,
         name=req.name,
         dob=req.dob,
         gender=req.gender,
@@ -256,33 +257,37 @@ async def patient_register(request: Request, req: PatientRegisterRequest, db: As
     await db.commit()
     await db.refresh(patient)
 
-    otp = await generate_and_store_otp(normalized_phone, "login", db, sender)
-    resp = {
-        "message": "Registration successful. OTP sent for verification.",
-        "registration_required": False,
-        "clinic_id": str(patient.clinic_id),
-    }
-    if os.getenv("DEBUG_OTP_MODE") == "True":
-        resp["dev_otp"] = otp
+    access_token = create_access_token({"sub": str(patient.id), "sub_type": "patient", "clinic_id": str(patient.clinic_id)})
+    refresh_token = await create_refresh_token({"sub": str(patient.id), "sub_type": "patient", "clinic_id": str(patient.clinic_id)}, db)
+    patient.access_token = access_token
+    resp = PatientResponse.model_validate(patient)
+    resp.refresh_token = refresh_token
     return resp
 
 
-@router.post("/patient/verify-otp", response_model=PatientResponse)
+@router.post("/patient/verify-otp")
 @limiter.limit("10/minute")
 async def patient_verify_otp(request: Request, req: VerifyOtpRequest, db: AsyncSession = Depends(get_db)):
     normalized_phone = req.phone.strip()
+
+    # Prove possession of the phone BEFORE disclosing anything. verify_and_clear_otp
+    # raises on a bad/expired/locked OTP, so a caller who can't pass it learns
+    # nothing about whether the number is registered.
+    await verify_and_clear_otp(normalized_phone, "login", req.otp.strip(), db)
+
     query = select(Patient).filter(Patient.phone == normalized_phone)
     if req.clinic_id:
         query = query.filter(Patient.clinic_id == req.clinic_id)
-
     patient = (await db.execute(query)).scalars().first()
-    if not patient:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Patient not found",
-        )
 
-    await verify_and_clear_otp(normalized_phone, "login", req.otp.strip(), db)
+    if not patient:
+        # Verified, but no profile yet: hand back a scoped token that authorizes
+        # ONLY completing registration for this now-verified phone.
+        return {
+            "registration_required": True,
+            "registration_token": create_registration_token(normalized_phone),
+        }
+
     access_token = create_access_token({"sub": str(patient.id), "sub_type": "patient", "clinic_id": str(patient.clinic_id)})
     refresh_token = await create_refresh_token({"sub": str(patient.id), "sub_type": "patient", "clinic_id": str(patient.clinic_id)}, db)
     patient.access_token = access_token
