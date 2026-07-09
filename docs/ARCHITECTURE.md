@@ -195,10 +195,16 @@ API are what actually run.
 
 ## 7. Where things are heading
 
-`admin_app` still calls the API directly from its screens; it has no service
-layer and does not yet use `packages/api_client`, so its sessions still break at
-the 15-minute access-token expiry. Extracting its services and adopting the
-shared client is the next planned piece of work.
+`admin_app` is the last app that has not adopted `packages/api_client`, so its
+sessions still break at the 15-minute access-token expiry. It has no `services/`
+layer: its 13 screens talk to a single hand-rolled `AdminApiClient`
+(`lib/core/api_client.dart`) that reads `jwt_token` from secure storage, attaches
+the bearer header itself, and has no refresh path. It also hardcodes
+`http://localhost:8000` instead of reading `ApiConfig`/`.env` like the other two
+apps.
+
+Extracting a proper service layer, pointing it at `clinic_api_client`, and giving
+it test coverage is the next planned piece of work.
 
 ---
 
