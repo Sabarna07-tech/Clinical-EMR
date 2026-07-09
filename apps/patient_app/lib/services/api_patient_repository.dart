@@ -7,14 +7,15 @@ import 'package:clinic_domain/models/patient_vital.dart';
 import 'package:clinic_domain/models/reminder_template.dart';
 import 'package:clinic_domain/models/report.dart';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../core/api_config.dart';
+import '../core/auth_http_client.dart';
 import 'mock_patient_repository.dart';
 
 class ApiPatientRepository extends MockPatientRepository {
+  /// Authorization + silent refresh/retry come from the shared [AuthHttpClient].
   ApiPatientRepository({http.Client? client})
-    : _client = client ?? http.Client();
+    : _client = client ?? sharedAuthHttpClient;
 
   final http.Client _client;
   static const String _fallbackClinicId =
@@ -59,14 +60,9 @@ class ApiPatientRepository extends MockPatientRepository {
     ),
   ];
 
-  Future<Map<String, String>> _buildHeaders() async {
-    const storage = FlutterSecureStorage();
-    final token = await storage.read(key: 'jwt_token');
-    return {
-      'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
-    };
-  }
+  static const Map<String, String> _jsonHeaders = {
+    'Content-Type': 'application/json',
+  };
 
   @override
   Future<List<Patient>> getFamilyMembers({String? patientId}) async {
@@ -78,7 +74,7 @@ class ApiPatientRepository extends MockPatientRepository {
     ).replace(queryParameters: {'clinic_id': _activeClinicId});
 
     try {
-      final response = await _client.get(uri, headers: await _buildHeaders());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const <Patient>[];
       }
@@ -113,7 +109,7 @@ class ApiPatientRepository extends MockPatientRepository {
     try {
       final response = await _client.post(
         uri,
-        headers: await _buildHeaders(),
+        headers: _jsonHeaders,
         body: jsonEncode({
           'name': name,
           'phone': phone,
@@ -159,7 +155,7 @@ class ApiPatientRepository extends MockPatientRepository {
     );
 
     try {
-      final response = await _client.get(uri, headers: await _buildHeaders());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception("Failed to load profile");
       }
@@ -192,7 +188,7 @@ class ApiPatientRepository extends MockPatientRepository {
     try {
       final response = await _client.patch(
         uri,
-        headers: await _buildHeaders(),
+        headers: _jsonHeaders,
         body: jsonEncode(updates),
       );
       return response.statusCode >= 200 && response.statusCode < 300;
@@ -214,7 +210,7 @@ class ApiPatientRepository extends MockPatientRepository {
         );
 
     try {
-      final response = await _client.post(uri, headers: await _buildHeaders());
+      final response = await _client.post(uri, headers: _jsonHeaders);
       return response.statusCode >= 200 && response.statusCode < 300;
     } catch (_) {
       return false;
@@ -227,7 +223,7 @@ class ApiPatientRepository extends MockPatientRepository {
       '${ApiConfig.getBaseUrl()}/v1/patients/$patientId/consents',
     ).replace(queryParameters: {'clinic_id': _activeClinicId});
     try {
-      final response = await _client.get(uri, headers: await _buildHeaders());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final decoded = jsonDecode(response.body);
         if (decoded is List) {
@@ -260,7 +256,7 @@ class ApiPatientRepository extends MockPatientRepository {
       };
       final response = await _client.post(
         uri,
-        headers: await _buildHeaders(),
+        headers: _jsonHeaders,
         body: jsonEncode(payload),
       );
       return response.statusCode >= 200 && response.statusCode < 300;
@@ -283,7 +279,11 @@ class ApiPatientRepository extends MockPatientRepository {
       '${ApiConfig.getBaseUrl()}/v1/reports',
     ).replace(queryParameters: {'clinic_id': _activeClinicId});
 
-    try {
+    // A multipart body is a single-subscription stream: once sent it's consumed
+    // and cannot be replayed. Build it from a factory so that if the first
+    // attempt 401s, AuthHttpClient can refresh and re-create the request (file
+    // re-read from disk) for the retry.
+    Future<http.BaseRequest> buildRequest() async {
       final request = http.MultipartRequest('POST', uri)
         ..fields['patient_id'] = patientId
         ..fields['title'] = reportType
@@ -294,11 +294,11 @@ class ApiPatientRepository extends MockPatientRepository {
       }
 
       request.files.add(await http.MultipartFile.fromPath('file', filePath));
-      final hdrs = await _buildHeaders();
-      if (hdrs.containsKey('Authorization')) {
-        request.headers['Authorization'] = hdrs['Authorization']!;
-      }
-      final response = await _client.send(request);
+      return request;
+    }
+
+    try {
+      final response = await sendRetryable(_client, buildRequest);
       return response.statusCode >= 200 && response.statusCode < 300;
     } catch (_) {
       return false;
@@ -312,7 +312,7 @@ class ApiPatientRepository extends MockPatientRepository {
     ).replace(queryParameters: {'clinic_id': clinicId});
 
     try {
-      final response = await _client.get(uri, headers: await _buildHeaders());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const <Doctor>[];
       }
@@ -343,7 +343,7 @@ class ApiPatientRepository extends MockPatientRepository {
     );
 
     try {
-      final response = await _client.get(uri, headers: await _buildHeaders());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const <Appointment>[];
       }
@@ -392,7 +392,7 @@ class ApiPatientRepository extends MockPatientRepository {
     try {
       final response = await _client.post(
         uri,
-        headers: await _buildHeaders(),
+        headers: _jsonHeaders,
         body: jsonEncode(payload),
       );
 
@@ -442,7 +442,7 @@ class ApiPatientRepository extends MockPatientRepository {
     try {
       final response = await _client.post(
         uri,
-        headers: await _buildHeaders(),
+        headers: _jsonHeaders,
         body: jsonEncode(payload),
       );
 
@@ -476,7 +476,7 @@ class ApiPatientRepository extends MockPatientRepository {
     );
 
     try {
-      final response = await _client.get(uri, headers: await _buildHeaders());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const <ReminderTemplate>[];
       }
@@ -514,7 +514,7 @@ class ApiPatientRepository extends MockPatientRepository {
     );
 
     try {
-      final response = await _client.get(uri, headers: await _buildHeaders());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const <Appointment>[];
       }
@@ -556,7 +556,7 @@ class ApiPatientRepository extends MockPatientRepository {
         );
 
     try {
-      final response = await _client.get(uri, headers: await _buildHeaders());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return const <String>[];
       }
@@ -610,7 +610,7 @@ class ApiPatientRepository extends MockPatientRepository {
     try {
       final recordsResponse = await _client.get(
         recordsUri,
-        headers: await _buildHeaders(),
+        headers: _jsonHeaders,
       );
 
       final timeline = <Report>[];
@@ -648,7 +648,7 @@ class ApiPatientRepository extends MockPatientRepository {
     try {
       final visitsResponse = await _client.get(
         visitsUri,
-        headers: await _buildHeaders(),
+        headers: _jsonHeaders,
       );
       if (visitsResponse.statusCode < 200 || visitsResponse.statusCode >= 300) {
         return const <Report>[];

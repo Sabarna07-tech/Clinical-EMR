@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/api_config.dart';
+import '../core/auth_http_client.dart';
 import '../core/logger.dart';
 
 class PatientInvoice {
@@ -62,25 +62,21 @@ class PaymentIntentDetails {
 }
 
 class ApiBillingService {
-  ApiBillingService({http.Client? client}) : _client = client ?? http.Client();
+  /// Authorization + silent refresh/retry come from the shared [AuthHttpClient].
+  ApiBillingService({http.Client? client}) : _client = client ?? sharedAuthHttpClient;
 
   final http.Client _client;
 
-  String get _baseUrl => ApiConfig.getBaseUrl();
+  static const Map<String, String> _jsonHeaders = {
+    'Content-Type': 'application/json',
+  };
 
-  Future<Map<String, String>> _headers() async {
-    const storage = FlutterSecureStorage();
-    final token = await storage.read(key: 'jwt_token');
-    return {
-      'Content-Type': 'application/json',
-      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
-    };
-  }
+  String get _baseUrl => ApiConfig.getBaseUrl();
 
   Future<List<PatientInvoice>> getMyInvoices() async {
     final uri = Uri.parse('$_baseUrl/v1/invoices/');
     try {
-      final response = await _client.get(uri, headers: await _headers());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         AppLogger.e(
           'API Error: getMyInvoices failed - ${response.statusCode} ${response.body}',
@@ -102,7 +98,7 @@ class ApiBillingService {
   Future<PaymentIntentDetails?> createPayIntent(String invoiceId) async {
     final uri = Uri.parse('$_baseUrl/v1/invoices/$invoiceId/pay-intent');
     try {
-      final response = await _client.post(uri, headers: await _headers());
+      final response = await _client.post(uri, headers: _jsonHeaders);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         AppLogger.e(
           'API Error: createPayIntent failed - ${response.statusCode} ${response.body}',

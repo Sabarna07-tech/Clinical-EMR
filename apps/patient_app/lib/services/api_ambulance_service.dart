@@ -1,37 +1,32 @@
 import 'dart:convert';
 
 import 'package:clinic_domain/clinic_domain.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/api_config.dart';
+import '../core/auth_http_client.dart';
 import '../core/logger.dart';
+import '../core/token_store.dart';
 
 /// HTTP client for the ambulance service (`/v1/ambulance`).
 ///
-/// Mirrors the auth/token conventions of [ApiBillingService] and
-/// [ApiTelehealthService]: base URL from [ApiConfig], bearer token from
-/// [FlutterSecureStorage].
+/// Base URL from [ApiConfig]. Authorization (and silent token refresh + retry on
+/// a 401) is handled by the shared [AuthHttpClient].
 class ApiAmbulanceService {
   ApiAmbulanceService({http.Client? client})
-      : _client = client ?? http.Client();
+      : _client = client ?? sharedAuthHttpClient;
 
   final http.Client _client;
 
+  static const Map<String, String> _jsonHeaders = {
+    'Content-Type': 'application/json',
+  };
+
+  /// Only for the WebSocket URI below, which authenticates via a query param
+  /// rather than an Authorization header.
+  static const TokenStore _tokenStore = SecureTokenStore();
+
   String get _baseUrl => ApiConfig.getBaseUrl();
-
-  Future<String?> _readToken() async {
-    const storage = FlutterSecureStorage();
-    return storage.read(key: 'jwt_token');
-  }
-
-  Future<Map<String, String>> _headers() async {
-    final token = await _readToken();
-    return {
-      'Content-Type': 'application/json',
-      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
-    };
-  }
 
   bool _ok(int code) => code >= 200 && code < 300;
 
@@ -39,7 +34,7 @@ class ApiAmbulanceService {
   Future<List<AmbulanceVehicleType>> getTypes() async {
     final uri = Uri.parse('$_baseUrl/v1/ambulance/types');
     try {
-      final response = await _client.get(uri, headers: await _headers());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (!_ok(response.statusCode)) {
         AppLogger.e('API Error: getTypes ${response.statusCode} ${response.body}');
         return const [];
@@ -77,7 +72,7 @@ class ApiAmbulanceService {
     try {
       final response = await _client.post(
         uri,
-        headers: await _headers(),
+        headers: _jsonHeaders,
         body: jsonEncode(body),
       );
       if (!_ok(response.statusCode)) {
@@ -127,7 +122,7 @@ class ApiAmbulanceService {
     try {
       final response = await _client.post(
         uri,
-        headers: await _headers(),
+        headers: _jsonHeaders,
         body: jsonEncode(body),
       );
       if (!_ok(response.statusCode)) {
@@ -148,7 +143,7 @@ class ApiAmbulanceService {
   Future<List<AmbulanceRequest>> listRequests() async {
     final uri = Uri.parse('$_baseUrl/v1/ambulance/requests');
     try {
-      final response = await _client.get(uri, headers: await _headers());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (!_ok(response.statusCode)) {
         AppLogger.e('API Error: listRequests ${response.statusCode} ${response.body}');
         return const [];
@@ -168,7 +163,7 @@ class ApiAmbulanceService {
   Future<AmbulanceRequest?> getRequest(String requestId) async {
     final uri = Uri.parse('$_baseUrl/v1/ambulance/requests/$requestId');
     try {
-      final response = await _client.get(uri, headers: await _headers());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (!_ok(response.statusCode)) return null;
       final decoded = jsonDecode(response.body);
       return decoded is Map<String, dynamic>
@@ -185,7 +180,7 @@ class ApiAmbulanceService {
     try {
       final response = await _client.patch(
         uri,
-        headers: await _headers(),
+        headers: _jsonHeaders,
         body: jsonEncode({'reason': reason}),
       );
       if (!_ok(response.statusCode)) {
@@ -206,7 +201,7 @@ class ApiAmbulanceService {
   Future<AmbulanceTracking?> track(String requestId) async {
     final uri = Uri.parse('$_baseUrl/v1/ambulance/requests/$requestId/track');
     try {
-      final response = await _client.get(uri, headers: await _headers());
+      final response = await _client.get(uri, headers: _jsonHeaders);
       if (!_ok(response.statusCode)) return null;
       final decoded = jsonDecode(response.body);
       return decoded is Map<String, dynamic>
@@ -220,7 +215,7 @@ class ApiAmbulanceService {
 
   /// WebSocket URI for live tracking (auth via `?token=` query param).
   Future<Uri> trackingSocketUri(String requestId) async {
-    final token = await _readToken() ?? '';
+    final token = await _tokenStore.readAccessToken() ?? '';
     final base = _baseUrl
         .replaceFirst('https://', 'wss://')
         .replaceFirst('http://', 'ws://');

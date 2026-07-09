@@ -276,6 +276,18 @@ class PatientAuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Called by [AuthHttpClient] when a token refresh fails: the refresh token is
+  /// gone or rejected, so the session can't be recovered. Tokens are already
+  /// cleared by the client; drop the in-memory session so the app routes to
+  /// login instead of rendering broken/empty screens.
+  void handleSessionExpired() {
+    if (!isAuthenticated && !_otpRequested && !_registrationRequired) {
+      return; // already signed out — nothing to tear down
+    }
+    AppLogger.i('Session expired: refresh failed, signing out.');
+    logout();
+  }
+
   void logout() {
     unawaited(_clearPersistedPatientId());
     const storage = FlutterSecureStorage();

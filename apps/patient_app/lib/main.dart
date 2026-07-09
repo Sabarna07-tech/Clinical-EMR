@@ -2,6 +2,7 @@ import 'package:clinic_ui_widgets/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'core/auth_http_client.dart';
 import 'providers/ambulance_provider.dart';
 import 'providers/patient_auth_provider.dart';
 import 'providers/patient_dashboard_provider.dart';
@@ -28,10 +29,17 @@ class PatientApp extends StatelessWidget {
       providers: [
         Provider<MockPatientRepository>(create: (_) => resolvedRepository),
         ChangeNotifierProvider<PatientAuthProvider>(
-          create: (context) => PatientAuthProvider(
-            repository: context.read<MockPatientRepository>(),
-            authRepository: ApiPatientAuthRepository(),
-          ),
+          create: (context) {
+            final authProvider = PatientAuthProvider(
+              repository: context.read<MockPatientRepository>(),
+              authRepository: ApiPatientAuthRepository(),
+            );
+            // A refresh that can't be recovered signs the user out cleanly and
+            // _PatientAppRoot routes back to the login screen.
+            sharedAuthHttpClient.onSessionExpired =
+                authProvider.handleSessionExpired;
+            return authProvider;
+          },
         ),
         ChangeNotifierProvider<PatientDashboardProvider>(
           create: (context) => PatientDashboardProvider(
