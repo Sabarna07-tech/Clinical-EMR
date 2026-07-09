@@ -1,7 +1,6 @@
 # Miscellaneous
 *.class
 *.log
-*.pyc
 *.swp
 .DS_Store
 .atom/
@@ -22,13 +21,15 @@ migrate_working_dir/
 # .vscode/
 
 # Flutter/Dart/Pub related
+# `**/build/`, not `/build/`: build output also lands under apps/*/ and
+# packages/*/, and none of the packages carry their own .gitignore.
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
-/build/
+**/build/
 /coverage/
 
 # Symbolication related
@@ -42,14 +43,21 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Local secrets
+# Local secrets — the backend .env only. `.env.example` stays tracked as the
+# template, and each Flutter app's .env is a tracked, secret-free asset
+# (API_BASE_URL) declared in its pubspec, so do NOT add a blanket `.env` rule.
 backend/api/.env
+!backend/api/.env.example
 
-# Python virtual environments
+# Python caches / virtual environments
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
 .venv/
 venv/
 
-# SQLite dev databases
+# SQLite dev databases — never tracked (bloat + patient-data leakage)
 *.db
 *.db-shm
 *.db-wal
