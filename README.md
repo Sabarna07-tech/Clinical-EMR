@@ -15,13 +15,14 @@ A full-stack clinic management platform: a FastAPI backend with async PostgreSQL
 ```
 clinic_emr/
 ├── apps/
-│   ├── doctor_app/          # Flutter EMR app (179 tests)
-│   ├── patient_app/         # Flutter patient app (30 tests)
+│   ├── doctor_app/          # Flutter EMR app (171 tests)
+│   ├── patient_app/         # Flutter patient app (22 tests)
 │   └── admin_app/           # Flutter admin console
 ├── packages/
 │   ├── domain/              # clinic_domain — shared Dart models
 │   ├── local_cache/         # clinic_local_cache — SQLite wrapper (schema v19)
-│   └── ui_widgets/          # clinic_ui_widgets — shared theme & widgets
+│   ├── ui_widgets/          # clinic_ui_widgets — shared theme & widgets
+│   └── api_client/          # clinic_api_client — auth HTTP client, silent token refresh (10 tests)
 ├── backend/
 │   ├── api/                 # FastAPI app (src/, alembic/, tests/)
 │   └── ai-service/          # AI proxy microservice
@@ -229,10 +230,10 @@ Test files:
 ### Flutter — analyze + unit/widget tests
 
 ```bash
-# Doctor app: 179 tests (incl. silent token refresh/retry)
+# Doctor app: 171 tests
 cd apps/doctor_app && flutter analyze && flutter test
 
-# Patient app: 30 tests (incl. silent token refresh/retry, OTP-first auth routing, ambulance)
+# Patient app: 22 tests (incl. OTP-first auth routing, ambulance)
 cd apps/patient_app && flutter analyze && flutter test
 
 # Admin app: analyze + 2 ambulance widget tests (15 pre-existing info lints, no errors)
@@ -241,11 +242,18 @@ cd apps/admin_app && flutter analyze && flutter test
 # Shared domain: ambulance model round-trip tests
 cd packages/domain && flutter test
 
+# Shared API client: silent token refresh/retry, single-flight, session expiry (10 tests)
+cd packages/api_client && flutter analyze && flutter test
+
 # Shared packages: analyze each
 cd packages/domain && flutter pub get && flutter analyze
 cd packages/local_cache && flutter pub get && flutter analyze
 cd packages/ui_widgets && flutter pub get && flutter analyze
 ```
+
+> The authenticated HTTP client (silent 15-minute access-token refresh + retry)
+> lives once in `packages/api_client` and is shared by every app; its behavior is
+> verified centrally there rather than duplicated per app.
 
 Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 

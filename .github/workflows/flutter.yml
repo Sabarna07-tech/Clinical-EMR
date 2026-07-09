@@ -76,3 +76,9 @@ jobs:
         cd packages/ui_widgets
         flutter pub get
         flutter analyze
+    - name: Analyze + Test API Client
+      run: |
+        cd packages/api_client
+        flutter pub get
+        flutter analyze
+        flutter test
