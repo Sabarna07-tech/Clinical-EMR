@@ -21,6 +21,8 @@ dependencies:
     path: ../../packages/domain
   clinic_ui_widgets:
     path: ../../packages/ui_widgets
+  clinic_api_client:
+    path: ../../packages/api_client
   flutter_secure_storage: ^10.3.0
   flutter_webrtc: ^1.2.0
   web_socket_channel: ^3.0.1

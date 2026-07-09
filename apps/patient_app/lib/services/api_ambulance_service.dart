@@ -3,10 +3,9 @@ import 'dart:convert';
 import 'package:clinic_domain/clinic_domain.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/api_client.dart';
 import '../core/api_config.dart';
-import '../core/auth_http_client.dart';
 import '../core/logger.dart';
-import '../core/token_store.dart';
 
 /// HTTP client for the ambulance service (`/v1/ambulance`).
 ///

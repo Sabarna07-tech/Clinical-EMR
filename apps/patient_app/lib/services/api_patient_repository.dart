@@ -8,8 +8,8 @@ import 'package:clinic_domain/models/reminder_template.dart';
 import 'package:clinic_domain/models/report.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/api_client.dart';
 import '../core/api_config.dart';
-import '../core/auth_http_client.dart';
 import 'mock_patient_repository.dart';
 
 class ApiPatientRepository extends MockPatientRepository {

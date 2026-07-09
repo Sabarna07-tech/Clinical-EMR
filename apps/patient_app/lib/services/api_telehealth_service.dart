@@ -2,10 +2,9 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../core/api_client.dart';
 import '../core/api_config.dart';
-import '../core/auth_http_client.dart';
 import '../core/logger.dart';
-import '../core/token_store.dart';
 
 class ApiTelehealthService {
   /// Authorization + silent refresh/retry come from the shared [AuthHttpClient].
