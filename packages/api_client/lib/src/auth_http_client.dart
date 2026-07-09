@@ -2,8 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import 'api_config.dart';
-import 'logger.dart';
+import 'auth_logger.dart';
 import 'token_store.dart';
 
 /// Thrown once the refresh token is rejected: the session is unrecoverable and
@@ -29,28 +28,35 @@ typedef RequestFactory = Future<http.BaseRequest> Function();
 /// An [http.Client] that keeps the session alive transparently.
 ///
 /// Attaches the bearer access token, and on a `401` refreshes once via
-/// `POST /v1/auth/refresh` and retries the original request a single time.
-/// Concurrent 401s share one refresh (single-flight), so a burst of parallel
-/// requests can't stampede the endpoint. If the refresh itself fails, tokens are
-/// cleared, [onSessionExpired] fires, and a [SessionExpiredException] is thrown.
+/// `POST {baseUrl}/v1/auth/refresh` and retries the original request a single
+/// time. Concurrent 401s share one refresh (single-flight), so a burst of
+/// parallel requests can't stampede the endpoint. If the refresh itself fails,
+/// tokens are cleared, [onSessionExpired] fires, and a [SessionExpiredException]
+/// is thrown.
 ///
 /// Because it extends [http.BaseClient] it is a drop-in `http.Client`: services
 /// keep taking an `http.Client` and tests can still inject a mock.
 ///
+/// App-agnostic by construction: [baseUrl] and [AuthLogger] are injected, so the
+/// package never reaches into an app's config or logging.
+///
 /// Tokens are never logged.
 class AuthHttpClient extends http.BaseClient {
   AuthHttpClient({
+    required String Function() baseUrl,
     http.Client? inner,
     TokenStore? tokenStore,
-    String Function()? baseUrl,
+    AuthLogger logger = const SilentAuthLogger(),
     this.onSessionExpired,
-  }) : _inner = inner ?? http.Client(),
+  }) : _baseUrl = baseUrl,
+       _inner = inner ?? http.Client(),
        _tokenStore = tokenStore ?? const SecureTokenStore(),
-       _baseUrl = baseUrl ?? ApiConfig.getBaseUrl;
+       _logger = logger;
 
   final http.Client _inner;
   final TokenStore _tokenStore;
   final String Function() _baseUrl;
+  final AuthLogger _logger;
 
   /// Called after a failed refresh, once tokens have been cleared, so the app
   /// can drop its session state and route to login.
@@ -66,8 +72,8 @@ class AuthHttpClient extends http.BaseClient {
       return sendRetryable(() async => _cloneRequest(request));
     }
     // A streamed body that's already been built can't be replayed. Send it once
-    // with a token attached; callers needing refresh+retry (e.g. the multipart
-    // report upload) should go through [sendRetryable] with a factory instead.
+    // with a token attached; callers needing refresh+retry (e.g. a multipart
+    // upload) should go through [sendRetryable] with a factory instead.
     return _attachAndSend(request);
   }
 
@@ -127,13 +133,13 @@ class AuthHttpClient extends http.BaseClient {
         body: jsonEncode({'refresh_token': refreshToken}),
       );
     } catch (error, stackTrace) {
-      AppLogger.e('Auth: token refresh request failed', error, stackTrace);
+      _logger.error('Auth: token refresh request failed', error, stackTrace);
       await _expireSession();
       throw const SessionExpiredException('Could not reach the refresh endpoint.');
     }
 
     if (response.statusCode != 200) {
-      AppLogger.e('Auth: token refresh rejected (${response.statusCode})');
+      _logger.error('Auth: token refresh rejected (${response.statusCode})');
       await _expireSession();
       throw const SessionExpiredException('Refresh token is invalid or expired.');
     }
@@ -151,7 +157,7 @@ class AuthHttpClient extends http.BaseClient {
       accessToken: accessToken,
       refreshToken: decoded is Map ? decoded['refresh_token']?.toString() : null,
     );
-    AppLogger.i('Auth: access token refreshed');
+    _logger.info('Auth: access token refreshed');
     return accessToken;
   }
 
@@ -172,13 +178,6 @@ class AuthHttpClient extends http.BaseClient {
   @override
   void close() => _inner.close();
 }
-
-/// Process-wide authenticated client.
-///
-/// Services default to this so every authenticated request gets silent refresh
-/// and retry without each call site having to plumb a client through. Tests
-/// inject their own client instead.
-final AuthHttpClient sharedAuthHttpClient = AuthHttpClient();
 
 /// Sends a [factory]-built request through [client], getting refresh + retry
 /// when [client] is an [AuthHttpClient].

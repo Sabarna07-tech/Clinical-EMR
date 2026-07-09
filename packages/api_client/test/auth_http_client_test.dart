@@ -4,8 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:patient_app/core/auth_http_client.dart';
-import 'package:patient_app/core/token_store.dart';
+import 'package:clinic_api_client/api_client.dart';
 
 const String _baseUrl = 'http://api.test';
 final Uri _protectedUri = Uri.parse('$_baseUrl/v1/invoices/');
@@ -218,6 +217,8 @@ void main() {
     expect(bodies.first, bodies.last, reason: 'retry must resend the same body');
   });
 
+  // Covers both apps' multipart paths: patient_app's report upload and
+  // doctor_app's /v1/ai/scribe audio upload.
   test('multipart upload is rebuilt and replayed after a refresh', () async {
     final store = _FakeTokenStore();
     final bodies = <String>[];
@@ -280,4 +281,65 @@ void main() {
     expect(response.statusCode, 200);
     expect(calls, 1);
   });
+
+  test('the injected logger sees diagnostics but never a token', () async {
+    final store = _FakeTokenStore();
+    final logger = _RecordingAuthLogger();
+
+    final inner = MockClient((request) async {
+      if (request.url.path == _refreshPath) {
+        return http.Response(
+          jsonEncode({'access_token': 'new-access', 'refresh_token': 'refresh-2'}),
+          200,
+        );
+      }
+      return request.headers['Authorization'] == 'Bearer old-access'
+          ? http.Response('unauthorized', 401)
+          : http.Response('{}', 200);
+    });
+
+    final client = AuthHttpClient(
+      baseUrl: () => _baseUrl,
+      inner: inner,
+      tokenStore: store,
+      logger: logger,
+    );
+    final response = await client.get(_protectedUri);
+
+    expect(response.statusCode, 200);
+    expect(logger.messages, contains('Auth: access token refreshed'));
+    // Tokens must never reach the log sink.
+    for (final message in logger.messages) {
+      expect(message, isNot(contains('old-access')));
+      expect(message, isNot(contains('new-access')));
+      expect(message, isNot(contains('refresh-1')));
+      expect(message, isNot(contains('refresh-2')));
+    }
+  });
+
+  test('the default logger is silent (no sink required)', () async {
+    final store = _FakeTokenStore();
+    final inner = MockClient((request) async => http.Response('{}', 200));
+
+    // Constructed without a logger: must not throw.
+    final client = AuthHttpClient(
+      baseUrl: () => _baseUrl,
+      inner: inner,
+      tokenStore: store,
+    );
+
+    expect((await client.get(_protectedUri)).statusCode, 200);
+  });
+}
+
+/// Captures every message the client emits, so we can assert no token leaks.
+class _RecordingAuthLogger implements AuthLogger {
+  final List<String> messages = [];
+
+  @override
+  void info(String message) => messages.add(message);
+
+  @override
+  void error(String message, [Object? error, StackTrace? stackTrace]) =>
+      messages.add(message);
 }
