@@ -14,6 +14,22 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.database import Base, get_db
 from src.main import app
+from src.models import Clinic, OtpChallenge
+from src.security import create_registration_token
+from src.sms import SmsSender, get_sms_sender
+
+
+class _CapturingSender(SmsSender):
+    """Test SMS backend that records (phone, otp) instead of sending."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+
+    async def send_otp(self, phone: str, otp: str) -> None:
+        self.calls.append((phone, otp))
+
+
+PATIENT_OTP_MESSAGE = "If this number can receive OTP, a code has been sent."
 
 TEST_DB_PATH = "./test_auth_api.db"
 TEST_DATABASE_URL = f"sqlite:///{TEST_DB_PATH}"
@@ -136,20 +152,32 @@ def test_doctor_register_rejects_duplicate_phone():
 
 
 def test_patient_registration_and_login_flow():
+    """Reveal-after-verify onboarding: request OTP → verify (learn registration is
+    required + get a scoped token) → register → then a normal login works."""
     with TestClient(app) as client:
         phone = "9666666666"
 
-        # 1. Request OTP for unknown patient should return registration_required=True
+        # 1. Request OTP — generic, non-enumerating response (no registration hint).
         request_otp_response = client.post(
             "/v1/auth/patient/request-otp",
             json={"phone": phone},
         )
         assert request_otp_response.status_code == 200
-        assert request_otp_response.json()["registration_required"] is True
+        assert request_otp_response.json() == {"message": PATIENT_OTP_MESSAGE}
 
-        # 2. Register the patient
-        # We need a clinic ID. Let's create one.
-        from src.models import Clinic
+        # 2. Verify OTP for the (as-yet unregistered) phone. Registration status is
+        #    disclosed only now, behind proof-of-possession, with a scoped token.
+        verify_response = client.post(
+            "/v1/auth/patient/verify-otp",
+            json={"phone": phone, "otp": "123456"},
+        )
+        assert verify_response.status_code == 200
+        verify_body = verify_response.json()
+        assert verify_body["registration_required"] is True
+        registration_token = verify_body["registration_token"]
+        assert registration_token
+
+        # 3. Complete registration with the scoped token (need a clinic to join).
         db = TestingSessionLocal()
         test_clinic = Clinic(name="Test Clinic")
         db.add(test_clinic)
@@ -164,24 +192,118 @@ def test_patient_registration_and_login_flow():
                 "phone": phone,
                 "name": "John Doe",
                 "clinic_id": clinic_id_str,
-                "gender": "Male"
-            }
+                "gender": "Male",
+                "registration_token": registration_token,
+            },
         )
         assert register_response.status_code == 200
         register_body = register_response.json()
-        assert register_body["message"] == "Registration successful. OTP sent for verification."
-        
-        # 3. Verify OTP
-        dynamic_pat_otp = "123456"
-        verify_response = client.post(
-            "/v1/auth/patient/verify-otp",
-            json={"phone": phone, "otp": dynamic_pat_otp, "clinic_id": clinic_id_str},
-        )
-        assert verify_response.status_code == 200
+        assert register_body["phone"] == phone
+        assert register_body["clinic_id"] == clinic_id_str
+        assert register_body["name"] == "John Doe"
+        assert "access_token" in register_body
+        assert "refresh_token" in register_body
+        assert "id" in register_body
 
-        verify_body = verify_response.json()
-        assert verify_body["phone"] == phone
-        assert verify_body["clinic_id"] == clinic_id_str
-        assert "access_token" in verify_body
-        assert "refresh_token" in verify_body
-        assert "id" in verify_body
+        # 4. A subsequent login for the now-registered patient returns tokens
+        #    directly (no registration_required).
+        client.post("/v1/auth/patient/request-otp", json={"phone": phone})
+        login_response = client.post(
+            "/v1/auth/patient/verify-otp",
+            json={"phone": phone, "otp": "123456", "clinic_id": clinic_id_str},
+        )
+        assert login_response.status_code == 200
+        login_body = login_response.json()
+        assert "registration_required" not in login_body
+        assert login_body["id"] == register_body["id"]
+        assert login_body["phone"] == phone
+        assert "access_token" in login_body
+
+
+def test_patient_request_otp_is_non_enumerating():
+    """patient/request-otp must be indistinguishable for a registered vs an
+    unregistered number: same status, same body, both mint a challenge and both
+    attempt an SMS send. No pre-verification registration signal leaks."""
+    sender = _CapturingSender()
+    app.dependency_overrides[get_sms_sender] = lambda: sender
+
+    registered_phone = "9600000001"
+    unregistered_phone = "9600000002"
+
+    # Seed a registered patient for the "known" number.
+    db = TestingSessionLocal()
+    clinic = Clinic(name="Enum Clinic")
+    db.add(clinic)
+    db.commit()
+    db.refresh(clinic)
+    from src.models import Patient
+    db.add(Patient(clinic_id=clinic.id, phone=registered_phone, name="Known"))
+    db.commit()
+    db.close()
+
+    with TestClient(app) as client:
+        reg_resp = client.post("/v1/auth/patient/request-otp", json={"phone": registered_phone})
+        unreg_resp = client.post("/v1/auth/patient/request-otp", json={"phone": unregistered_phone})
+
+    # Identical status + body — no registration_required / clinic_id disclosed.
+    assert reg_resp.status_code == unreg_resp.status_code == 200
+    assert reg_resp.json() == unreg_resp.json() == {"message": PATIENT_OTP_MESSAGE}
+
+    # Both numbers got a challenge and a send attempt (unknown numbers are OTP'd too).
+    assert (registered_phone, "123456") in sender.calls
+    assert (unregistered_phone, "123456") in sender.calls
+
+    db = TestingSessionLocal()
+    for phone in (registered_phone, unregistered_phone):
+        rows = db.query(OtpChallenge).filter(OtpChallenge.phone == phone).all()
+        assert len(rows) == 1
+    db.close()
+
+
+def test_registration_token_cannot_hijack_existing_account():
+    """A registration token proves phone possession, but must not let the holder
+    overwrite/hijack a profile that already exists at the target clinic; and
+    registration without a token is rejected outright."""
+    with TestClient(app) as client:
+        phone = "9611111111"
+
+        db = TestingSessionLocal()
+        clinic = Clinic(name="Hijack Clinic")
+        db.add(clinic)
+        db.commit()
+        db.refresh(clinic)
+        clinic_id_str = str(clinic.id)
+        from src.models import Patient
+        db.add(Patient(clinic_id=clinic.id, phone=phone, name="Original Owner"))
+        db.commit()
+        db.close()
+
+        # Legitimately verify possession of the phone → get a registration token.
+        client.post("/v1/auth/patient/request-otp", json={"phone": phone})
+        verify_body = client.post(
+            "/v1/auth/patient/verify-otp",
+            json={"phone": phone, "otp": "123456"},
+        ).json()
+        # An existing patient logs in — no token to hijack with in the first place.
+        assert "registration_required" not in verify_body
+
+        # Even wielding a valid token for this phone, re-registering at the same
+        # clinic is refused (can't overwrite the existing account).
+        token = create_registration_token(phone)
+        hijack = client.post(
+            "/v1/auth/patient/register",
+            json={
+                "phone": phone,
+                "name": "Impostor",
+                "clinic_id": clinic_id_str,
+                "registration_token": token,
+            },
+        )
+        assert hijack.status_code == 400
+
+        # Registration with no token at all is rejected (401), not silently allowed.
+        no_token = client.post(
+            "/v1/auth/patient/register",
+            json={"phone": "9622222222", "name": "No Token", "clinic_id": clinic_id_str},
+        )
+        assert no_token.status_code == 401
