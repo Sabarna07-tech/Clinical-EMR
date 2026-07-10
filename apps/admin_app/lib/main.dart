@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
 
 import 'core/auth_provider.dart';
 import 'core/router.dart';
@@ -34,10 +35,9 @@ class AdminApp extends StatelessWidget {
 
     return MaterialApp.router(
       title: 'PulseDesk Admin',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-        useMaterial3: true,
-      ),
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: ThemeMode.system,
       routerConfig: router,
     );
   }
