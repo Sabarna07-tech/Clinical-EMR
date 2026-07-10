@@ -4,9 +4,15 @@ AI Service — standalone proxy for AI model calls.
 This service decouples the mobile app from the AI model entirely.
 The mobile app calls /v1/ai/interpret-report; this service proxies to Gemini/OpenAI.
 
+Auth: endpoints require a JWT bearer token (see src/security.py) — reusing the
+main API's JWT_SECRET so a doctor_app session token works here too. Mandatory
+when ENV=production; optional in any other environment, so local dev without a
+running main API stays easy.
+
 Run:
     pip install -r requirements.txt
     export GEMINI_API_KEY=your-key
+    export JWT_SECRET=same-secret-as-backend-api   # required in production
     uvicorn src.main:app --reload --port 8001
 """
 import os

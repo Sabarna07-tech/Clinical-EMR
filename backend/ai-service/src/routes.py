@@ -1,8 +1,10 @@
 """AI service routes — mirrors the /v1/ai router from backend/api but as a standalone service."""
 import os
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+
+from .security import require_auth
 
 router = APIRouter()
 
@@ -40,7 +42,7 @@ def _gemini_model():
 
 
 @router.post("/interpret-report", response_model=ReportInterpretResponse)
-async def interpret_report(req: ReportInterpretRequest):
+async def interpret_report(req: ReportInterpretRequest, _token: dict | None = Depends(require_auth)):
     model = _gemini_model()
     if model is None:
         return ReportInterpretResponse(
