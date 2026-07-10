@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 import '../screens/doctor_discoverability_screen.dart';
 import '../screens/slot_management_screen.dart';
 import '../screens/local_integration_simulator_screen.dart';
+import 'package:clinic_ui_widgets/gallery/component_gallery_screen.dart';
 import 'package:clinic_ui_widgets/theme/app_colors.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
 import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
@@ -653,6 +654,22 @@ class _ClinicSettingsScreenState extends State<ClinicSettingsScreen> {
                         icon: Icons.developer_mode,
                         text: 'Open Integration Simulator',
                         backgroundColor: AppColors.warning,
+                        isFullWidth: true,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      PrimaryButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const ComponentGalleryScreen(),
+                            ),
+                          );
+                        },
+                        icon: Icons.palette_outlined,
+                        text: 'Open Design System Gallery',
+                        backgroundColor: AppColors.secondary,
                         isFullWidth: true,
                       ),
                       const SizedBox(height: AppSpacing.lg),

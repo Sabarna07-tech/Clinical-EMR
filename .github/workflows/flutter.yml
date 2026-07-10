@@ -101,11 +101,18 @@ jobs:
         cd packages/local_cache
         flutter pub get
         flutter analyze
-    - name: Analyze UI Widgets
+    # Golden tests (tagged 'golden') are excluded here: they were generated
+    # on a Windows dev machine, and Flutter's golden image rendering is known
+    # to differ across host OSes (font hinting/anti-aliasing), so a Windows
+    # baseline isn't guaranteed to byte-match this Linux runner. They're run
+    # and reviewed locally / regenerated on whichever OS is authoritative for
+    # them (see docs/DESIGN_SYSTEM.md).
+    - name: Analyze + Test UI Widgets
       run: |
         cd packages/ui_widgets
         flutter pub get
         flutter analyze
+        flutter test --exclude-tags=golden
     - name: Analyze + Test API Client
       run: |
         cd packages/api_client

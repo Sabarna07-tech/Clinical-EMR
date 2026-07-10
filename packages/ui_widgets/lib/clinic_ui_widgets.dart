@@ -14,6 +14,9 @@ export 'theme/app_spacing.dart';
 export 'theme/app_theme.dart';
 export 'theme/app_typography.dart';
 
+// Gallery
+export 'gallery/component_gallery_screen.dart';
+
 // Common widgets
 export 'widgets/common/animated_entrance.dart';
 export 'widgets/common/app_card.dart';
