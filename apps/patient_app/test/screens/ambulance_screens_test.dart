@@ -52,6 +52,32 @@ class _FakeAmbulanceService extends ApiAmbulanceService {
   }
 
   @override
+  Future<AmbulanceRequest?> createRequest({
+    required String vehicleType,
+    required String requestType,
+    required String pickupAddress,
+    required String contactPhone,
+    double? pickupLat,
+    double? pickupLng,
+    String? destinationAddress,
+    double? destinationLat,
+    double? destinationLng,
+    String? chiefComplaint,
+    String? scheduledAt,
+    String priority = 'normal',
+  }) async {
+    request = AmbulanceRequest(
+      id: 'req-new-1',
+      pickupAddress: pickupAddress,
+      contactPhone: contactPhone,
+      vehicleType: vehicleType,
+      requestType: requestType,
+      status: 'requested',
+    );
+    return request;
+  }
+
+  @override
   Future<AmbulanceRequest?> getRequest(String requestId) async => request;
 
   @override
@@ -130,4 +156,47 @@ void main() {
     );
     expect(find.textContaining('Pay ₹'), findsOneWidget);
   });
+
+  testWidgets(
+    'full request flow: pick vehicle type, confirm, and land on the tracking screen',
+    (tester) async {
+      final fake = _FakeAmbulanceService();
+      final provider = AmbulanceProvider(service: fake);
+
+      await tester.pumpWidget(_wrap(const RequestAmbulanceScreen(), provider));
+      await tester.pump(); // run loadTypes postframe callback
+      await tester.pump();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Pickup address'),
+        'AB Block, Salt Lake',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Contact phone'),
+        '9800000000',
+      );
+
+      await tester.tap(find.text('BLS · Basic Life Support'));
+      await tester.pump();
+      await tester.pump();
+
+      final requestButton = find.text('Request Ambulance Now');
+      await tester.dragUntilVisible(
+        requestButton,
+        find.byType(Scrollable).first,
+        const Offset(0, -200),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(requestButton);
+      await tester.pumpAndSettle();
+
+      // Real navigation (pushReplacement) to the tracking screen for the
+      // newly created request.
+      expect(find.byType(AmbulanceTrackingScreen), findsOneWidget);
+      expect(find.byType(RequestAmbulanceScreen), findsNothing);
+      expect(find.text('Trip progress'), findsOneWidget);
+      expect(fake.request?.pickupAddress, 'AB Block, Salt Lake');
+      expect(fake.request?.vehicleType, 'BLS');
+    },
+  );
 }

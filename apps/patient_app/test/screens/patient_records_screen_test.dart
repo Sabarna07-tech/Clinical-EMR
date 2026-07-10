@@ -49,6 +49,63 @@ class _FlakyRecordsRepository extends MockPatientRepository {
   Future<List<Report>> getPatientVisits(String patientId) async => [];
 }
 
+/// Deterministic fake: returns a fixed, non-empty records list.
+class _FakeRecordsRepository extends MockPatientRepository {
+  @override
+  Future<Patient> getCurrentPatientProfile({String? patientId}) async =>
+      Patient(
+        patientId: 'mock-id-1',
+        name: 'Arjun Sharma',
+        age: 32,
+        sex: 'M',
+        phone: '+91 9876543210',
+        address: 'Kolkata',
+        createdAt: '2026-01-01',
+      );
+
+  @override
+  Future<List<Report>> getPatientRecords({String? patientId}) async => [
+    Report(
+      patientId: patientId ?? 'mock-id-1',
+      filePath: 'reports/lab-1.pdf',
+      reportType: 'CBC Report',
+      date: '2026-01-05',
+      category: 'lab_report',
+    ),
+    Report(
+      patientId: patientId ?? 'mock-id-1',
+      filePath: 'reports/xray-1.jpg',
+      reportType: 'Chest X-Ray',
+      date: '2025-12-20',
+      category: 'xray',
+    ),
+  ];
+
+  @override
+  Future<List<Report>> getPatientVisits(String patientId) async => [];
+}
+
+/// Deterministic fake: returns no records and no visits at all.
+class _EmptyRecordsRepository extends MockPatientRepository {
+  @override
+  Future<Patient> getCurrentPatientProfile({String? patientId}) async =>
+      Patient(
+        patientId: 'mock-id-1',
+        name: 'Arjun Sharma',
+        age: 32,
+        sex: 'M',
+        phone: '+91 9876543210',
+        address: 'Kolkata',
+        createdAt: '2026-01-01',
+      );
+
+  @override
+  Future<List<Report>> getPatientRecords({String? patientId}) async => [];
+
+  @override
+  Future<List<Report>> getPatientVisits(String patientId) async => [];
+}
+
 Widget _buildHarness(Widget child, MockPatientRepository repo) {
   final initialPatient = Patient(
     patientId: 'mock-id-1',
@@ -111,4 +168,31 @@ void main() {
       expect(find.text('Retry'), findsNothing);
     },
   );
+
+  testWidgets('renders the records list from a fake service', (tester) async {
+    await tester.pumpWidget(
+      _buildHarness(const PatientRecordsScreen(), _FakeRecordsRepository()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('CBC Report'), findsOneWidget);
+    expect(find.text('Chest X-Ray'), findsOneWidget);
+    expect(find.text('2026-01-05'), findsOneWidget);
+    expect(find.text('No records yet'), findsNothing);
+  });
+
+  testWidgets('shows the empty state when there are no records or visits', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _buildHarness(const PatientRecordsScreen(), _EmptyRecordsRepository()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No records yet'), findsOneWidget);
+    expect(
+      find.text('Upload your first report or prescription to begin.'),
+      findsOneWidget,
+    );
+  });
 }
