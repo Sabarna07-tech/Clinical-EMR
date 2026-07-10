@@ -28,8 +28,8 @@ ship-readiness checklist), [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION
 ```
 clinic_emr/
 ├── apps/
-│   ├── doctor_app/          # Flutter EMR app (171 tests)
-│   ├── patient_app/         # Flutter patient app (23 tests)
+│   ├── doctor_app/          # Flutter EMR app (180 tests + 1 e2e)
+│   ├── patient_app/         # Flutter patient app (31 tests + 1 e2e)
 │   └── admin_app/           # Flutter admin console (2 tests)
 ├── packages/
 │   ├── domain/              # clinic_domain — shared Dart models (6 tests)
@@ -250,11 +250,20 @@ Test files:
 ### Flutter — analyze + unit/widget tests
 
 ```bash
-# Doctor app: 171 tests
+# Doctor app: 180 tests (incl. widget/interaction coverage for staff login,
+# Add Visit + CDSS, and the appointment request inbox)
 cd apps/doctor_app && flutter analyze && flutter test
 
-# Patient app: 23 tests (incl. OTP-first auth routing, ambulance, AsyncStateView error+retry)
+# Patient app: 31 tests (incl. OTP-first auth routing, booking, records,
+# ambulance widget/interaction coverage, AsyncStateView error+retry)
 cd apps/patient_app && flutter analyze && flutter test
+
+# End-to-end (integration_test): one happy path per app, driving the real
+# app widget tree with the backend stubbed via injected fakes. Needs a real
+# Android/iOS/desktop target — see docs/TEST_COVERAGE.md for the run command
+# and CI wiring.
+cd apps/patient_app && flutter test integration_test/app_test.dart
+cd apps/doctor_app && flutter test integration_test/app_test.dart
 
 # Admin app: analyze + 2 ambulance widget tests (15 pre-existing info lints, no errors)
 cd apps/admin_app && flutter analyze && flutter test
@@ -290,8 +299,9 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 | `backend/api` pytest | 202/202 pass |
 | `backend/ai-service` pytest | 8/8 pass (JWT auth: dev-optional, prod-mandatory) |
 | `alembic upgrade head` | succeeds (async) |
-| doctor_app analyze / test | clean / 171 pass |
-| patient_app analyze / test | clean / 23 pass |
+| doctor_app analyze / test | clean / 180 pass |
+| patient_app analyze / test | clean / 31 pass |
+| doctor_app / patient_app `integration_test` | 1 e2e happy path each (device/emulator required) |
 | admin_app analyze / test | no errors (info lints only) / 2 pass |
 | all 4 packages analyze | clean |
 | packages/domain test | ambulance model round-trips pass (6) |
@@ -369,7 +379,7 @@ Use Swagger at `/docs`: request OTP (`POST /v1/auth/otp/request`), verify (`POST
 
 Three GitHub Actions workflows run on push/PR to `main`:
 
-- **Flutter CI** (`.github/workflows/flutter.yml`) — pinned Flutter 3.44.0 with caching; analyze + test for doctor_app and patient_app, analyze for all three packages.
+- **Flutter CI** (`.github/workflows/flutter.yml`) — pinned Flutter 3.44.0 with caching; analyze + test for doctor_app and patient_app, analyze for all three packages, plus an `integration_tests` job that boots a headless Android emulator (KVM) and runs each app's `integration_test/app_test.dart` e2e happy path.
 - **Backend CI** (`.github/workflows/backend.yml`) — Python 3.12, `pip-audit` dependency scan, `pytest`.
 - **Security** (`.github/workflows/security.yml`) — `gitleaks` secret scanning (default ruleset + `.gitleaks.toml` allowlists).
 
