@@ -37,7 +37,7 @@ clinic_emr/
 │   ├── ui_widgets/          # clinic_ui_widgets — shared theme & widgets (5 tests)
 │   └── api_client/          # clinic_api_client — auth HTTP client, silent token refresh (10 tests)
 ├── backend/
-│   ├── api/                 # FastAPI app (src/, alembic/, tests/) — 192 tests
+│   ├── api/                 # FastAPI app (src/, alembic/, tests/) — 202 tests
 │   └── ai-service/          # AI proxy microservice — JWT-gated, 8 tests
 ├── docs/
 │   ├── ARCHITECTURE.md            # Start here: 10-minute system map
@@ -209,7 +209,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 192 tests)
+### Backend (pytest — 202 tests)
 
 ```bash
 cd backend/api
@@ -243,6 +243,7 @@ Test files:
 | `tests/test_pagination.py` | List-endpoint bounds: default cap, hard cap enforced (422 over-limit), stable `order_by`, isolation intact (9 tests) |
 | `tests/test_persona_integration_flows.py` | One happy-path integration per persona: doctor visit→prescription→sign; patient book→invoice→pay (2 tests) |
 | `tests/test_prescription_lifecycle.py` | Prescription revise/resend/dispense and invoice pay/cancel actually serialize their nested items/line_items (not just status code); cross-clinic 404 (6 tests) |
+| `tests/test_uuid_bind_smoke.py` | Guardrail coverage for the JWT-id → UUID coercion sweep: previously-untested list/get endpoints (invoices, patient allergies, `/patients/me`, reminders, reports) return 200 for staff and patient tokens instead of crashing on a raw-string UUID bind (10 tests) |
 
 > The suite reads `DATABASE_URL`; point it at SQLite to run locally, e.g. `DATABASE_URL="sqlite+aiosqlite:///./test.db" pytest` (the checked-in `.env` targets Postgres).
 
@@ -286,7 +287,7 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 
 | Target | Result |
 | --- | --- |
-| `backend/api` pytest | 192/192 pass |
+| `backend/api` pytest | 202/202 pass |
 | `backend/ai-service` pytest | 8/8 pass (JWT auth: dev-optional, prod-mandatory) |
 | `alembic upgrade head` | succeeds (async) |
 | doctor_app analyze / test | clean / 171 pass |
