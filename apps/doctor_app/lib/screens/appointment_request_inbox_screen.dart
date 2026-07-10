@@ -3,11 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/appointment_provider.dart';
-import 'package:clinic_ui_widgets/theme/app_colors.dart';
-import 'package:clinic_ui_widgets/theme/app_spacing.dart';
-import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
-import 'package:clinic_ui_widgets/widgets/common/cards.dart';
-import 'package:clinic_ui_widgets/widgets/common/chips.dart';
+import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
 
 class AppointmentRequestInboxScreen extends StatefulWidget {
   const AppointmentRequestInboxScreen({super.key});
@@ -22,21 +18,34 @@ class _AppointmentRequestInboxScreenState
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   bool _isProcessing = false;
+  // Bumped after approve/reject to force AsyncStateView to remount (and
+  // therefore refetch), since it otherwise only refetches on its own internal
+  // Retry tap.
+  int _refreshGeneration = 0;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      context.read<AppointmentProvider>().loadAppointments();
-    });
   }
 
   @override
   void dispose() {
     _tabController.dispose();
     super.dispose();
+  }
+
+  Future<List<Appointment>> _fetchAppointments() async {
+    final provider = context.read<AppointmentProvider>();
+    await provider.loadAppointments();
+    // loadAppointments() already catches its own failures into a friendly
+    // provider.error message rather than rethrowing; surface it here so
+    // AsyncStateView's error+retry path is reachable instead of the screen
+    // silently showing an empty inbox indistinguishable from "no requests".
+    if (provider.error != null) {
+      throw Exception(provider.error);
+    }
+    return provider.appointments;
   }
 
   Future<void> _approve(Appointment appointment) async {
@@ -48,7 +57,10 @@ class _AppointmentRequestInboxScreenState
     );
 
     if (mounted) {
-      setState(() => _isProcessing = false);
+      setState(() {
+        _isProcessing = false;
+        _refreshGeneration++;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(ok ? 'Request approved' : 'Failed to approve request'),
@@ -66,7 +78,10 @@ class _AppointmentRequestInboxScreenState
     );
 
     if (mounted) {
-      setState(() => _isProcessing = false);
+      setState(() {
+        _isProcessing = false;
+        _refreshGeneration++;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(ok ? 'Request rejected' : 'Failed to reject request'),
@@ -165,13 +180,16 @@ class _AppointmentRequestInboxScreenState
 
   @override
   Widget build(BuildContext context) {
+    // Tab-label counts only: kept on `watch` so they track the provider's
+    // already-loaded state live. The body's loading/error/success rendering
+    // is owned separately by AsyncStateView below.
     final provider = context.watch<AppointmentProvider>();
-    final pending = provider.appointments
+    final pendingCount = provider.appointments
         .where((item) => item.status == 'pending')
-        .toList(growable: false);
-    final processed = provider.appointments
+        .length;
+    final processedCount = provider.appointments
         .where((item) => item.status == 'approved' || item.status == 'rejected')
-        .toList(growable: false);
+        .length;
 
     return Scaffold(
       appBar: AppBar(
@@ -179,56 +197,74 @@ class _AppointmentRequestInboxScreenState
         bottom: TabBar(
           controller: _tabController,
           tabs: [
-            Tab(text: 'Pending (${pending.length})'),
-            Tab(text: 'Processed (${processed.length})'),
+            Tab(text: 'Pending ($pendingCount)'),
+            Tab(text: 'Processed ($processedCount)'),
           ],
         ),
       ),
-      body: provider.isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : TabBarView(
-              controller: _tabController,
-              children: [
-                pending.isEmpty
-                    ? const EmptyStateCard(
-                        icon: Icons.inbox,
-                        title: 'No Requests',
-                        message: 'No pending appointment requests',
-                      )
-                    : RefreshIndicator(
-                        onRefresh: () => provider.loadAppointments(),
-                        child: ListView.separated(
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          itemCount: pending.length,
-                          separatorBuilder: (_, index) =>
-                              const SizedBox(height: AppSpacing.sm),
-                          itemBuilder: (_, index) => _buildRequestCard(
-                            pending[index],
-                            showActions: true,
-                          ),
+      body: AsyncStateView<List<Appointment>>(
+        key: ValueKey(_refreshGeneration),
+        fetch: _fetchAppointments,
+        errorMessage: 'Could not load appointment requests. Please try again.',
+        // A non-empty overall list can still have one empty tab (e.g. no
+        // processed requests yet) — that per-tab emptiness is handled inside
+        // the builder below, not by AsyncStateView's own empty check.
+        isEmpty: (_) => false,
+        builder: (context, appointments) {
+          final pending = appointments
+              .where((item) => item.status == 'pending')
+              .toList(growable: false);
+          final processed = appointments
+              .where((item) => item.status == 'approved' || item.status == 'rejected')
+              .toList(growable: false);
+
+          return TabBarView(
+            controller: _tabController,
+            children: [
+              pending.isEmpty
+                  ? const EmptyStateCard(
+                      icon: Icons.inbox,
+                      title: 'No Requests',
+                      message: 'No pending appointment requests',
+                    )
+                  : RefreshIndicator(
+                      onRefresh: () async =>
+                          setState(() => _refreshGeneration++),
+                      child: ListView.separated(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        itemCount: pending.length,
+                        separatorBuilder: (_, index) =>
+                            const SizedBox(height: AppSpacing.sm),
+                        itemBuilder: (_, index) => _buildRequestCard(
+                          pending[index],
+                          showActions: true,
                         ),
                       ),
-                processed.isEmpty
-                    ? const EmptyStateCard(
-                        icon: Icons.check_circle,
-                        title: 'No History',
-                        message: 'No processed appointment requests',
-                      )
-                    : RefreshIndicator(
-                        onRefresh: () => provider.loadAppointments(),
-                        child: ListView.separated(
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          itemCount: processed.length,
-                          separatorBuilder: (_, index) =>
-                              const SizedBox(height: AppSpacing.sm),
-                          itemBuilder: (_, index) => _buildRequestCard(
-                            processed[index],
-                            showActions: false,
-                          ),
+                    ),
+              processed.isEmpty
+                  ? const EmptyStateCard(
+                      icon: Icons.check_circle,
+                      title: 'No History',
+                      message: 'No processed appointment requests',
+                    )
+                  : RefreshIndicator(
+                      onRefresh: () async =>
+                          setState(() => _refreshGeneration++),
+                      child: ListView.separated(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        itemCount: processed.length,
+                        separatorBuilder: (_, index) =>
+                            const SizedBox(height: AppSpacing.sm),
+                        itemBuilder: (_, index) => _buildRequestCard(
+                          processed[index],
+                          showActions: false,
                         ),
                       ),
-              ],
-            ),
+                    ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

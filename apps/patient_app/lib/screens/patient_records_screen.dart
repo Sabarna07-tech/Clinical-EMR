@@ -1,8 +1,5 @@
 import 'package:clinic_domain/models/report.dart';
-import 'package:clinic_ui_widgets/theme/app_colors.dart';
-import 'package:clinic_ui_widgets/theme/app_radius.dart';
-import 'package:clinic_ui_widgets/theme/app_spacing.dart';
-import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -19,24 +16,25 @@ class PatientRecordsScreen extends StatefulWidget {
 }
 
 class _PatientRecordsScreenState extends State<PatientRecordsScreen> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      context.read<PatientDashboardProvider>().loadRecords();
-    });
+  // Bumped after an upload to force AsyncStateView to remount (and therefore
+  // refetch), since it otherwise only refetches on its own internal Retry tap.
+  int _refreshGeneration = 0;
+
+  Future<List<Report>> _fetchRecords() async {
+    final provider = context.read<PatientDashboardProvider>();
+    // loadRecords() lets a failure (dropped connection, expired session)
+    // propagate rather than swallowing it, so AsyncStateView's error+retry
+    // path is reachable instead of the screen silently showing stale/empty
+    // data.
+    await provider.loadRecords();
+    final all = provider.records;
+    return widget.initialFilter == null
+        ? all
+        : all.where((r) => r.category == widget.initialFilter).toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<PatientDashboardProvider>();
-    final filteredRecords = widget.initialFilter == null 
-      ? provider.records 
-      : provider.records.where((r) => r.category == widget.initialFilter).toList();
-
     return Scaffold(
       appBar: AppBar(title: Text(widget.initialFilter == 'prescription_copy' ? 'My Prescriptions' : 'Health Vault')),
       floatingActionButton: FloatingActionButton.extended(
@@ -44,61 +42,79 @@ class _PatientRecordsScreenState extends State<PatientRecordsScreen> {
         icon: const Icon(Icons.upload_file),
         label: const Text('Upload Record'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
+      body: Column(
         children: [
-          Container(
+          Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: AppColors.primary,
-              borderRadius: AppRadius.lgBorder,
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
-                    borderRadius: AppRadius.mdBorder,
+            child: Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: AppRadius.lgBorder,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: AppRadius.mdBorder,
+                    ),
+                    child: const Icon(
+                      Icons.lock_outline,
+                      color: AppColors.textInverse,
+                    ),
                   ),
-                  child: const Icon(
-                    Icons.lock_outline,
-                    color: AppColors.textInverse,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Secure Records Vault',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(color: AppColors.textInverse),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        'Your reports and prescriptions are organized and encrypted.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textInverse.withValues(alpha: 0.92),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Secure Records Vault',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(color: AppColors.textInverse),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          'Your reports and prescriptions are organized and encrypted.',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.textInverse.withValues(alpha: 0.92),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          if (filteredRecords.isEmpty)
-            const EmptyStateCard(
-              icon: Icons.folder_off,
-              title: 'No records yet',
-              message: 'Upload your first report or prescription to begin.',
-            )
-          else
-            ...filteredRecords.map((record) => _buildRecordCard(context, record)),
-          const SizedBox(height: AppSpacing.xxl),
+          Expanded(
+            child: AsyncStateView<List<Report>>(
+              key: ValueKey(_refreshGeneration),
+              fetch: _fetchRecords,
+              errorMessage: 'Could not load your records. Please try again.',
+              emptyBuilder: (context) => const Padding(
+                padding: EdgeInsets.all(AppSpacing.md),
+                child: EmptyStateCard(
+                  icon: Icons.folder_off,
+                  title: 'No records yet',
+                  message: 'Upload your first report or prescription to begin.',
+                ),
+              ),
+              builder: (context, records) => ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.xxl,
+                ),
+                children: records
+                    .map((record) => _buildRecordCard(context, record))
+                    .toList(),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -264,9 +280,10 @@ class _PatientRecordsScreenState extends State<PatientRecordsScreen> {
 
     if (!context.mounted) return;
     final provider = context.read<PatientDashboardProvider>();
-    
+
     // In a real app we'd prompt for title/category, here we hardcode for demo
     await provider.uploadRecord(image.path, 'Camera Upload', 'other');
+    if (mounted) setState(() => _refreshGeneration++);
   }
 
   Future<void> _uploadPdf(BuildContext context) async {
@@ -274,12 +291,13 @@ class _PatientRecordsScreenState extends State<PatientRecordsScreen> {
       type: FileType.custom,
       allowedExtensions: ['pdf'],
     );
-    
+
     if (result == null || result.files.single.path == null) return;
 
     if (!context.mounted) return;
     final provider = context.read<PatientDashboardProvider>();
-    
+
     await provider.uploadRecord(result.files.single.path!, 'Document Upload', 'other');
+    if (mounted) setState(() => _refreshGeneration++);
   }
 }

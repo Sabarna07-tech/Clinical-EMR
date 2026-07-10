@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:clinic_domain/clinic_domain.dart';
+import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
 import '../core/api_client.dart';
 
 class StaffScreen extends StatefulWidget {
@@ -11,33 +12,15 @@ class StaffScreen extends StatefulWidget {
 
 class _StaffScreenState extends State<StaffScreen> {
   final _apiClient = AdminApiClient();
-  List<StaffInvite> _invites = [];
-  bool _loading = true;
+  // Bumped to force AsyncStateView to remount (and therefore refetch) after a
+  // mutation, since it otherwise only refetches on its own internal Retry tap.
+  int _refreshGeneration = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadInvites();
-  }
-
-  Future<void> _loadInvites() async {
-    setState(() => _loading = true);
-    try {
-      final res = await _apiClient.get('/invites');
-      if (res != null && res['items'] != null) {
-        setState(() {
-          _invites = (res['items'] as List).map((e) => StaffInvite.fromMap(e)).toList();
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
-    }
+  Future<List<StaffInvite>> _loadInvites() async {
+    final res = await _apiClient.get('/invites');
+    final items = res != null ? res['items'] as List? : null;
+    if (items == null) return const [];
+    return items.map((e) => StaffInvite.fromMap(e)).toList();
   }
 
   void _showCreateDialog() {
@@ -69,7 +52,7 @@ class _StaffScreenState extends State<StaffScreen> {
                 });
                 if (!mounted) return;
                 Navigator.pop(context);
-                _loadInvites();
+                setState(() => _refreshGeneration++);
               } catch (e) {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
@@ -86,19 +69,23 @@ class _StaffScreenState extends State<StaffScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Staff & Invites')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              itemCount: _invites.length,
-              itemBuilder: (context, index) {
-                final invite = _invites[index];
-                return ListTile(
-                  title: Text(invite.phone),
-                  subtitle: Text('Role: ${invite.role} | Status: ${invite.status}'),
-                  trailing: const Icon(Icons.mail, color: Colors.blue),
-                );
-              },
-            ),
+      body: AsyncStateView<List<StaffInvite>>(
+        key: ValueKey(_refreshGeneration),
+        fetch: _loadInvites,
+        emptyMessage: 'No staff invites yet. Tap + to invite someone.',
+        errorMessage: 'Could not load staff invites. Please try again.',
+        builder: (context, invites) => ListView.builder(
+          itemCount: invites.length,
+          itemBuilder: (context, index) {
+            final invite = invites[index];
+            return ListTile(
+              title: Text(invite.phone),
+              subtitle: Text('Role: ${invite.role} | Status: ${invite.status}'),
+              trailing: const Icon(Icons.mail, color: Colors.blue),
+            );
+          },
+        ),
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _showCreateDialog,
         child: const Icon(Icons.person_add),
