@@ -370,27 +370,34 @@ class RefreshRequest(BaseModel):
 @router.post("/refresh")
 async def refresh_token(req: RefreshRequest, db: AsyncSession = Depends(get_db)):
     from ..security import decode_access_token
-    try:
-        payload = await decode_access_token(req.refresh_token, db)
-        if payload.get("type") != "refresh":
-            raise HTTPException(status_code=401, detail="Invalid token type")
-        import hashlib
-        token_hash = hashlib.sha256(req.refresh_token.encode()).hexdigest()
-        rt = (await db.execute(select(RefreshToken).filter(RefreshToken.token_hash == token_hash))).scalars().first()
-        if not rt or rt.revoked_at:
-            raise HTTPException(status_code=401, detail="Refresh token has been revoked or is invalid")
 
-        
-        access_token = create_access_token({"sub": payload.get("sub"), "sub_type": payload.get("sub_type"), "clinic_id": payload.get("clinic_id")})
-        refresh_token = await create_refresh_token({"sub": payload.get("sub"), "sub_type": payload.get("sub_type"), "clinic_id": payload.get("clinic_id")}, db)
-        
-        bl = TokenBlacklist(jti=payload.get("jti"), expires_at=datetime.fromtimestamp(payload.get("exp"), tz=timezone.utc))
-        db.add(bl)
-        await db.commit()
-        
-        return {"access_token": access_token, "refresh_token": refresh_token}
-    except Exception as e:
-        raise HTTPException(status_code=401, detail="Invalid refresh token")
+    # decode_access_token already turns every JWT failure (expired/invalid/
+    # blacklisted) into a 401 HTTPException, so nothing here needs to re-wrap
+    # it. A blanket `except Exception -> 401` previously also swallowed real
+    # DB/infrastructure errors and misreported them as "bad token", which masks
+    # outages behind a client-auth error. Let those propagate as 500 instead.
+    payload = await decode_access_token(req.refresh_token, db)
+    if payload.get("type") != "refresh":
+        raise HTTPException(status_code=401, detail="Invalid token type")
+    import hashlib
+    token_hash = hashlib.sha256(req.refresh_token.encode()).hexdigest()
+    rt = (await db.execute(select(RefreshToken).filter(RefreshToken.token_hash == token_hash))).scalars().first()
+    if not rt or rt.revoked_at:
+        raise HTTPException(status_code=401, detail="Refresh token has been revoked or is invalid")
+
+    access_token = create_access_token({"sub": payload.get("sub"), "sub_type": payload.get("sub_type"), "clinic_id": payload.get("clinic_id")})
+    refresh_token = await create_refresh_token({"sub": payload.get("sub"), "sub_type": payload.get("sub_type"), "clinic_id": payload.get("clinic_id")}, db)
+
+    # Rotation: the presented refresh token is now dead. Revoke it two ways —
+    # blacklist its JTI (checked by decode_access_token on every decode) and
+    # mark the RefreshToken row itself revoked, so a DB-level query of "active
+    # tokens" doesn't show a token that can no longer be used.
+    rt.revoked_at = datetime.now(timezone.utc)
+    bl = TokenBlacklist(jti=payload.get("jti"), expires_at=datetime.fromtimestamp(payload.get("exp"), tz=timezone.utc))
+    db.add(bl)
+    await db.commit()
+
+    return {"access_token": access_token, "refresh_token": refresh_token}
 
 @router.post("/logout")
 async def logout(req: RequestOtpRequest = None, db: AsyncSession = Depends(get_db), current_token: dict = Depends(get_current_user_token)):

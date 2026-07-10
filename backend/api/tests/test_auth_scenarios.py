@@ -145,6 +145,63 @@ def test_token_refresh_and_logout():
         assert refresh_fail_res.status_code == 401
 
 
+def test_refresh_rotation_revokes_the_old_row():
+    """Rotation must revoke two ways: the old row's revoked_at (belt) and the
+    blacklisted JTI (suspenders) — not just the JTI. A DB-level query of
+    "active refresh tokens" should not show a token that can no longer be used."""
+    with TestClient(app) as client:
+        phone = f"996{random.randint(1000000, 9999999)}"
+        client.post("/v1/auth/doctor/register", json={
+            "name": "Rotation Tester", "phone": phone, "clinic_name": "Rotation Clinic",
+        })
+        req_otp = client.post("/v1/auth/request-otp", json={"phone": phone})
+        dev_otp = req_otp.json()["dev_otp"]
+        login_res = client.post("/v1/auth/verify-otp", json={"phone": phone, "otp": dev_otp})
+        old_refresh_token = login_res.json()["refresh_token"]
+
+        refresh_res = client.post("/v1/auth/refresh", json={"refresh_token": old_refresh_token})
+        assert refresh_res.status_code == 200
+
+        import hashlib
+        old_hash = hashlib.sha256(old_refresh_token.encode()).hexdigest()
+        db = TestingSessionLocal()
+        old_row = db.query(RefreshToken).filter(RefreshToken.token_hash == old_hash).first()
+        db.close()
+        assert old_row is not None
+        assert old_row.revoked_at is not None
+
+        # And the old token is rejected on its own merits (belt), independent
+        # of whether the JTI blacklist (suspenders) is what actually catches it.
+        reuse_res = client.post("/v1/auth/refresh", json={"refresh_token": old_refresh_token})
+        assert reuse_res.status_code == 401
+
+
+def test_refresh_surfaces_db_errors_as_500_not_401():
+    """A genuine infrastructure failure during /refresh must not be misreported
+    as "bad token" (401) — that hides real outages behind a client-auth error.
+    Simulated here by dropping the refresh_tokens table out from under a
+    presented, otherwise-valid token."""
+    with TestClient(app, raise_server_exceptions=False) as client:
+        phone = f"995{random.randint(1000000, 9999999)}"
+        client.post("/v1/auth/doctor/register", json={
+            "name": "Outage Tester", "phone": phone, "clinic_name": "Outage Clinic",
+        })
+        req_otp = client.post("/v1/auth/request-otp", json={"phone": phone})
+        dev_otp = req_otp.json()["dev_otp"]
+        login_res = client.post("/v1/auth/verify-otp", json={"phone": phone, "otp": dev_otp})
+        refresh_token = login_res.json()["refresh_token"]
+
+        from sqlalchemy import text
+        with engine.connect() as conn:
+            conn.execute(text("DROP TABLE refresh_tokens"))
+            conn.commit()
+
+        resp = client.post("/v1/auth/refresh", json={"refresh_token": refresh_token})
+        assert resp.status_code == 500
+        assert "bad token" not in resp.text.lower()
+        assert "invalid" not in resp.text.lower()
+
+
 def test_lockout_recovers_via_new_request_otp():
     """After 5 failed verifies lock the challenge (429), a fresh request-otp must
     always mint a new code that verifies — i.e. no permanent lockout."""
