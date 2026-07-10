@@ -16,6 +16,7 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Query,
     WebSocket,
     WebSocketDisconnect,
     status,
@@ -350,8 +351,8 @@ async def list_requests(
     status_filter: str | None = None,
     patient_id: UUID | None = None,
     request_type: str | None = None,
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     token: dict = Depends(get_current_user_token),
     db: AsyncSession = Depends(get_db),
 ):
@@ -369,7 +370,7 @@ async def list_requests(
     if request_type:
         query = query.filter(AmbulanceRequest.request_type == request_type)
 
-    query = query.order_by(AmbulanceRequest.requested_at.desc())
+    query = query.order_by(AmbulanceRequest.requested_at.desc(), AmbulanceRequest.id.asc())
     return (await db.execute(query.offset(skip).limit(limit))).scalars().all()
 
 

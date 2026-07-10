@@ -82,8 +82,8 @@ async def list_reminders(
     patient_id: Optional[UUID] = Query(default=None),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     reminder_type: Optional[str] = Query(default=None),
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token),
 ):
@@ -99,7 +99,8 @@ async def list_reminders(
         query = query.filter(ReminderModel.status == status_filter)
     if reminder_type:
         query = query.filter(ReminderModel.reminder_type == reminder_type)
-    return (await db.execute(query.order_by(ReminderModel.due_date.asc()).offset(skip).limit(limit))).scalars().all()
+    query = query.order_by(ReminderModel.due_date.asc(), ReminderModel.id.asc())
+    return (await db.execute(query.offset(skip).limit(limit))).scalars().all()
 
 
 @router.patch("/{reminder_id}/complete", response_model=ReminderResponse)

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,8 +58,8 @@ async def get_me(
 @router.get("/", response_model=list[PatientResponse])
 async def list_patients(
     search: str = "",
-    skip: int = 0,
-    limit: int = 20,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
     staff: ClinicStaff = Depends(get_current_staff_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -67,6 +67,7 @@ async def list_patients(
     if search:
         safe_search = search.replace("%", r"\%").replace("_", r"\_")
         query = query.filter(Patient.name.ilike(f"%{safe_search}%"))
+    query = query.order_by(Patient.name.asc(), Patient.id.asc())
     return (await db.execute(query.offset(skip).limit(limit))).scalars().all()
 
 
@@ -121,6 +122,8 @@ async def get_patient(
 @router.get("/{patient_id}/prescriptions")
 async def list_patient_prescriptions(
     patient_id: UUID,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     token: dict = Depends(get_current_user_token),
     db: AsyncSession = Depends(get_db),
 ):
@@ -136,7 +139,9 @@ async def list_patient_prescriptions(
             PrescriptionOrder.patient_id == patient_id,
             PrescriptionOrder.clinic_id == patient.clinic_id,
         )
-        .order_by(PrescriptionOrder.created_at.desc()))).scalars().all()
+        .order_by(PrescriptionOrder.created_at.desc(), PrescriptionOrder.id.asc())
+        .offset(skip)
+        .limit(limit))).scalars().all()
     )
     return orders
 

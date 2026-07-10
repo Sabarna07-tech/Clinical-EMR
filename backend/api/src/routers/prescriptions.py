@@ -124,8 +124,8 @@ async def list_prescriptions(
     patient_id: Optional[UUID] = Query(default=None),
     visit_id: Optional[UUID] = Query(default=None),
     status_filter: Optional[str] = Query(default=None, alias="status"),
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     token: dict = Depends(get_current_user_token),
     db: AsyncSession = Depends(get_db),
 ):
@@ -140,7 +140,8 @@ async def list_prescriptions(
         query = query.filter(PrescriptionOrder.visit_id == visit_id)
     if status_filter:
         query = query.filter(PrescriptionOrder.status == status_filter)
-    return (await db.execute(query.order_by(PrescriptionOrder.created_at.desc()).offset(skip).limit(limit))).scalars().all()
+    query = query.order_by(PrescriptionOrder.created_at.desc(), PrescriptionOrder.id.asc())
+    return (await db.execute(query.offset(skip).limit(limit))).scalars().all()
 
 
 @router.get("/{order_id}", response_model=PrescriptionOrderResponse)

@@ -92,8 +92,8 @@ async def list_invoices(
     clinic_id: UUID | None = Query(default=None),
     patient_id: Optional[UUID] = Query(default=None),
     status_filter: Optional[str] = Query(default=None, alias="status"),
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token),
 ):
@@ -107,7 +107,8 @@ async def list_invoices(
         query = query.filter(InvoiceRecord.patient_id == patient_id)
     if status_filter:
         query = query.filter(InvoiceRecord.status == status_filter)
-    return (await db.execute(query.order_by(InvoiceRecord.created_at.desc()).offset(skip).limit(limit))).scalars().all()
+    query = query.order_by(InvoiceRecord.created_at.desc(), InvoiceRecord.id.asc())
+    return (await db.execute(query.offset(skip).limit(limit))).scalars().all()
 
 
 @router.get("/{invoice_id}", response_model=InvoiceResponse)

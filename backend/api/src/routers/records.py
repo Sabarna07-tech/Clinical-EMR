@@ -17,8 +17,10 @@ router = APIRouter()
 
 @router.get("/", response_model=list[MedicalRecordResponse])
 async def list_records(
-    clinic_id: UUID | None = Query(default=None), 
-    patient_id: UUID | None = Query(default=None), 
+    clinic_id: UUID | None = Query(default=None),
+    patient_id: UUID | None = Query(default=None),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token)
 ):
@@ -41,6 +43,8 @@ async def list_records(
     records = (
         (await db.execute(select(MedicalRecord)
         .filter(MedicalRecord.clinic_id == actual_clinic_id, MedicalRecord.patient_id == patient_id)
-        .order_by(MedicalRecord.upload_date.desc()))).scalars().all()
+        .order_by(MedicalRecord.upload_date.desc(), MedicalRecord.id.asc())
+        .offset(skip)
+        .limit(limit))).scalars().all()
     )
     return records

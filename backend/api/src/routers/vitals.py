@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
@@ -14,22 +14,28 @@ from sqlalchemy import select
 
 router = APIRouter()
 
-def _get_context(token: dict) -> tuple[str, str, str]:
+def _get_context(token: dict) -> tuple[str, str, UUID]:
+    """Returns (user_type, user_id, clinic_id) from token.
+
+    clinic_id is returned as a UUID so it binds correctly against the UUID
+    column on every dialect (the raw string trips the UUID bind processor on
+    SQLite); this mirrors the appointments/visits/records routers.
+    """
     return (
         token.get("sub_type"),
         str(token.get("sub")),
-        str(token.get("clinic_id"))
+        UUID(str(token.get("clinic_id"))),
     )
 
 @router.post("/", response_model=VitalSignResponse, status_code=status.HTTP_201_CREATED)
 async def create_vital(
-    vital: VitalSignCreate, 
+    vital: VitalSignCreate,
     token: dict = Depends(get_current_user_token),
     db: AsyncSession = Depends(get_db)
 ):
     user_type, user_id, clinic_id = _get_context(token)
-    
-    if str(vital.clinic_id) != clinic_id:
+
+    if vital.clinic_id != clinic_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot log vitals outside your clinic")
         
     if user_type == "patient" and str(vital.patient_id) != user_id:
@@ -63,15 +69,17 @@ async def create_vital(
 
 @router.get("/", response_model=list[VitalSignResponse])
 async def list_vitals(
-    patient_id: UUID, 
+    patient_id: UUID,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     token: dict = Depends(get_current_user_token),
     db: AsyncSession = Depends(get_db)
 ):
     user_type, user_id, clinic_id = _get_context(token)
-    
+
     if user_type == "patient" and str(patient_id) != user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot view vitals for another patient")
-        
+
     patient = (
         (await db.execute(select(Patient)
         .filter(Patient.id == patient_id, Patient.clinic_id == clinic_id))).scalars().first()
@@ -82,6 +90,8 @@ async def list_vitals(
     vitals = (
         (await db.execute(select(VitalSign)
         .filter(VitalSign.clinic_id == clinic_id, VitalSign.patient_id == patient_id)
-        .order_by(VitalSign.recorded_at.desc()))).scalars().all()
+        .order_by(VitalSign.recorded_at.desc(), VitalSign.id.asc())
+        .offset(skip)
+        .limit(limit))).scalars().all()
     )
     return vitals

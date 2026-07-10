@@ -26,8 +26,8 @@ async def list_audit_logs(
     entity_type: Optional[str] = Query(default=None),
     entity_id: Optional[str] = Query(default=None),
     action: Optional[str] = Query(default=None),
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=200),
     current_user: ClinicStaff = Depends(require_permission("can_manage_branch_admin")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -47,4 +47,5 @@ async def list_audit_logs(
     if action:
         query = query.filter(AuditLog.action == action)
 
-    return (await db.execute(query.order_by(AuditLog.created_at.desc()).offset(skip).limit(limit))).scalars().all()
+    query = query.order_by(AuditLog.created_at.desc(), AuditLog.id.asc())
+    return (await db.execute(query.offset(skip).limit(limit))).scalars().all()

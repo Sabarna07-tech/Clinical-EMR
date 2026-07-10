@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,15 +34,15 @@ async def list_appointments(
     patient_id: UUID | None = None,
     doctor_id: UUID | None = None,
     status_filter: str | None = None,
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     token: dict = Depends(get_current_user_token),
     db: AsyncSession = Depends(get_db),
 ):
     user_type, user_id, clinic_id = _get_context(token)
-    
+
     query = select(Appointment).filter(Appointment.clinic_id == clinic_id)
-    
+
     if user_type == "patient":
         # Force patient filter to own ID
         query = query.filter(Appointment.patient_id == user_id)
@@ -55,7 +55,12 @@ async def list_appointments(
         query = query.filter(Appointment.doctor_id == doctor_id)
     if status_filter:
         query = query.filter(Appointment.status == status_filter)
-        
+
+    query = query.order_by(
+        Appointment.appointment_date.desc(),
+        Appointment.appointment_time.desc(),
+        Appointment.id.asc(),
+    )
     return (await db.execute(query.offset(skip).limit(limit))).scalars().all()
 
 

@@ -80,8 +80,8 @@ def _as_staff_response(staff: ClinicStaff) -> StaffResponse:
 @router.get("/", response_model=list[StaffResponse])
 async def list_staff(
     clinic_id: UUID | None = Query(None),
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=200),
     current_user: ClinicStaff = Depends(get_current_staff_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -91,6 +91,7 @@ async def list_staff(
     staff_members = (
         (await db.execute(select(ClinicStaff)
         .filter(ClinicStaff.clinic_id == current_user.clinic_id)
+        .order_by(ClinicStaff.name.asc(), ClinicStaff.id.asc())
         .offset(skip)
         .limit(limit))).scalars().all()
     )

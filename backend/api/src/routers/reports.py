@@ -136,8 +136,8 @@ async def list_reports(
     clinic_id: UUID | None = Query(default=None),
     patient_id: Optional[UUID] = Query(default=None),
     report_type: Optional[str] = Query(default=None),
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
     token: dict = Depends(get_current_user_token),
 ):
@@ -146,7 +146,7 @@ async def list_reports(
     if token.get("sub_type") == "patient":
         patient_id = token.get("sub")
     verify_patient_access(token, patient_id or token.get("sub"), actual_clinic_id)
-    
+
     query = (
         select(ReportRecord)
         .filter(ReportRecord.clinic_id == actual_clinic_id, ReportRecord.is_deleted.is_(False))
@@ -155,7 +155,8 @@ async def list_reports(
         query = query.filter(ReportRecord.patient_id == patient_id)
     if report_type:
         query = query.filter(ReportRecord.report_type == report_type)
-    return (await db.execute(query.order_by(ReportRecord.uploaded_at.desc()).offset(skip).limit(limit))).scalars().all()
+    query = query.order_by(ReportRecord.uploaded_at.desc(), ReportRecord.id.asc())
+    return (await db.execute(query.offset(skip).limit(limit))).scalars().all()
 
 
 @router.get("/{report_id}", response_model=ReportResponse)

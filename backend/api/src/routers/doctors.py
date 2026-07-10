@@ -69,13 +69,14 @@ async def _ensure_doctor(db: AsyncSession, doctor_id: UUID, clinic_id: UUID) -> 
 @router.get("/", response_model=list[StaffResponse])
 async def list_doctors(
     clinic_id: UUID = Query(...),
-    skip: int = 0,
-    limit: int = 50,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):
     doctors = (
         (await db.execute(select(ClinicStaff)
         .filter(ClinicStaff.clinic_id == clinic_id, ClinicStaff.role == "Doctor")
+        .order_by(ClinicStaff.name.asc(), ClinicStaff.id.asc())
         .offset(skip)
         .limit(limit))).scalars().all()
     )
