@@ -26,6 +26,7 @@ class AppCard extends StatefulWidget {
     this.padding = const EdgeInsets.all(AppSpacing.md),
     this.onTap,
     this.color,
+    this.borderColor,
     this.borderRadius,
     this.semanticLabel,
   });
@@ -54,6 +55,10 @@ class AppCard extends StatefulWidget {
 
   /// Overrides the theme's surface color for this card only.
   final Color? color;
+
+  /// Overrides the theme's divider color for this card's border only, e.g.
+  /// a semantic-colored border on a status-tinted card.
+  final Color? borderColor;
 
   /// Defaults to [AppRadius.lgBorder].
   final BorderRadius? borderRadius;
@@ -117,7 +122,7 @@ class _AppCardState extends State<AppCard> {
         decoration: BoxDecoration(
           color: widget.color ?? theme.colorScheme.surface,
           borderRadius: radius,
-          border: Border.all(color: theme.dividerColor),
+          border: Border.all(color: widget.borderColor ?? theme.dividerColor),
           boxShadow: theme.brightness == Brightness.dark ? null : AppShadows.sm,
         ),
         child: Material(

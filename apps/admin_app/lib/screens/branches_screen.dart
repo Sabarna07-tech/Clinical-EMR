@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:clinic_domain/clinic_domain.dart';
+import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
 import '../core/api_client.dart';
 
 class BranchesScreen extends StatefulWidget {
@@ -11,33 +12,15 @@ class BranchesScreen extends StatefulWidget {
 
 class _BranchesScreenState extends State<BranchesScreen> {
   final _apiClient = AdminApiClient();
-  List<Branch> _branches = [];
-  bool _loading = true;
+  // Bumped to force AsyncStateView to remount (and therefore refetch) after a
+  // mutation, since it otherwise only refetches on its own internal Retry tap.
+  int _refreshGeneration = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadBranches();
-  }
-
-  Future<void> _loadBranches() async {
-    setState(() => _loading = true);
-    try {
-      final res = await _apiClient.get('/branches');
-      if (res != null && res['items'] != null) {
-        setState(() {
-          _branches = (res['items'] as List).map((e) => Branch.fromMap(e)).toList();
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error loading branches: $e')));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
-    }
+  Future<List<Branch>> _loadBranches() async {
+    final res = await _apiClient.get('/branches');
+    final items = res != null ? res['items'] as List? : null;
+    if (items == null) return const [];
+    return items.map((e) => Branch.fromMap(e)).toList();
   }
 
   void _showCreateBranchDialog() {
@@ -67,7 +50,7 @@ class _BranchesScreenState extends State<BranchesScreen> {
                 });
                 if (!mounted) return;
                 Navigator.pop(context);
-                _loadBranches();
+                setState(() => _refreshGeneration++);
               } catch (e) {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
@@ -84,22 +67,32 @@ class _BranchesScreenState extends State<BranchesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Branches')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView.builder(
-              itemCount: _branches.length,
-              itemBuilder: (context, index) {
-                final branch = _branches[index];
-                return ListTile(
-                  title: Text(branch.name),
-                  subtitle: Text('ID: ${branch.id} | Org: ${branch.orgId}'),
-                  trailing: Icon(
-                    branch.isActive ? Icons.check_circle : Icons.cancel,
-                    color: branch.isActive ? Colors.green : Colors.red,
-                  ),
-                );
-              },
-            ),
+      body: AsyncStateView<List<Branch>>(
+        key: ValueKey(_refreshGeneration),
+        fetch: _loadBranches,
+        emptyMessage: 'No branches yet. Tap + to create one.',
+        errorMessage: 'Could not load branches. Please try again.',
+        builder: (context, branches) => ListView.builder(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          itemCount: branches.length,
+          itemBuilder: (context, index) {
+            final branch = branches[index];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: ListItemCard(
+                animate: true,
+                index: index,
+                title: branch.name,
+                subtitle: 'ID: ${branch.id} | Org: ${branch.orgId}',
+                trailing: Icon(
+                  branch.isActive ? Icons.check_circle : Icons.cancel,
+                  color: branch.isActive ? AppColors.success : AppColors.error,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _showCreateBranchDialog,
         child: const Icon(Icons.add),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'package:clinic_domain/models/contract_models.dart';
+import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/app_card.dart';
 import '../services/import_adapter_service.dart';
 import '../services/audit_service.dart';
 
@@ -86,13 +88,11 @@ class _LocalIntegrationSimulatorScreenState
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Create a patient profile update payload. The simulator will validate it and store it in the inbound queue.',
-                style: TextStyle(fontSize: 12),
-              ),
+          const AppCard(
+            padding: EdgeInsets.all(AppSpacing.sm),
+            child: Text(
+              'Create a patient profile update payload. The simulator will validate it and store it in the inbound queue.',
+              style: TextStyle(fontSize: 12),
             ),
           ),
           const SizedBox(height: 16),
@@ -129,13 +129,11 @@ class _LocalIntegrationSimulatorScreenState
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Create an appointment request payload. This will be added to the appointment request inbox.',
-                style: TextStyle(fontSize: 12),
-              ),
+          const AppCard(
+            padding: EdgeInsets.all(AppSpacing.sm),
+            child: Text(
+              'Create an appointment request payload. This will be added to the appointment request inbox.',
+              style: TextStyle(fontSize: 12),
             ),
           ),
           const SizedBox(height: 16),
@@ -172,13 +170,11 @@ class _LocalIntegrationSimulatorScreenState
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Create an uploaded record payload. This will be added to the patient records intake center.',
-                style: TextStyle(fontSize: 12),
-              ),
+          const AppCard(
+            padding: EdgeInsets.all(AppSpacing.sm),
+            child: Text(
+              'Create an uploaded record payload. This will be added to the patient records intake center.',
+              style: TextStyle(fontSize: 12),
             ),
           ),
           const SizedBox(height: 16),
@@ -215,13 +211,11 @@ class _LocalIntegrationSimulatorScreenState
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Create a patient vitals payload from a monitoring device or app. This will be added to the patient\'s vital signs log.',
-                style: TextStyle(fontSize: 12),
-              ),
+          const AppCard(
+            padding: EdgeInsets.all(AppSpacing.sm),
+            child: Text(
+              'Create a patient vitals payload from a monitoring device or app. This will be added to the patient\'s vital signs log.',
+              style: TextStyle(fontSize: 12),
             ),
           ),
           const SizedBox(height: 16),
@@ -258,13 +252,11 @@ class _LocalIntegrationSimulatorScreenState
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Create a reminder event payload from the patient app. This tracks patient acknowledgement of reminders.',
-                style: TextStyle(fontSize: 12),
-              ),
+          const AppCard(
+            padding: EdgeInsets.all(AppSpacing.sm),
+            child: Text(
+              'Create a reminder event payload from the patient app. This tracks patient acknowledgement of reminders.',
+              style: TextStyle(fontSize: 12),
             ),
           ),
           const SizedBox(height: 16),

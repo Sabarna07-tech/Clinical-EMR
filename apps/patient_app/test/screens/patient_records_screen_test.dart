@@ -177,7 +177,7 @@ void main() {
 
     expect(find.text('CBC Report'), findsOneWidget);
     expect(find.text('Chest X-Ray'), findsOneWidget);
-    expect(find.text('2026-01-05'), findsOneWidget);
+    expect(find.text('Lab Report · 2026-01-05'), findsOneWidget);
     expect(find.text('No records yet'), findsNothing);
   });
 

@@ -4,6 +4,7 @@ import 'package:clinic_local_cache/database_helper.dart';
 import 'package:clinic_ui_widgets/theme/app_colors.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
 import 'package:clinic_ui_widgets/theme/app_radius.dart';
+import 'package:clinic_ui_widgets/widgets/common/app_card.dart';
 import 'package:clinic_ui_widgets/widgets/common/cards.dart';
 import 'package:clinic_ui_widgets/widgets/common/chips.dart';
 import 'package:clinic_ui_widgets/widgets/common/typography.dart';
@@ -170,26 +171,20 @@ class _DailySummaryScreenState extends State<DailySummaryScreen> {
   }
 
   Widget _summaryCard(String label, double amount, IconData icon, Color color) {
-    return Card(
+    return AppCard(
       color: color.withValues(alpha: 0.1),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.mdBorder,
-        side: BorderSide(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          children: [
-            Icon(icon, color: color, size: 28),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              '₹${amount.toStringAsFixed(0)}',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: color),
-            ),
-            Text(label, style: TextStyle(color: color)),
-          ],
-        ),
+      borderColor: color.withValues(alpha: 0.3),
+      borderRadius: AppRadius.mdBorder,
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 28),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            '₹${amount.toStringAsFixed(0)}',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: color),
+          ),
+          Text(label, style: TextStyle(color: color)),
+        ],
       ),
     );
   }

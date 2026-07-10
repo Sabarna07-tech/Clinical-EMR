@@ -110,7 +110,9 @@ class _PatientRecordsScreenState extends State<PatientRecordsScreen> {
                   AppSpacing.xxl,
                 ),
                 children: records
-                    .map((record) => _buildRecordCard(context, record))
+                    .asMap()
+                    .entries
+                    .map((e) => _buildRecordCard(context, e.value, e.key))
                     .toList(),
               ),
             ),
@@ -120,49 +122,29 @@ class _PatientRecordsScreenState extends State<PatientRecordsScreen> {
     );
   }
 
-  Widget _buildRecordCard(BuildContext context, Report record) {
+  Widget _buildRecordCard(BuildContext context, Report record, int index) {
     final categoryLabel = Report.categoryLabel(record.category);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: DashboardCard(
+      child: ListItemCard(
+        animate: true,
+        index: index,
         onTap: () => _handleRecordTap(context, record),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: _categoryColor(record.category).withValues(alpha: 0.12),
-                borderRadius: AppRadius.mdBorder,
-              ),
-              child: Icon(
-                _categoryIcon(record.category),
-                color: _categoryColor(record.category),
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(record.reportType),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    categoryLabel,
-                    style: const TextStyle(color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    record.date,
-                    style: const TextStyle(color: AppColors.textTertiary),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        leading: Container(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: _categoryColor(record.category).withValues(alpha: 0.12),
+            borderRadius: AppRadius.mdBorder,
+          ),
+          child: Icon(
+            _categoryIcon(record.category),
+            color: _categoryColor(record.category),
+            size: 20,
+          ),
         ),
+        title: record.reportType,
+        subtitle: '$categoryLabel · ${record.date}',
       ),
     );
   }

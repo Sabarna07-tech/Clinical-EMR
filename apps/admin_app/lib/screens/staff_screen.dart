@@ -75,13 +75,19 @@ class _StaffScreenState extends State<StaffScreen> {
         emptyMessage: 'No staff invites yet. Tap + to invite someone.',
         errorMessage: 'Could not load staff invites. Please try again.',
         builder: (context, invites) => ListView.builder(
+          padding: const EdgeInsets.all(AppSpacing.md),
           itemCount: invites.length,
           itemBuilder: (context, index) {
             final invite = invites[index];
-            return ListTile(
-              title: Text(invite.phone),
-              subtitle: Text('Role: ${invite.role} | Status: ${invite.status}'),
-              trailing: const Icon(Icons.mail, color: Colors.blue),
+            return Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: ListItemCard(
+                animate: true,
+                index: index,
+                leading: const Icon(Icons.mail, color: Colors.blue),
+                title: invite.phone,
+                subtitle: 'Role: ${invite.role} | Status: ${invite.status}',
+              ),
             );
           },
         ),

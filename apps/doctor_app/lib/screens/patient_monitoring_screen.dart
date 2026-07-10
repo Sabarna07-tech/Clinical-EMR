@@ -15,6 +15,7 @@ import 'package:clinic_ui_widgets/utils/health_monitoring_rules.dart';
 import 'package:clinic_ui_widgets/theme/app_colors.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
 import 'package:clinic_ui_widgets/theme/app_radius.dart';
+import 'package:clinic_ui_widgets/widgets/common/app_card.dart';
 import 'package:clinic_ui_widgets/widgets/common/cards.dart';
 import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
 import 'package:clinic_ui_widgets/widgets/common/chips.dart';
@@ -734,16 +735,11 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
         AppSpacing.md,
         0,
       ),
-      child: Card(
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.mdBorder,
-          side: BorderSide(color: AppColors.secondary.withValues(alpha: 0.3)),
-        ),
+      child: AppCard(
+        borderRadius: AppRadius.mdBorder,
+        borderColor: AppColors.secondary.withValues(alpha: 0.3),
         color: AppColors.secondary.withValues(alpha: 0.06),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
+        child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
@@ -832,7 +828,6 @@ class _PatientMonitoringScreenState extends State<PatientMonitoringScreen>
               ],
             ],
           ),
-        ),
       ),
     );
   }

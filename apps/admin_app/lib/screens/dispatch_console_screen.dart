@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:clinic_domain/clinic_domain.dart';
+import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
 import '../core/api_client.dart';
 
 /// Dispatch Console: incoming requests, assign an ambulance, advance status,
@@ -113,57 +114,57 @@ class _DispatchConsoleScreenState extends State<DispatchConsoleScreen> {
   Widget _requestCard(AmbulanceRequest req) {
     final canAssign = req.status == 'requested';
     final next = _nextStatus[req.status];
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
+      child: AppCard(
+        header: Row(
+          children: [
+            Chip(
+              label: Text(req.priority.toUpperCase()),
+              backgroundColor: req.priority == 'critical'
+                  ? AppColors.errorBg
+                  : req.priority == 'high'
+                      ? AppColors.warningBg
+                      : AppColors.surfaceMuted,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Text('${req.vehicleType} · ${req.requestType}'),
+            const Spacer(),
+            Text(req.status,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
+        footer: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (canAssign)
+              ElevatedButton.icon(
+                onPressed: () => _assign(req),
+                icon: const Icon(Icons.local_shipping),
+                label: const Text('Assign'),
+              ),
+            if (next != null) ...[
+              const SizedBox(width: AppSpacing.xs),
+              OutlinedButton.icon(
+                onPressed: () => _advance(req),
+                icon: const Icon(Icons.arrow_forward),
+                label: Text('→ ${next.replaceAll('_', ' ')}'),
+              ),
+            ],
+          ],
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Chip(
-                  label: Text(req.priority.toUpperCase()),
-                  backgroundColor: req.priority == 'critical'
-                      ? Colors.red.shade100
-                      : req.priority == 'high'
-                          ? Colors.orange.shade100
-                          : Colors.grey.shade200,
-                ),
-                const SizedBox(width: 8),
-                Text('${req.vehicleType} · ${req.requestType}'),
-                const Spacer(),
-                Text(req.status,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-              ],
-            ),
-            const SizedBox(height: 6),
             Text('Pickup: ${req.pickupAddress}'),
             if (req.destinationAddress != null)
               Text('Destination: ${req.destinationAddress}'),
             if (req.chiefComplaint != null)
               Text('Complaint: ${req.chiefComplaint}'),
             Text('Contact: ${req.contactPhone}'),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (canAssign)
-                  ElevatedButton.icon(
-                    onPressed: () => _assign(req),
-                    icon: const Icon(Icons.local_shipping),
-                    label: const Text('Assign'),
-                  ),
-                if (next != null) ...[
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => _advance(req),
-                    icon: const Icon(Icons.arrow_forward),
-                    label: Text('→ ${next.replaceAll('_', ' ')}'),
-                  ),
-                ],
-              ],
-            ),
           ],
         ),
       ),

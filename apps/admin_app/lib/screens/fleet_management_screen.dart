@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:clinic_domain/clinic_domain.dart';
+import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
 import '../core/api_client.dart';
 
 /// Fleet Management: register / list / edit ambulances and toggle availability.
@@ -171,27 +172,26 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
                       ],
                     )
                   : ListView.builder(
+                      padding: const EdgeInsets.all(AppSpacing.md),
                       itemCount: _ambulances.length,
                       itemBuilder: (context, index) {
                         final amb = _ambulances[index];
-                        return Card(
-                          margin: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
-                          child: ListTile(
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: ListItemCard(
+                            animate: true,
+                            index: index,
                             leading: CircleAvatar(
                               backgroundColor:
                                   _statusColor(amb.status).withValues(alpha: 0.15),
                               child: Icon(Icons.local_shipping,
                                   color: _statusColor(amb.status)),
                             ),
-                            title: Text(
-                                '${amb.registrationNumber} · ${amb.vehicleType}'),
-                            subtitle: Text(
-                              'Driver: ${amb.driverName ?? "—"} · '
-                              '₹${amb.baseFare.toStringAsFixed(0)} + ₹${amb.perKmRate.toStringAsFixed(0)}/km\n'
-                              'Status: ${amb.status}',
-                            ),
-                            isThreeLine: true,
+                            title: '${amb.registrationNumber} · ${amb.vehicleType}',
+                            subtitle:
+                                'Driver: ${amb.driverName ?? "—"} · '
+                                '₹${amb.baseFare.toStringAsFixed(0)} + ₹${amb.perKmRate.toStringAsFixed(0)}/km\n'
+                                'Status: ${amb.status}',
                             trailing: PopupMenuButton<String>(
                               onSelected: (v) => _setStatus(amb, v),
                               itemBuilder: (context) => const [

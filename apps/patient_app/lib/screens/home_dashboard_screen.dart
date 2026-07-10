@@ -2,6 +2,7 @@ import 'package:clinic_ui_widgets/theme/app_colors.dart';
 import 'package:clinic_ui_widgets/theme/app_radius.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
 import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/shimmer_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -30,7 +31,20 @@ class HomeDashboardScreen extends StatelessWidget {
     final patientName = provider.patient?.name ?? 'Patient';
 
     if (provider.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return ListView(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        children: const [
+          ShimmerLoading(height: 28, width: 180),
+          SizedBox(height: AppSpacing.xxs),
+          ShimmerLoading(height: 20, width: 220),
+          SizedBox(height: AppSpacing.lg),
+          ShimmerLoading(height: 96),
+          SizedBox(height: AppSpacing.lg),
+          ShimmerLoading(height: 24, width: 140),
+          SizedBox(height: AppSpacing.sm),
+          ShimmerLoading(height: 160),
+        ],
+      );
     }
 
     return RefreshIndicator(
@@ -137,27 +151,25 @@ class HomeDashboardScreen extends StatelessWidget {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: AppSpacing.sm),
-          ...provider.reminders.map(
-            (reminder) => Padding(
+          ...provider.reminders.asMap().entries.map(
+            (entry) => Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-              child: DashboardCard(
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    padding: const EdgeInsets.all(AppSpacing.xs),
-                    decoration: BoxDecoration(
-                      color: AppColors.secondary.withValues(alpha: 0.12),
-                      borderRadius: AppRadius.mdBorder,
-                    ),
-                    child: const Icon(
-                      Icons.notifications_active,
-                      color: AppColors.secondary,
-                    ),
+              child: ListItemCard(
+                animate: true,
+                index: entry.key,
+                leading: Container(
+                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  decoration: BoxDecoration(
+                    color: AppColors.secondary.withValues(alpha: 0.12),
+                    borderRadius: AppRadius.mdBorder,
                   ),
-                  title: Text(reminder.titleEn),
-                  subtitle: Text(reminder.bodyEn),
-                  trailing: const Icon(Icons.chevron_right),
+                  child: const Icon(
+                    Icons.notifications_active,
+                    color: AppColors.secondary,
+                  ),
                 ),
+                title: entry.value.titleEn,
+                subtitle: entry.value.bodyEn,
               ),
             ),
           ),

@@ -1,5 +1,7 @@
 import 'package:clinic_ui_widgets/theme/app_colors.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/app_card.dart';
+import 'package:clinic_ui_widgets/widgets/common/shimmer_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_stripe/flutter_stripe.dart' hide Card;
 
@@ -98,7 +100,16 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
       body: RefreshIndicator(
         onRefresh: _loadInvoices,
         child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? ListView(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                children: List.generate(
+                  4,
+                  (_) => const Padding(
+                    padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: ShimmerLoading(height: 120),
+                  ),
+                ),
+              )
             : _invoices.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -134,39 +145,68 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                     itemBuilder: (context, index) {
                       final invoice = _invoices[index];
                       final isPaying = _payingInvoiceId == invoice.id;
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.md),
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: AppCard(
+                          header: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Invoice • ${invoice.createdAt.split('T').first}',
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
+                              ),
+                              Chip(
+                                label: Text(
+                                  invoice.status.replaceAll('_', ' '),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: _statusColor(invoice.status),
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                backgroundColor: _statusColor(
+                                  invoice.status,
+                                ).withValues(alpha: 0.12),
+                              ),
+                            ],
+                          ),
+                          footer: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Total ₹${invoice.totalAmount.toStringAsFixed(2)}'
+                                  '${invoice.paidAmount > 0 ? ' • Paid ₹${invoice.paidAmount.toStringAsFixed(2)}' : ''}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              if (invoice.isPayable)
+                                FilledButton.icon(
+                                  onPressed: isPaying
+                                      ? null
+                                      : () => _payInvoice(invoice),
+                                  icon: isPaying
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.payment, size: 18),
+                                  label: Text(
+                                    'Pay ₹${invoice.outstanding.toStringAsFixed(2)}',
+                                  ),
+                                ),
+                            ],
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'Invoice • ${invoice.createdAt.split('T').first}',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium,
-                                    ),
-                                  ),
-                                  Chip(
-                                    label: Text(
-                                      invoice.status.replaceAll('_', ' '),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: _statusColor(invoice.status),
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    backgroundColor: _statusColor(
-                                      invoice.status,
-                                    ).withValues(alpha: 0.12),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
                               ...invoice.lineItems.map(
                                 (item) => Padding(
                                   padding: const EdgeInsets.only(bottom: 2),
@@ -191,37 +231,6 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                                 ),
                               ),
                               const Divider(),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'Total ₹${invoice.totalAmount.toStringAsFixed(2)}'
-                                      '${invoice.paidAmount > 0 ? ' • Paid ₹${invoice.paidAmount.toStringAsFixed(2)}' : ''}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                  if (invoice.isPayable)
-                                    FilledButton.icon(
-                                      onPressed: isPaying
-                                          ? null
-                                          : () => _payInvoice(invoice),
-                                      icon: isPaying
-                                          ? const SizedBox(
-                                              width: 16,
-                                              height: 16,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                              ),
-                                            )
-                                          : const Icon(Icons.payment, size: 18),
-                                      label: Text(
-                                        'Pay ₹${invoice.outstanding.toStringAsFixed(2)}',
-                                      ),
-                                    ),
-                                ],
-                              ),
                             ],
                           ),
                         ),

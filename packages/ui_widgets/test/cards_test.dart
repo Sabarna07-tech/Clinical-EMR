@@ -28,6 +28,27 @@ void main() {
       expect(find.byIcon(Icons.more_vert), findsOneWidget);
     });
 
+    testWidgets('honors color and borderColor overrides', (tester) async {
+      await tester.pumpWidget(
+        _harness(
+          const AppCard(
+            color: Colors.yellow,
+            borderColor: Colors.red,
+            child: Text('Tinted'),
+          ),
+        ),
+      );
+
+      final container = tester.widget<Container>(
+        find
+            .ancestor(of: find.text('Tinted'), matching: find.byType(Container))
+            .first,
+      );
+      final decoration = container.decoration as BoxDecoration;
+      expect(decoration.color, Colors.yellow);
+      expect((decoration.border as Border).top.color, Colors.red);
+    });
+
     testWidgets('invokes onTap and exposes a button semantic when tappable', (
       tester,
     ) async {

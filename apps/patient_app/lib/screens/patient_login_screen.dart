@@ -1,6 +1,7 @@
 import 'package:clinic_ui_widgets/theme/app_colors.dart';
 import 'package:clinic_ui_widgets/theme/app_radius.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/app_card.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -61,18 +62,14 @@ class _PatientLoginScreenState extends State<PatientLoginScreen> {
               padding: const EdgeInsets.all(AppSpacing.lg),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
-                child: Card(
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppRadius.xlBorder,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
+                child: AppCard(
+                  borderRadius: AppRadius.xlBorder,
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                           const Icon(
                             Icons.health_and_safety_rounded,
                             color: AppColors.primary,
@@ -265,8 +262,7 @@ class _PatientLoginScreenState extends State<PatientLoginScreen> {
                               child: const Text('Use different phone number'),
                             ),
                           ],
-                        ],
-                      ),
+                      ],
                     ),
                   ),
                 ),

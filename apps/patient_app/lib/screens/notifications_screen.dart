@@ -1,5 +1,6 @@
 import 'package:clinic_ui_widgets/theme/app_colors.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -15,19 +16,24 @@ class NotificationsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Notifications')),
       body: provider.reminders.isEmpty
-          ? const Center(child: Text('No new notifications'))
+          ? const EmptyStateCard(
+              icon: Icons.notifications_none,
+              title: 'No new notifications',
+              message: 'Reminders about appointments and follow-ups appear here.',
+            )
           : ListView.builder(
               padding: const EdgeInsets.all(AppSpacing.md),
               itemCount: provider.reminders.length,
               itemBuilder: (context, index) {
                 final reminder = provider.reminders[index];
-                return Card(
-                  elevation: 0,
-                  margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: ListTile(
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: ListItemCard(
+                    animate: true,
+                    index: index,
                     leading: const Icon(Icons.notifications, color: AppColors.primary),
-                    title: Text(reminder.titleEn),
-                    subtitle: Text(reminder.bodyEn),
+                    title: reminder.titleEn,
+                    subtitle: reminder.bodyEn,
                   ),
                 );
               },

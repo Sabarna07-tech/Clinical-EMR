@@ -7,6 +7,7 @@ import '../services/ai_assist_service.dart';
 import 'package:clinic_ui_widgets/theme/app_colors.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
 import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
 import 'package:clinic_ui_widgets/widgets/common/typography.dart';
 
 class PatientCommunicationScreen extends StatefulWidget {
@@ -149,16 +150,16 @@ class _PatientCommunicationScreenState extends State<PatientCommunicationScreen>
               itemCount: _communications.length,
               itemBuilder: (ctx, i) {
                 final c = _communications[i];
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    leading: CircleAvatar(backgroundColor: _statusColor(c.status).withValues(alpha: 0.15), child: Icon(_typeIcon(c.type), color: _statusColor(c.status))),
-                    title: Text(c.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text('${c.type} • ${c.channel.replaceAll("_", " ")} • ${c.createdAt.split("T").first}', style: const TextStyle(fontSize: 12)),
-                    trailing: Chip(label: Text(c.status.toUpperCase(), style: TextStyle(fontSize: 10, color: _statusColor(c.status))), backgroundColor: _statusColor(c.status).withValues(alpha: 0.1), visualDensity: VisualDensity.compact),
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: ListItemCard(
+                    animate: true,
+                    index: i,
                     onTap: () => _showDetail(c),
+                    leading: CircleAvatar(backgroundColor: _statusColor(c.status).withValues(alpha: 0.15), child: Icon(_typeIcon(c.type), color: _statusColor(c.status))),
+                    title: c.title,
+                    subtitle: '${c.type} • ${c.channel.replaceAll("_", " ")} • ${c.createdAt.split("T").first}',
+                    trailing: Chip(label: Text(c.status.toUpperCase(), style: TextStyle(fontSize: 10, color: _statusColor(c.status))), backgroundColor: _statusColor(c.status).withValues(alpha: 0.1), visualDensity: VisualDensity.compact),
                   ),
                 );
               },

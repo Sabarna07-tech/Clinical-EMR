@@ -1,6 +1,9 @@
 import 'package:clinic_domain/models/patient.dart';
 import 'package:clinic_ui_widgets/theme/app_colors.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/app_card.dart';
+import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/shimmer_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -145,19 +148,26 @@ class _FamilyAccountsScreenState extends State<FamilyAccountsScreen> {
       body: RefreshIndicator(
         onRefresh: _loadMembers,
         child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? ListView(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                children: List.generate(
+                  3,
+                  (_) => const Padding(
+                    padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: ShimmerLoading(height: 72),
+                  ),
+                ),
+              )
             : ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(AppSpacing.md),
                 children: [
                   if (auth.isViewingProxyProfile)
-                    Card(
-                      color: AppColors.primary.withValues(alpha: 0.08),
-                      child: ListTile(
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: AppCard(
+                        color: AppColors.primary.withValues(alpha: 0.08),
                         leading: const Icon(Icons.supervisor_account),
-                        title: Text(
-                          'Viewing ${auth.currentUser?.name ?? 'family member'}\'s profile',
-                        ),
                         trailing: TextButton(
                           onPressed: () async {
                             await auth.switchBackToPrimaryProfile();
@@ -166,6 +176,9 @@ class _FamilyAccountsScreenState extends State<FamilyAccountsScreen> {
                             }
                           },
                           child: const Text('Switch back'),
+                        ),
+                        child: Text(
+                          'Viewing ${auth.currentUser?.name ?? 'family member'}\'s profile',
                         ),
                       ),
                     ),
@@ -196,30 +209,34 @@ class _FamilyAccountsScreenState extends State<FamilyAccountsScreen> {
                       ),
                     )
                   else
-                    ..._members.map(
-                      (member) => Card(
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            child: Text(
-                              member.name.isNotEmpty
-                                  ? member.name[0].toUpperCase()
-                                  : '?',
+                    ..._members.asMap().entries.map(
+                      (entry) {
+                        final member = entry.value;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: ListItemCard(
+                            animate: true,
+                            index: entry.key,
+                            leading: CircleAvatar(
+                              child: Text(
+                                member.name.isNotEmpty
+                                    ? member.name[0].toUpperCase()
+                                    : '?',
+                              ),
                             ),
-                          ),
-                          title: Text(member.name),
-                          subtitle: Text(
-                            member.phone.isNotEmpty
+                            title: member.name,
+                            subtitle: member.phone.isNotEmpty
                                 ? member.phone
                                 : 'No phone on record',
+                            trailing: member.patientId == auth.currentPatientId
+                                ? const Chip(label: Text('Active'))
+                                : TextButton(
+                                    onPressed: () => _switchToMember(member),
+                                    child: const Text('Switch'),
+                                  ),
                           ),
-                          trailing: member.patientId == auth.currentPatientId
-                              ? const Chip(label: Text('Active'))
-                              : TextButton(
-                                  onPressed: () => _switchToMember(member),
-                                  child: const Text('Switch'),
-                                ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                 ],
               ),

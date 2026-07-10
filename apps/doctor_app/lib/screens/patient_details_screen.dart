@@ -21,6 +21,7 @@ import 'package:clinic_ui_widgets/theme/app_colors.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
 import 'package:clinic_ui_widgets/theme/app_radius.dart';
 import 'package:clinic_ui_widgets/widgets/common/cards.dart';
+import 'package:clinic_ui_widgets/widgets/common/shimmer_loading.dart';
 import 'package:clinic_ui_widgets/widgets/common/typography.dart';
 
 class PatientDetailsScreen extends StatefulWidget {
@@ -815,9 +816,24 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
   }
 
   Widget _buildVisitsTab() {
-    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    if (_isLoading) {
+      return ListView(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        children: List.generate(
+          3,
+          (_) => const Padding(
+            padding: EdgeInsets.only(bottom: AppSpacing.sm),
+            child: ShimmerLoading(height: 88),
+          ),
+        ),
+      );
+    }
     if (_visits.isEmpty) {
-      return const Center(child: Text('No previous visits.'));
+      return const EmptyStateCard(
+        icon: Icons.history_toggle_off,
+        title: 'No previous visits',
+        message: 'Visits recorded for this patient will appear here.',
+      );
     }
 
     return ListView.builder(
@@ -827,46 +843,39 @@ class _PatientDetailsScreenState extends State<PatientDetailsScreen> {
         final visit = _visits[index];
         return Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-          child: DashboardCard(
-            padding: EdgeInsets.zero,
-            child: ListTile(
-              title: Text(
-                'Date: ${visit.date.split('T').first}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: Text(
-                'Diagnosis: ${visit.diagnosis}\nSymptoms: ${visit.symptoms}',
-              ),
-              isThreeLine: true,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.attach_file, color: Colors.teal),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => ReportsScreen(
-                            patientId: widget.patient.patientId!,
-                            visitId: visit.visitId!,
-                          ),
+          child: ListItemCard(
+            animate: true,
+            index: index,
+            onTap: () => _handlePrint(visit),
+            title: 'Date: ${visit.date.split('T').first}',
+            subtitle: 'Diagnosis: ${visit.diagnosis}\nSymptoms: ${visit.symptoms}',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.attach_file, color: Colors.teal),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ReportsScreen(
+                          patientId: widget.patient.patientId!,
+                          visitId: visit.visitId!,
                         ),
-                      );
-                    },
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.print, color: Colors.teal),
-                    onPressed: () => _handlePrint(visit),
-                  ),
-                  IconButton(
-                    tooltip: 'Share Prescription',
-                    icon: const Icon(Icons.share, color: Colors.deepPurple),
-                    onPressed: () => _handleShare(visit),
-                  ),
-                ],
-              ),
-              onTap: () => _handlePrint(visit),
+                      ),
+                    );
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.print, color: Colors.teal),
+                  onPressed: () => _handlePrint(visit),
+                ),
+                IconButton(
+                  tooltip: 'Share Prescription',
+                  icon: const Icon(Icons.share, color: Colors.deepPurple),
+                  onPressed: () => _handleShare(visit),
+                ),
+              ],
             ),
           ),
         );

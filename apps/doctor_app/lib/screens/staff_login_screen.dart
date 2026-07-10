@@ -5,7 +5,9 @@ import '../providers/auth_provider.dart';
 import '../screens/pin_lock_screen.dart';
 import '../services/security_service.dart';
 import 'package:clinic_ui_widgets/theme/app_colors.dart';
+import 'package:clinic_ui_widgets/theme/app_radius.dart';
 import 'package:clinic_ui_widgets/theme/app_spacing.dart';
+import 'package:clinic_ui_widgets/widgets/common/app_card.dart';
 
 class StaffLoginScreen extends StatefulWidget {
   const StaffLoginScreen({
@@ -106,13 +108,10 @@ class _StaffLoginScreenState extends State<StaffLoginScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
-            child: Card(
-              elevation: 8,
-              margin: const EdgeInsets.all(AppSpacing.lg),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Padding(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: AppCard(
+                borderRadius: AppRadius.xlBorder,
                 padding: const EdgeInsets.all(AppSpacing.xl),
                 child: Form(
                   key: _formKey,
