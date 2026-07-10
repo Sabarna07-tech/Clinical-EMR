@@ -52,6 +52,36 @@ jobs:
     - name: Test
       run: flutter test
 
+  integration_tests:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    - uses: subosito/flutter-action@v2
+      with:
+        flutter-version: '3.44.0'
+        channel: 'stable'
+        cache: true
+    - name: Enable KVM for the Android emulator
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    # patient_app and doctor_app each ship one end-to-end integration_test
+    # happy path (launch -> login -> core flow) that drives the real app
+    # widget tree with the backend stubbed via constructor-injected fakes.
+    # They need a real Android target (integration_test isn't a plain VM
+    # test), so both run in one emulator boot to amortize its cost.
+    - name: Run e2e happy paths on an Android emulator
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: 30
+        target: google_apis
+        arch: x86_64
+        profile: pixel_6
+        script: |
+          (cd apps/patient_app && flutter pub get && flutter test integration_test/app_test.dart)
+          (cd apps/doctor_app && flutter pub get && flutter test integration_test/app_test.dart)
+
   test_packages:
     runs-on: ubuntu-latest
     steps:

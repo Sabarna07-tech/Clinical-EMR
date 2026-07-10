@@ -17,9 +17,13 @@ void main() {
 }
 
 class PatientApp extends StatelessWidget {
-  const PatientApp({super.key, this.repository});
+  const PatientApp({super.key, this.repository, this.authRepository});
 
   final MockPatientRepository? repository;
+
+  /// Injectable seam for tests (defaults to the real API-backed
+  /// implementation, so production behavior is unchanged).
+  final ApiPatientAuthRepository? authRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +36,7 @@ class PatientApp extends StatelessWidget {
           create: (context) {
             final authProvider = PatientAuthProvider(
               repository: context.read<MockPatientRepository>(),
-              authRepository: ApiPatientAuthRepository(),
+              authRepository: authRepository ?? ApiPatientAuthRepository(),
             );
             // A refresh that can't be recovered signs the user out cleanly and
             // _PatientAppRoot routes back to the login screen.
