@@ -11,7 +11,7 @@ from ..admin_context import log_patient_access
 from ..database import get_db
 from ..models import ClinicStaff, Patient, PatientRelation, PrescriptionOrder, ConsentLog
 from ..schemas import PatientCreate, PatientResponse, PatientUpdate, ConsentLogResponse, ConsentToggleRequest, PatientRelationCreate, PatientRelationResponse
-from ..security import get_current_user_token, get_current_staff_user
+from ..security import as_uuid, get_current_user_token, get_current_staff_user
 from sqlalchemy import select
 
 router = APIRouter()
@@ -39,7 +39,7 @@ async def get_me(
     user_type = token.get("sub_type")
     
     if user_type == "patient":
-        patient_id = token.get("sub")
+        patient_id = as_uuid(token.get("sub"))
         patient = (await db.execute(select(Patient).filter(Patient.id == patient_id))).scalars().first()
     elif user_type == "staff":
         # Staff shouldn't really call patient/me, but if they do, we can just fail or return a dummy.

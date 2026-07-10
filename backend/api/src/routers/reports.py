@@ -19,23 +19,13 @@ from ..database import get_db
 from ..models import ClinicStaff, Patient, ReportRecord
 from ..permissions import require_permission
 from ..schemas import ReportResponse
-from ..security import get_current_user_token, verify_patient_access
+from ..security import as_uuid, get_current_user_token, verify_patient_access
 from ..storage import StorageBackend, get_storage
 from sqlalchemy import select
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-def _clinic_uuid(token: dict) -> UUID:
-    """Token clinic_id claim as a UUID.
-
-    Report columns use the Postgres UUID type, which needs a real ``UUID`` for
-    bind params (a raw string 500s on SQLite and is fragile on asyncpg). Mirrors
-    the coercion other routers already do.
-    """
-    return UUID(str(token.get("clinic_id")))
 
 
 async def _ensure_report_exists(db: AsyncSession, report_id: UUID, clinic_id: UUID) -> ReportRecord:
@@ -142,10 +132,11 @@ async def list_reports(
     token: dict = Depends(get_current_user_token),
 ):
     """List reports with optional filters."""
-    actual_clinic_id = _clinic_uuid(token)
+    actual_clinic_id = as_uuid(token.get("clinic_id"))
     if token.get("sub_type") == "patient":
         patient_id = token.get("sub")
     verify_patient_access(token, patient_id or token.get("sub"), actual_clinic_id)
+    patient_id = as_uuid(patient_id)
 
     query = (
         select(ReportRecord)
@@ -167,7 +158,7 @@ async def get_report(
     token: dict = Depends(get_current_user_token),
 ):
     """Get a single report's metadata."""
-    actual_clinic_id = _clinic_uuid(token)
+    actual_clinic_id = as_uuid(token.get("clinic_id"))
     report = await _ensure_report_exists(db, report_id, actual_clinic_id)
     verify_patient_access(token, report.patient_id, actual_clinic_id)
     return report
@@ -187,7 +178,7 @@ async def download_report(
     (no public/signed URLs). Local files use ``FileResponse`` unchanged; object
     storage is streamed so bytes never land on the container's local disk.
     """
-    actual_clinic_id = _clinic_uuid(token)
+    actual_clinic_id = as_uuid(token.get("clinic_id"))
     report = await _ensure_report_exists(db, report_id, actual_clinic_id)
     verify_patient_access(token, report.patient_id, actual_clinic_id)
     if not report.file_path:

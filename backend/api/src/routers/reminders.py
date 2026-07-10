@@ -17,7 +17,7 @@ from ..models import ClinicStaff, Patient
 from ..models import Reminder as ReminderModel
 from ..permissions import require_permission
 from ..schemas import ReminderCreate, ReminderResponse
-from ..security import get_current_user_token, verify_patient_access
+from ..security import as_uuid, get_current_user_token, verify_patient_access
 from sqlalchemy import select
 
 router = APIRouter()
@@ -92,6 +92,8 @@ async def list_reminders(
     if token.get("sub_type") == "patient":
         patient_id = token.get("sub")
     verify_patient_access(token, patient_id or token.get("sub"), actual_clinic_id)
+    actual_clinic_id = as_uuid(actual_clinic_id)
+    patient_id = as_uuid(patient_id)
     query = select(ReminderModel).filter(ReminderModel.clinic_id == actual_clinic_id)
     if patient_id:
         query = query.filter(ReminderModel.patient_id == patient_id)

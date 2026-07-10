@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
 from ..models import Appointment, ClinicStaff, Patient
 from ..schemas import AppointmentCreate, AppointmentResponse
-from ..security import get_current_user_token
+from ..security import as_uuid, get_current_user_token
 from sqlalchemy import select
 
 router = APIRouter()
@@ -20,12 +20,12 @@ def _get_context(token: dict) -> tuple[str, str, UUID]:
 
     clinic_id is returned as a UUID so it binds correctly against the UUID
     column on every dialect (the raw string trips the UUID bind processor on
-    SQLite); this mirrors the visits/records routers.
+    SQLite); this mirrors every other router via the shared ``as_uuid`` helper.
     """
     return (
         token.get("sub_type"),
         str(token.get("sub")),
-        UUID(str(token.get("clinic_id"))),
+        as_uuid(token.get("clinic_id")),
     )
 
 @router.get("/", response_model=list[AppointmentResponse])

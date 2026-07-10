@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
 from ..models import MedicalRecord
 from ..schemas import MedicalRecordResponse
-from ..security import get_current_user_token, verify_patient_access
+from ..security import as_uuid, get_current_user_token, verify_patient_access
 from sqlalchemy import select
 
 router = APIRouter()
@@ -34,12 +34,9 @@ async def list_records(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="patient_id is required")
 
     verify_patient_access(token, patient_id, actual_clinic_id)
-    # Convert string UUIDs to UUID objects for SQLAlchemy filtering
-    if isinstance(actual_clinic_id, str):
-        actual_clinic_id = UUID(actual_clinic_id)
-    if isinstance(patient_id, str):
-        patient_id = UUID(patient_id)
-        
+    actual_clinic_id = as_uuid(actual_clinic_id)
+    patient_id = as_uuid(patient_id)
+
     records = (
         (await db.execute(select(MedicalRecord)
         .filter(MedicalRecord.clinic_id == actual_clinic_id, MedicalRecord.patient_id == patient_id)

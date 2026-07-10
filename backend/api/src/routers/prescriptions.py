@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
-from ..security import get_current_user_token, get_current_staff_user
+from ..security import as_uuid, get_current_user_token, get_current_staff_user
 from ..models import ClinicStaff, Patient, PrescriptionItem, PrescriptionOrder, Visit
 from ..permissions import require_permission
 from ..schemas import PrescriptionOrderCreate, PrescriptionOrderResponse
@@ -133,12 +133,10 @@ async def list_prescriptions(
     db: AsyncSession = Depends(get_db),
 ):
     """List prescription orders with optional filters."""
-    # Convert string UUIDs to UUID objects for SQLAlchemy filtering (the raw
-    # string trips the UUID bind processor on SQLite); mirrors records.py.
-    clinic_id = UUID(str(token.get("clinic_id")))
+    clinic_id = as_uuid(token.get("clinic_id"))
     query = select(PrescriptionOrder).options(selectinload(PrescriptionOrder.items)).filter(PrescriptionOrder.clinic_id == clinic_id)
     if token.get("sub_type") == "patient":
-        query = query.filter(PrescriptionOrder.patient_id == UUID(str(token.get("sub"))))
+        query = query.filter(PrescriptionOrder.patient_id == as_uuid(token.get("sub")))
     if patient_id:
         query = query.filter(PrescriptionOrder.patient_id == patient_id)
     if visit_id:
@@ -156,9 +154,7 @@ async def get_prescription(
     db: AsyncSession = Depends(get_db),
 ):
     """Get a single prescription order with its items."""
-    # Convert string UUID to UUID object for SQLAlchemy filtering (the raw
-    # string trips the UUID bind processor on SQLite); mirrors records.py.
-    order = await _ensure_order_exists(db, order_id, UUID(str(token.get("clinic_id"))))
+    order = await _ensure_order_exists(db, order_id, as_uuid(token.get("clinic_id")))
     if token.get("sub_type") == "patient" and str(order.patient_id) != str(token.get("sub")):
         raise HTTPException(status_code=403, detail="Not authorized")
     return order
@@ -289,9 +285,7 @@ async def list_prescription_versions(
     token: dict = Depends(get_current_user_token),
 ):
     """List all versions of a prescription (the full revision chain)."""
-    # Convert string UUID to UUID object for SQLAlchemy filtering (the raw
-    # string trips the UUID bind processor on SQLite); mirrors records.py.
-    actual_clinic_id = UUID(str(token.get("clinic_id")))
+    actual_clinic_id = as_uuid(token.get("clinic_id"))
     # Walk up to find the root
     current = await _ensure_order_exists(db, order_id, actual_clinic_id)
     root_id = current.id
@@ -401,9 +395,7 @@ async def download_prescription(
     db: AsyncSession = Depends(get_db),
 ):
     """Returns a simple HTML/Text representation of the prescription for downloading/printing."""
-    # Convert string UUID to UUID object for SQLAlchemy filtering (the raw
-    # string trips the UUID bind processor on SQLite); mirrors records.py.
-    order = await _ensure_order_exists(db, order_id, UUID(str(token.get("clinic_id"))))
+    order = await _ensure_order_exists(db, order_id, as_uuid(token.get("clinic_id")))
     if token.get("sub_type") == "patient" and str(order.patient_id) != str(token.get("sub")):
         raise HTTPException(status_code=403, detail="Not authorized")
     

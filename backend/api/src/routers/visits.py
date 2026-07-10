@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
 from ..models import ClinicStaff, Patient, Visit
 from ..schemas import VisitCreate, VisitResponse
-from ..security import get_current_user_token, verify_patient_access
+from ..security import as_uuid, get_current_user_token, verify_patient_access
 from sqlalchemy import select
 
 router = APIRouter()
@@ -18,7 +18,7 @@ router = APIRouter()
 
 @router.post("/visits", response_model=VisitResponse, status_code=status.HTTP_201_CREATED)
 async def create_visit(visit_input: VisitCreate, db: AsyncSession = Depends(get_db), token: dict = Depends(get_current_user_token)):
-    visit_input.clinic_id = UUID(str(token.get("clinic_id")))
+    visit_input.clinic_id = as_uuid(token.get("clinic_id"))
     verify_patient_access(token, visit_input.patient_id, visit_input.clinic_id)
     patient = (
 
@@ -64,10 +64,7 @@ async def list_patient_visits(
 ):
     actual_clinic_id = token.get("clinic_id")
     verify_patient_access(token, patient_id, actual_clinic_id)
-    # Convert string UUIDs to UUID objects for SQLAlchemy filtering (the raw
-    # string trips the UUID bind processor on SQLite); mirrors records.py.
-    if isinstance(actual_clinic_id, str):
-        actual_clinic_id = UUID(actual_clinic_id)
+    actual_clinic_id = as_uuid(actual_clinic_id)
     patient = (
         (await db.execute(select(Patient)
         .filter(Patient.id == patient_id, Patient.clinic_id == actual_clinic_id))).scalars().first()
@@ -99,12 +96,8 @@ async def list_current_patient_visits(
         patient_id = token.get("sub")
 
     verify_patient_access(token, patient_id, actual_clinic_id)
-    # Convert string UUIDs to UUID objects for SQLAlchemy filtering (the raw
-    # string trips the UUID bind processor on SQLite); mirrors records.py.
-    if isinstance(actual_clinic_id, str):
-        actual_clinic_id = UUID(actual_clinic_id)
-    if isinstance(patient_id, str):
-        patient_id = UUID(patient_id)
+    actual_clinic_id = as_uuid(actual_clinic_id)
+    patient_id = as_uuid(patient_id)
     if patient_id is None:
         patient = (await db.execute(select(Patient).filter(Patient.clinic_id == actual_clinic_id))).scalars().first()
     else:

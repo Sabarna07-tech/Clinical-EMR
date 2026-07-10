@@ -18,7 +18,7 @@ from ..database import get_db
 from ..drug_interactions import check_allergy_conflicts, check_drug_drug_interactions
 from ..models import ClinicStaff, Patient, PatientAllergy
 from ..permissions import require_permission
-from ..security import get_current_user_token, verify_patient_access
+from ..security import as_uuid, get_current_user_token, verify_patient_access
 from sqlalchemy import select
 from ..schemas import (
     DrugInteractionCheckRequest,
@@ -46,7 +46,7 @@ async def get_patient_allergies(
     token: dict = Depends(get_current_user_token),
 ):
     """Get all known allergies for a patient."""
-    actual_clinic_id = token.get("clinic_id")
+    actual_clinic_id = as_uuid(token.get("clinic_id"))
     verify_patient_access(token, patient_id, actual_clinic_id)
     if not (await db.execute(select(Patient).filter(Patient.id == patient_id, Patient.clinic_id == actual_clinic_id))).scalars().first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")

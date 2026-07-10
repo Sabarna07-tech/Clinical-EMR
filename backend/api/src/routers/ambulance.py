@@ -47,7 +47,7 @@ from ..ambulance_schemas import (
 from ..audit import log_audit
 from ..database import get_db
 from ..models import ClinicStaff, InvoiceLineItem, InvoiceRecord, NotificationMessage, Patient
-from ..security import decode_access_token, get_current_user_token
+from ..security import as_uuid, decode_access_token, get_current_user_token
 
 router = APIRouter()
 
@@ -98,7 +98,7 @@ def _get_context(token: dict) -> tuple[str, str, UUID]:
     return (
         token.get("sub_type"),
         str(token.get("sub")),
-        UUID(str(token.get("clinic_id"))),
+        as_uuid(token.get("clinic_id")),
     )
 
 

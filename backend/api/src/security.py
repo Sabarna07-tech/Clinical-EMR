@@ -103,9 +103,8 @@ async def create_refresh_token(data: dict, db: AsyncSession) -> str:
     token = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     
     token_hash = hashlib.sha256(token.encode()).hexdigest()
-    user_id_str = data.get("sub")
     rt = RefreshToken(
-        user_id=UUID(user_id_str) if isinstance(user_id_str, str) else user_id_str,
+        user_id=as_uuid(data.get("sub")),
         user_type=data.get("sub_type"),
         token_hash=token_hash,
         expires_at=expire
@@ -156,7 +155,7 @@ async def get_current_staff_user(
         
     staff_member = (
         (await db.execute(select(ClinicStaff)
-        .filter(ClinicStaff.id == (UUID(staff_id) if isinstance(staff_id, str) else staff_id), ClinicStaff.is_active.is_(True)))).scalars().first()
+        .filter(ClinicStaff.id == as_uuid(staff_id), ClinicStaff.is_active.is_(True)))).scalars().first()
     )
     if not staff_member:
         raise HTTPException(
@@ -187,7 +186,7 @@ async def get_current_patient_user(
         
     patient = (
         (await db.execute(select(Patient)
-        .filter(Patient.id == (UUID(patient_id) if isinstance(patient_id, str) else patient_id)))).scalars().first()
+        .filter(Patient.id == as_uuid(patient_id)))).scalars().first()
     )
     if not patient:
         raise HTTPException(
@@ -205,6 +204,32 @@ def require_doctor_user(
             detail="Only doctors can access this resource.",
         )
     return current_user
+
+
+def as_uuid(value: str | UUID | None) -> UUID | None:
+    """Coerce a JWT claim (``token.get("clinic_id")``, ``token.get("sub")``, …)
+    to a real ``uuid.UUID``.
+
+    JWT payloads are JSON, so every id pulled out of a decoded token is a plain
+    ``str`` — never a ``uuid.UUID`` — even though it names a UUID primary/
+    foreign key. Both UUID column types in use here
+    (``sqlalchemy.dialects.postgresql.UUID(as_uuid=True)`` and SQLAlchemy's own
+    ``Uuid(as_uuid=True)``) require a real ``UUID`` instance to bind as a query
+    parameter: a raw string crashes the bind processor
+    (``AttributeError: 'str' object has no attribute 'hex'``) on SQLite, and
+    is fragile on asyncpg. This bug recurred multiple times (vitals, visits,
+    several prescriptions endpoints) before being consolidated here — call
+    this at every site that takes an id off the token and uses it in a
+    SQLAlchemy filter/comparison/FK assignment, instead of an ad-hoc
+    ``UUID(str(...))`` or ``isinstance(x, str)`` check.
+
+    Idempotent: passing an already-real ``UUID`` (or ``None``) returns it
+    unchanged, so it's always safe to call regardless of what the caller
+    already did.
+    """
+    if value is None:
+        return None
+    return value if isinstance(value, UUID) else UUID(str(value))
 
 
 def verify_patient_access(token: dict, requested_patient_id: str | UUID | None, requested_clinic_id: str | UUID | None):

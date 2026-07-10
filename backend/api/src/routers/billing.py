@@ -18,7 +18,7 @@ from ..database import get_db
 from ..models import ClinicStaff, InvoiceLineItem, InvoiceRecord, Patient, ProcessedStripeEvent
 from ..permissions import require_permission
 from ..schemas import InvoiceCreateSchema, InvoicePayRequest, InvoiceResponse
-from ..security import get_current_user_token, verify_patient_access
+from ..security import as_uuid, get_current_user_token, verify_patient_access
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
@@ -105,6 +105,8 @@ async def list_invoices(
     if token.get("sub_type") == "patient":
         patient_id = token.get("sub")
     verify_patient_access(token, patient_id or token.get("sub"), actual_clinic_id)
+    actual_clinic_id = as_uuid(actual_clinic_id)
+    patient_id = as_uuid(patient_id)
     query = select(InvoiceRecord).options(selectinload(InvoiceRecord.line_items)).filter(InvoiceRecord.clinic_id == actual_clinic_id)
     if patient_id:
         query = query.filter(InvoiceRecord.patient_id == patient_id)
@@ -122,7 +124,7 @@ async def get_invoice(
     token: dict = Depends(get_current_user_token),
 ):
     """Get a single invoice with its line items."""
-    actual_clinic_id = token.get("clinic_id")
+    actual_clinic_id = as_uuid(token.get("clinic_id"))
     invoice = await _ensure_invoice_exists(db, invoice_id, actual_clinic_id)
     verify_patient_access(token, invoice.patient_id, actual_clinic_id)
     return invoice

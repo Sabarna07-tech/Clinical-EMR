@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
 from ..models import ClinicStaff, Patient, VitalSign
 from ..schemas import VitalSignCreate, VitalSignResponse
-from ..security import get_current_user_token
+from ..security import as_uuid, get_current_user_token
 from sqlalchemy import select
 
 router = APIRouter()
@@ -19,12 +19,12 @@ def _get_context(token: dict) -> tuple[str, str, UUID]:
 
     clinic_id is returned as a UUID so it binds correctly against the UUID
     column on every dialect (the raw string trips the UUID bind processor on
-    SQLite); this mirrors the appointments/visits/records routers.
+    SQLite); this mirrors every other router via the shared ``as_uuid`` helper.
     """
     return (
         token.get("sub_type"),
         str(token.get("sub")),
-        UUID(str(token.get("clinic_id"))),
+        as_uuid(token.get("clinic_id")),
     )
 
 @router.post("/", response_model=VitalSignResponse, status_code=status.HTTP_201_CREATED)
@@ -50,10 +50,10 @@ async def create_vital(
     if user_type == "patient":
         # If a patient is logging their own vitals, recorded_by can just be their own ID or we leave it as None if schema allows.
         # But if schema requires UUID, we can just use the patient's ID to denote self-recorded.
-        payload["recorded_by"] = UUID(user_id)
+        payload["recorded_by"] = as_uuid(user_id)
     else:
         # Staff is logging
-        payload["recorded_by"] = UUID(user_id)
+        payload["recorded_by"] = as_uuid(user_id)
         if not (await db.execute(select(ClinicStaff).filter(ClinicStaff.id == payload["recorded_by"], ClinicStaff.clinic_id == vital.clinic_id))).scalars().first():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Staff member not found")
 
