@@ -40,7 +40,12 @@ class AppointmentProvider extends ChangeNotifier {
   Future<void> loadAppointments({String? status}) async {
     _isLoading = true;
     _error = null;
-    notifyListeners();
+    // Deferred to a microtask: a caller's very first frame (e.g.
+    // AsyncStateView.initState(), which invokes this synchronously before any
+    // `await`) can still be mid-build, and notifying listeners synchronously
+    // there crashes with "setState() or markNeedsBuild() called during
+    // build."
+    Future.microtask(notifyListeners);
 
     try {
       final results = await _repository.getAppointments(

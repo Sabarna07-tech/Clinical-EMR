@@ -31,7 +31,19 @@ import 'create_invoice_screen.dart';
 class AddVisitScreen extends StatefulWidget {
   final String patientId;
 
-  const AddVisitScreen({super.key, required this.patientId});
+  /// Injectable service seams for tests (default to the real API-backed
+  /// implementations so production behavior is unchanged).
+  final ApiVisitRepository? visitRepository;
+  final ApiPrescriptionRepository? prescriptionRepository;
+  final ApiClinicalSafetyService? safetyService;
+
+  const AddVisitScreen({
+    super.key,
+    required this.patientId,
+    this.visitRepository,
+    this.prescriptionRepository,
+    this.safetyService,
+  });
 
   @override
   State<AddVisitScreen> createState() => _AddVisitScreenState();
@@ -65,12 +77,11 @@ class _AddVisitScreenState extends State<AddVisitScreen>
 
   final List<Medicine> _medicines = [];
   List<DiagnosisTemplate> _availableTemplates = [];
-  final ApiVisitRepository _apiVisitRepository = ApiVisitRepository();
+  late final ApiVisitRepository _apiVisitRepository;
   final ApiMedicineRepository _medicineRepository = ApiMedicineRepository();
   final ApiDiagnosesService _diagnosesService = ApiDiagnosesService();
-  final ApiClinicalSafetyService _safetyService = ApiClinicalSafetyService();
-  final ApiPrescriptionRepository _prescriptionRepository =
-      ApiPrescriptionRepository();
+  late final ApiClinicalSafetyService _safetyService;
+  late final ApiPrescriptionRepository _prescriptionRepository;
 
   Future<void> _loadTemplates() async {
     final templates = await DatabaseHelper.instance.getAllDiagnosisTemplates();
@@ -124,6 +135,10 @@ class _AddVisitScreenState extends State<AddVisitScreen>
   void initState() {
     super.initState();
     debugPrint('AddVisitScreen loaded for patientId: ${widget.patientId}');
+    _apiVisitRepository = widget.visitRepository ?? ApiVisitRepository();
+    _safetyService = widget.safetyService ?? ApiClinicalSafetyService();
+    _prescriptionRepository =
+        widget.prescriptionRepository ?? ApiPrescriptionRepository();
     _tabController = TabController(length: 2, vsync: this);
     _loadTemplates();
     _loadDraft();
