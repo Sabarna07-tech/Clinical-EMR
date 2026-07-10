@@ -17,8 +17,9 @@ ten-minute map of the monorepo, the OTP → JWT auth flow and silent token refre
 multi-tenant `clinic_id` isolation, migrations and pooler-vs-direct connections,
 report storage, and the single-instance WebSocket constraint.
 
-Related: [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md) (what's
-built), [`docs/DEPLOY_flyio.md`](docs/DEPLOY_flyio.md) and
+Related: [`docs/MARKET_READINESS.md`](docs/MARKET_READINESS.md) (candid
+ship-readiness checklist), [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md)
+(what's built), [`docs/DEPLOY_flyio.md`](docs/DEPLOY_flyio.md) and
 [`docs/CLOUD_MIGRATION_RUNBOOK.md`](docs/CLOUD_MIGRATION_RUNBOOK.md) (operations),
 [`docs/prompts/`](docs/prompts/) (archive of the task prompts used to build it).
 
@@ -28,16 +29,16 @@ built), [`docs/DEPLOY_flyio.md`](docs/DEPLOY_flyio.md) and
 clinic_emr/
 ├── apps/
 │   ├── doctor_app/          # Flutter EMR app (171 tests)
-│   ├── patient_app/         # Flutter patient app (22 tests)
-│   └── admin_app/           # Flutter admin console
+│   ├── patient_app/         # Flutter patient app (23 tests)
+│   └── admin_app/           # Flutter admin console (2 tests)
 ├── packages/
 │   ├── domain/              # clinic_domain — shared Dart models (6 tests)
 │   ├── local_cache/         # clinic_local_cache — SQLite wrapper (schema v19)
-│   ├── ui_widgets/          # clinic_ui_widgets — shared theme & widgets
+│   ├── ui_widgets/          # clinic_ui_widgets — shared theme & widgets (5 tests)
 │   └── api_client/          # clinic_api_client — auth HTTP client, silent token refresh (10 tests)
 ├── backend/
-│   ├── api/                 # FastAPI app (src/, alembic/, tests/)
-│   └── ai-service/          # AI proxy microservice
+│   ├── api/                 # FastAPI app (src/, alembic/, tests/) — 186 tests
+│   └── ai-service/          # AI proxy microservice — JWT-gated, 8 tests
 ├── docs/
 │   ├── ARCHITECTURE.md            # Start here: 10-minute system map
 │   ├── IMPLEMENTATION_STATUS.md   # Detailed status of the 9-step master plan
@@ -208,7 +209,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 167 tests)
+### Backend (pytest — 186 tests)
 
 ```bash
 cd backend/api
@@ -239,6 +240,8 @@ Test files:
 | `tests/test_reports_storage.py` | Pluggable report storage: LocalStorage + DispatchStorage units, upload/download/delete round-trips (local + injected object backend), clinic isolation, legacy bare-path back-compat (6 tests) |
 | `tests/test_sms.py` | Pluggable OTP delivery: provider selection, mock logging (masked, prod-suppressed), sender wiring in `generate_and_store_otp`, generic send-failure (no leak) (7 tests) |
 | `tests/test_hospital_models.py` / `test_schemas.py` | Models and Pydantic schemas |
+| `tests/test_pagination.py` | List-endpoint bounds: default cap, hard cap enforced (422 over-limit), stable `order_by`, isolation intact (9 tests) |
+| `tests/test_persona_integration_flows.py` | One happy-path integration per persona: doctor visit→prescription→sign; patient book→invoice→pay (2 tests) |
 
 > The suite reads `DATABASE_URL`; point it at SQLite to run locally, e.g. `DATABASE_URL="sqlite+aiosqlite:///./test.db" pytest` (the checked-in `.env` targets Postgres).
 
@@ -248,7 +251,7 @@ Test files:
 # Doctor app: 171 tests
 cd apps/doctor_app && flutter analyze && flutter test
 
-# Patient app: 22 tests (incl. OTP-first auth routing, ambulance)
+# Patient app: 23 tests (incl. OTP-first auth routing, ambulance, AsyncStateView error+retry)
 cd apps/patient_app && flutter analyze && flutter test
 
 # Admin app: analyze + 2 ambulance widget tests (15 pre-existing info lints, no errors)
@@ -260,10 +263,16 @@ cd packages/domain && flutter test
 # Shared API client: silent token refresh/retry, single-flight, session expiry (10 tests)
 cd packages/api_client && flutter analyze && flutter test
 
+# Shared UI widgets: AsyncStateView loading/empty/error+retry (5 tests)
+cd packages/ui_widgets && flutter analyze && flutter test
+
 # Shared packages: analyze each
 cd packages/domain && flutter pub get && flutter analyze
 cd packages/local_cache && flutter pub get && flutter analyze
 cd packages/ui_widgets && flutter pub get && flutter analyze
+
+# AI service (standalone, shares backend/api's .venv): JWT-gated, 8 tests
+cd backend/ai-service && ../api/.venv/Scripts/python.exe -m pytest tests/ -q
 ```
 
 > The authenticated HTTP client (silent 15-minute access-token refresh + retry)
@@ -276,13 +285,16 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 
 | Target | Result |
 | --- | --- |
-| `backend/api` pytest | 165/165 pass |
+| `backend/api` pytest | 186/186 pass |
+| `backend/ai-service` pytest | 8/8 pass (JWT auth: dev-optional, prod-mandatory) |
 | `alembic upgrade head` | succeeds (async) |
 | doctor_app analyze / test | clean / 171 pass |
-| patient_app analyze / test | clean / 19 pass |
+| patient_app analyze / test | clean / 23 pass |
 | admin_app analyze / test | no errors (info lints only) / 2 pass |
-| all 3 packages analyze | clean |
-| packages/domain test | ambulance model round-trips pass |
+| all 4 packages analyze | clean |
+| packages/domain test | ambulance model round-trips pass (6) |
+| packages/api_client test | silent refresh, single-flight, session expiry (10) |
+| packages/ui_widgets test | AsyncStateView loading/empty/error+retry (5) |
 
 ## 2. Manual end-to-end testing
 
