@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
-import '../../theme/app_shadows.dart';
 import '../../theme/app_spacing.dart';
-import '../../theme/app_motion.dart';
+import 'app_card.dart';
 import 'buttons.dart';
 import 'animated_entrance.dart';
 
-class DashboardCard extends StatefulWidget {
+/// The pre-existing dashboard card, kept as a thin, drop-in-compatible
+/// wrapper over [AppCard] so its ~60 existing call sites across the apps are
+/// unaffected. Prefer [AppCard] directly for new code that needs the
+/// header/leading/trailing/footer slots.
+class DashboardCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
@@ -22,47 +25,14 @@ class DashboardCard extends StatefulWidget {
   });
 
   @override
-  State<DashboardCard> createState() => _DashboardCardState();
-}
-
-class _DashboardCardState extends State<DashboardCard> {
-  bool _isPressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    return AnimatedScale(
-      scale: _isPressed ? 0.98 : 1.0,
-      duration: AppMotion.durationFast,
-      curve: Curves.easeOutCubic,
-      child: Container(
-        decoration: BoxDecoration(
-            color: widget.color ?? Theme.of(context).colorScheme.surface,
-            borderRadius: AppRadius.lgBorder,
-            border: Border.all(color: Theme.of(context).dividerColor),
-            boxShadow: Theme.of(context).brightness == Brightness.dark
-              ? null
-              : AppShadows.sm,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: AppRadius.lgBorder,
-          child: InkWell(
-            onTap: widget.onTap,
-            onHighlightChanged: widget.onTap != null ? (isHighlighted) {
-              setState(() => _isPressed = isHighlighted);
-            } : null,
-            borderRadius: AppRadius.lgBorder,
-            child: Padding(
-              padding: widget.padding,
-              child: widget.child,
-            ),
-          ),
-        ),
-      ),
-    );
+    return AppCard(padding: padding, onTap: onTap, color: color, child: child);
   }
 }
 
+/// A dashboard KPI tile: label, value, optional subtitle, icon, and an
+/// optional trend [delta] (e.g. `'+12%'`) shown with an up/down arrow colored
+/// by [deltaPositive].
 class MetricCard extends StatelessWidget {
   final String title;
   final String value;
@@ -71,6 +41,13 @@ class MetricCard extends StatelessWidget {
   final Color iconColor;
   final Color iconBackgroundColor;
   final VoidCallback? onTap;
+
+  /// Trend text, e.g. `'+12%'` or `'-3 today'`. Omit to render no trend row.
+  final String? delta;
+
+  /// Colors [delta]'s arrow/text green when true, red when false. Ignored
+  /// when [delta] is null.
+  final bool deltaPositive;
 
   const MetricCard({
     super.key,
@@ -81,12 +58,15 @@ class MetricCard extends StatelessWidget {
     required this.iconColor,
     required this.iconBackgroundColor,
     this.onTap,
+    this.delta,
+    this.deltaPositive = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    
+    final deltaColor = deltaPositive ? AppColors.success : AppColors.error;
+
     return DashboardCard(
       onTap: onTap,
       child: Column(
@@ -110,9 +90,39 @@ class MetricCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text(
-            value,
-            style: theme.textTheme.displaySmall,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                value,
+                style: theme.textTheme.displaySmall,
+              ),
+              if (delta != null) ...[
+                const SizedBox(width: AppSpacing.xs),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        deltaPositive
+                            ? Icons.arrow_upward
+                            : Icons.arrow_downward,
+                        size: 14,
+                        color: deltaColor,
+                      ),
+                      Text(
+                        delta!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: deltaColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
           if (subtitle != null) ...[
             const SizedBox(height: AppSpacing.xxs),
@@ -189,6 +199,106 @@ class EmptyStateCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The repeated row card for list screens: an optional [leading] (avatar or
+/// icon), a [title]/[subtitle], and a [trailing] widget that defaults to a
+/// chevron when the card is tappable and no [trailing] is given.
+///
+/// Set [animate] with an [index] (e.g. the item's position in the list) to
+/// get a staggered fade/slide entrance via [AnimatedEntrance] — keep it off
+/// for very long lists where the stagger would just feel like lag.
+class ListItemCard extends StatelessWidget {
+  final Widget? leading;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool animate;
+  final int index;
+
+  const ListItemCard({
+    super.key,
+    this.leading,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+    this.animate = false,
+    this.index = 0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    final card = AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      leading: leading,
+      trailing: trailing ??
+          (onTap != null
+              ? const Icon(Icons.chevron_right, color: AppColors.textTertiary)
+              : null),
+      semanticLabel: title,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(title, style: theme.textTheme.titleMedium),
+          if (subtitle != null) ...[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(subtitle!, style: theme.textTheme.bodySmall),
+          ],
+        ],
+      ),
+    );
+
+    if (!animate) return card;
+    return AnimatedEntrance(
+      delay: Duration(milliseconds: 40 * index),
+      verticalOffset: 12.0,
+      child: card,
+    );
+  }
+}
+
+/// A titled container for grouping related content — a settings section, a
+/// dashboard panel, a details block — with an optional [trailing] action
+/// (e.g. "See all") next to the title.
+class SectionCard extends StatelessWidget {
+  final String title;
+  final Widget? trailing;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  const SectionCard({
+    super.key,
+    required this.title,
+    this.trailing,
+    required this.child,
+    this.padding = const EdgeInsets.all(AppSpacing.md),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return AppCard(
+      padding: padding,
+      header: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(title, style: theme.textTheme.titleMedium),
+          if (trailing != null) trailing!,
+        ],
+      ),
+      child: child,
     );
   }
 }
