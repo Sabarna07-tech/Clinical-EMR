@@ -385,7 +385,7 @@ Use Swagger at `/docs`: request OTP (`POST /v1/auth/otp/request`), verify (`POST
 
 Three GitHub Actions workflows run on push/PR to `main`:
 
-- **Flutter CI** (`.github/workflows/flutter.yml`) — pinned Flutter 3.44.0 with caching; analyze + test for doctor_app, patient_app, and ui_widgets (golden-image tests excluded — see [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)), analyze for domain/local_cache, analyze + test for api_client, plus an `integration_tests` job that boots a headless Android emulator (KVM) and runs each app's `integration_test/app_test.dart` e2e happy path.
+- **Flutter CI** (`.github/workflows/flutter.yml`) — pinned Flutter 3.44.0 with caching; analyze + test for doctor_app, patient_app, and ui_widgets (golden-image tests excluded — see [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)), analyze for domain/local_cache, analyze + test for api_client. These are the **push/PR-blocking** jobs. A separate `integration_tests` job boots an Android emulator (KVM) and runs each app's `integration_test/app_test.dart` e2e happy path, but runs nightly (`schedule`) or on manual `workflow_dispatch` only, with `continue-on-error: true` — it's deliberately not part of the push gate (device-only tests + an occasionally-flaky emulator-provisioning step shouldn't red every push; see [docs/TEST_COVERAGE.md](docs/TEST_COVERAGE.md)).
 - **Backend CI** (`.github/workflows/backend.yml`) — Python 3.12, `pip-audit` dependency scan, `pytest`.
 - **Security** (`.github/workflows/security.yml`) — `gitleaks` secret scanning (default ruleset + `.gitleaks.toml` allowlists).
 

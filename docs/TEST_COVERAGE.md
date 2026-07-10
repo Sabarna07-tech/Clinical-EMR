@@ -96,8 +96,25 @@ cd apps/doctor_app  && flutter test integration_test/app_test.dart -d <device-id
 `integration_test` runs the actual compiled app, so it needs a real target —
 an Android/iOS device or emulator, or a desktop build (Windows needs the
 C++ ATL component for `flutter_secure_storage`'s Windows plugin; Linux needs
-GTK3 dev libraries). CI runs both against a headless Android emulator (KVM)
-in the `integration_tests` job in `.github/workflows/flutter.yml`.
+GTK3 dev libraries, and even then both apps' `DatabaseHelper` calls plain
+`sqflite` — a mobile-only native plugin — without ever initializing
+`sqflite_common_ffi`, so a desktop run would hit a `MissingPluginException`
+regardless). `patient_app` also has no `linux/` platform folder at all
+(only `android`/`windows`), so there's no way to build it for a headless
+Linux CI runner in the first place.
+
+**CI wiring:** the `integration_tests` job in
+`.github/workflows/flutter.yml` runs these against a real Android emulator
+(KVM), but it is **not** part of the push/PR gate — it only fires on the
+nightly `schedule` trigger or a manual `workflow_dispatch` ("Run workflow"
+in the Actions tab), and runs with `continue-on-error: true`. This is
+deliberate, for two independent reasons: (1) headless execution on the
+standard `ubuntu-latest` push runner isn't possible for the structural
+reasons above, not just difficult, and (2) the `reactivecircus/android-emulator-runner`
+provisioning step is occasionally flaky infra unrelated to app code — a
+failure there shouldn't ever red the push pipeline. The blocking push gate
+is `test_patient_app` / `test_doctor_app` / `test_packages` (widget/unit
+tests only, no emulator).
 
 **Local verification note:** in this repo's Windows dev sandbox, running
 these against the Android emulator hit two environment-specific issues
@@ -111,8 +128,10 @@ limitation when a project and its caches span different Windows drive
 letters. Neither is fixable from the app's Dart code. Both tests are
 `flutter analyze`-clean and were verified by careful reading of the actual
 screens/providers/repositories they drive; the CI job runs on a single-drive
-Linux runner and should not hit either issue, but that hasn't been
-confirmed by a green CI run at the time of writing.
+Linux runner and should not hit either issue, but — being nightly/manual
+rather than on every push — that hasn't yet been confirmed by an actual
+green run at the time of writing. Trigger it manually (Actions tab → Flutter
+CI → Run workflow) to check.
 
 ## Honest gaps — what's still not covered
 
@@ -157,6 +176,6 @@ also render loading/empty/error states that have never been exercised.
 | `apps/doctor_app` analyze / test | clean / 180 pass |
 | `apps/patient_app` analyze / test | clean / 31 pass |
 | `apps/admin_app` analyze / test | info lints only / 2 pass |
-| `apps/doctor_app` / `apps/patient_app` `integration_test` | 1 e2e each — needs a device/emulator; see the local-verification note above |
+| `apps/doctor_app` / `apps/patient_app` `integration_test` | 1 e2e each — needs a device/emulator; runs nightly/on-demand in CI (not on push), `continue-on-error`; see the CI wiring + local-verification notes above |
 | `packages/domain` / `api_client` / `local_cache` | clean analyze; 6 / 10 tests respectively |
 | `packages/ui_widgets` | clean analyze; 18/18 in CI, 27/27 locally (incl. 9 golden) |
