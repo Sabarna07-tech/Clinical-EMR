@@ -18,7 +18,7 @@ should go, and to know what a green CI run does and doesn't prove.
 | `apps/admin_app` (flutter test) | 2 | Widget tests (ambulance) — out of scope for this pass, see below |
 | `packages/domain` | 6 | Model round-trips |
 | `packages/api_client` | 10 | Silent token refresh, single-flight, session expiry |
-| `packages/ui_widgets` | 5 | `AsyncStateView` loading/empty/error+retry |
+| `packages/ui_widgets` | 27 (18 in CI + 9 golden, local-only) | `AsyncStateView` loading/empty/error+retry; card component widget tests; golden-image tests for AppCard/MetricCard/ListItemCard/SectionCard/ShimmerLoading (see [docs/DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)) |
 
 ## What this pass added
 
@@ -158,4 +158,5 @@ also render loading/empty/error states that have never been exercised.
 | `apps/patient_app` analyze / test | clean / 31 pass |
 | `apps/admin_app` analyze / test | info lints only / 2 pass |
 | `apps/doctor_app` / `apps/patient_app` `integration_test` | 1 e2e each — needs a device/emulator; see the local-verification note above |
-| `packages/domain` / `api_client` / `ui_widgets` / `local_cache` | clean analyze; 6 / 10 / 5 tests respectively |
+| `packages/domain` / `api_client` / `local_cache` | clean analyze; 6 / 10 tests respectively |
+| `packages/ui_widgets` | clean analyze; 18/18 in CI, 27/27 locally (incl. 9 golden) |

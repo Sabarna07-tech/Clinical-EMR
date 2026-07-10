@@ -1,6 +1,9 @@
 # patient_app
 
-A new Flutter project.
+Part of the PulseDesk monorepo — see the [root README](../../README.md) for
+setup, and [docs/DESIGN_SYSTEM.md](../../docs/DESIGN_SYSTEM.md) for the
+shared theme tokens and card components (`AppCard`/`MetricCard`/
+`ListItemCard`/`SectionCard`) this app builds its screens from.
 
 ## Getting Started
 

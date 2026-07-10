@@ -19,7 +19,9 @@ report storage, and the single-instance WebSocket constraint.
 
 Related: [`docs/MARKET_READINESS.md`](docs/MARKET_READINESS.md) (candid
 ship-readiness checklist), [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md)
-(what's built), [`docs/DEPLOY_flyio.md`](docs/DEPLOY_flyio.md) and
+(what's built), [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) (shared
+Flutter theme tokens + card components), [`docs/TEST_COVERAGE.md`](docs/TEST_COVERAGE.md)
+(what's tested and what isn't), [`docs/DEPLOY_flyio.md`](docs/DEPLOY_flyio.md) and
 [`docs/CLOUD_MIGRATION_RUNBOOK.md`](docs/CLOUD_MIGRATION_RUNBOOK.md) (operations),
 [`docs/prompts/`](docs/prompts/) (archive of the task prompts used to build it).
 
@@ -34,7 +36,7 @@ clinic_emr/
 ├── packages/
 │   ├── domain/              # clinic_domain — shared Dart models (6 tests)
 │   ├── local_cache/         # clinic_local_cache — SQLite wrapper (schema v19)
-│   ├── ui_widgets/          # clinic_ui_widgets — shared theme & widgets (5 tests)
+│   ├── ui_widgets/          # clinic_ui_widgets — shared theme & card components (27 tests, 9 golden)
 │   └── api_client/          # clinic_api_client — auth HTTP client, silent token refresh (10 tests)
 ├── backend/
 │   ├── api/                 # FastAPI app (src/, alembic/, tests/) — 202 tests
@@ -42,6 +44,8 @@ clinic_emr/
 ├── docs/
 │   ├── ARCHITECTURE.md            # Start here: 10-minute system map
 │   ├── IMPLEMENTATION_STATUS.md   # Detailed status of the 9-step master plan
+│   ├── DESIGN_SYSTEM.md           # Shared Flutter theme tokens + card components
+│   ├── TEST_COVERAGE.md           # What's tested, by type, and the honest gaps
 │   ├── CLOUD_MIGRATION_RUNBOOK.md / DEPLOY_flyio.md
 │   └── prompts/                   # Archive of task prompts (process, not product docs)
 ├── .github/workflows/       # flutter.yml + backend.yml + security.yml CI
@@ -274,8 +278,10 @@ cd packages/domain && flutter test
 # Shared API client: silent token refresh/retry, single-flight, session expiry (10 tests)
 cd packages/api_client && flutter analyze && flutter test
 
-# Shared UI widgets: AsyncStateView loading/empty/error+retry (5 tests)
-cd packages/ui_widgets && flutter analyze && flutter test
+# Shared UI widgets: card components, AsyncStateView, component gallery (27
+# tests; 9 are golden-image tests tagged 'golden' and run locally only —
+# see docs/DESIGN_SYSTEM.md)
+cd packages/ui_widgets && flutter analyze && flutter test --exclude-tags=golden
 
 # Shared packages: analyze each
 cd packages/domain && flutter pub get && flutter analyze
@@ -306,7 +312,7 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 | all 4 packages analyze | clean |
 | packages/domain test | ambulance model round-trips pass (6) |
 | packages/api_client test | silent refresh, single-flight, session expiry (10) |
-| packages/ui_widgets test | AsyncStateView loading/empty/error+retry (5) |
+| packages/ui_widgets test | 18 pass in CI (`--exclude-tags=golden`); 27 pass locally incl. 9 golden |
 
 ## 2. Manual end-to-end testing
 
@@ -379,7 +385,7 @@ Use Swagger at `/docs`: request OTP (`POST /v1/auth/otp/request`), verify (`POST
 
 Three GitHub Actions workflows run on push/PR to `main`:
 
-- **Flutter CI** (`.github/workflows/flutter.yml`) — pinned Flutter 3.44.0 with caching; analyze + test for doctor_app and patient_app, analyze for all three packages, plus an `integration_tests` job that boots a headless Android emulator (KVM) and runs each app's `integration_test/app_test.dart` e2e happy path.
+- **Flutter CI** (`.github/workflows/flutter.yml`) — pinned Flutter 3.44.0 with caching; analyze + test for doctor_app, patient_app, and ui_widgets (golden-image tests excluded — see [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)), analyze for domain/local_cache, analyze + test for api_client, plus an `integration_tests` job that boots a headless Android emulator (KVM) and runs each app's `integration_test/app_test.dart` e2e happy path.
 - **Backend CI** (`.github/workflows/backend.yml`) — Python 3.12, `pip-audit` dependency scan, `pytest`.
 - **Security** (`.github/workflows/security.yml`) — `gitleaks` secret scanning (default ruleset + `.gitleaks.toml` allowlists).
 
