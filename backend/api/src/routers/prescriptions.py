@@ -133,10 +133,12 @@ async def list_prescriptions(
     db: AsyncSession = Depends(get_db),
 ):
     """List prescription orders with optional filters."""
-    clinic_id = token.get("clinic_id")
+    # Convert string UUIDs to UUID objects for SQLAlchemy filtering (the raw
+    # string trips the UUID bind processor on SQLite); mirrors records.py.
+    clinic_id = UUID(str(token.get("clinic_id")))
     query = select(PrescriptionOrder).options(selectinload(PrescriptionOrder.items)).filter(PrescriptionOrder.clinic_id == clinic_id)
     if token.get("sub_type") == "patient":
-        query = query.filter(PrescriptionOrder.patient_id == token.get("sub"))
+        query = query.filter(PrescriptionOrder.patient_id == UUID(str(token.get("sub"))))
     if patient_id:
         query = query.filter(PrescriptionOrder.patient_id == patient_id)
     if visit_id:
@@ -154,7 +156,9 @@ async def get_prescription(
     db: AsyncSession = Depends(get_db),
 ):
     """Get a single prescription order with its items."""
-    order = await _ensure_order_exists(db, order_id, token.get("clinic_id"))
+    # Convert string UUID to UUID object for SQLAlchemy filtering (the raw
+    # string trips the UUID bind processor on SQLite); mirrors records.py.
+    order = await _ensure_order_exists(db, order_id, UUID(str(token.get("clinic_id"))))
     if token.get("sub_type") == "patient" and str(order.patient_id) != str(token.get("sub")):
         raise HTTPException(status_code=403, detail="Not authorized")
     return order
@@ -270,8 +274,11 @@ async def revise_prescription(
         details={"parent_id": str(parent.id), "new_version": new_order.version},
     )
     await db.commit()
-    await db.refresh(new_order)
-    return new_order
+    # A bare db.refresh() expires (and doesn't eager-reload) the items
+    # relationship that PrescriptionOrderResponse serializes; lazily loading it
+    # here would hit the DB outside an async context and crash. Re-fetch with
+    # the same eager load _ensure_order_exists uses.
+    return await _ensure_order_exists(db, new_order.id, payload.clinic_id)
 
 
 @router.get("/{order_id}/versions", response_model=list[PrescriptionOrderResponse])
@@ -282,7 +289,9 @@ async def list_prescription_versions(
     token: dict = Depends(get_current_user_token),
 ):
     """List all versions of a prescription (the full revision chain)."""
-    actual_clinic_id = token.get("clinic_id")
+    # Convert string UUID to UUID object for SQLAlchemy filtering (the raw
+    # string trips the UUID bind processor on SQLite); mirrors records.py.
+    actual_clinic_id = UUID(str(token.get("clinic_id")))
     # Walk up to find the root
     current = await _ensure_order_exists(db, order_id, actual_clinic_id)
     root_id = current.id
@@ -345,8 +354,11 @@ async def resend_to_pharmacy(
         entity_id=order.id,
     )
     await db.commit()
-    await db.refresh(order)
-    return order
+    # A bare db.refresh() expires (and doesn't eager-reload) the items
+    # relationship that PrescriptionOrderResponse serializes; lazily loading it
+    # here would hit the DB outside an async context and crash. Re-fetch with
+    # the same eager load _ensure_order_exists uses.
+    return await _ensure_order_exists(db, order.id, actual_clinic_id)
 
 
 @router.patch("/{order_id}/dispense", response_model=PrescriptionOrderResponse)
@@ -375,8 +387,11 @@ async def mark_dispensed(
         entity_id=order.id,
     )
     await db.commit()
-    await db.refresh(order)
-    return order
+    # A bare db.refresh() expires (and doesn't eager-reload) the items
+    # relationship that PrescriptionOrderResponse serializes; lazily loading it
+    # here would hit the DB outside an async context and crash. Re-fetch with
+    # the same eager load _ensure_order_exists uses.
+    return await _ensure_order_exists(db, order.id, current_user.clinic_id)
 
 
 @router.get("/{order_id}/download", response_class=HTMLResponse)
@@ -386,7 +401,9 @@ async def download_prescription(
     db: AsyncSession = Depends(get_db),
 ):
     """Returns a simple HTML/Text representation of the prescription for downloading/printing."""
-    order = await _ensure_order_exists(db, order_id, token.get("clinic_id"))
+    # Convert string UUID to UUID object for SQLAlchemy filtering (the raw
+    # string trips the UUID bind processor on SQLite); mirrors records.py.
+    order = await _ensure_order_exists(db, order_id, UUID(str(token.get("clinic_id"))))
     if token.get("sub_type") == "patient" and str(order.patient_id) != str(token.get("sub")):
         raise HTTPException(status_code=403, detail="Not authorized")
     

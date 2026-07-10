@@ -173,8 +173,11 @@ async def pay_invoice(
         },
     )
     await db.commit()
-    await db.refresh(invoice)
-    return invoice
+    # A bare db.refresh() expires (and doesn't eager-reload) the line_items
+    # relationship that InvoiceResponse serializes; lazily loading it here
+    # would hit the DB outside an async context and crash. Re-fetch with the
+    # same eager load _ensure_invoice_exists uses.
+    return await _ensure_invoice_exists(db, invoice.id, actual_clinic_id)
 
 
 @router.patch("/{invoice_id}/cancel", response_model=InvoiceResponse)
@@ -204,8 +207,11 @@ async def cancel_invoice(
         entity_id=invoice.id,
     )
     await db.commit()
-    await db.refresh(invoice)
-    return invoice
+    # A bare db.refresh() expires (and doesn't eager-reload) the line_items
+    # relationship that InvoiceResponse serializes; lazily loading it here
+    # would hit the DB outside an async context and crash. Re-fetch with the
+    # same eager load _ensure_invoice_exists uses.
+    return await _ensure_invoice_exists(db, invoice.id, actual_clinic_id)
 
 
 logger = logging.getLogger(__name__)
