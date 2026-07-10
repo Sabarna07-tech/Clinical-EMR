@@ -1,6 +1,7 @@
 """Tests for admin API access controls and operations."""
 import sys
 from pathlib import Path
+from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
@@ -206,5 +207,132 @@ def test_audit_log_created(override_user):
     assert len(logs) > 0
     assert logs[0]["resource_type"] == "Room"
     assert logs[0]["action"] == "create"
-    
+
     db.close()
+
+
+# ---------------------------------------------------------------------------
+# Branch CRUD, staff invites, cross-org isolation, not-found, validation.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("override_user", ["0001113333"], indirect=True)
+def test_admin_api_branch_crud(override_user):
+    """Full CRUD on branches — the org-scoped counterpart to department CRUD
+    above, previously untested even though it's a primary admin resource."""
+    db = SyncSessionLocal()
+    org = db.query(HospitalOrganization).filter(
+        HospitalOrganization.name == "Admin Test Org"
+    ).first()
+    org_id = org.id
+    db.close()
+
+    payload = {"org_id": str(org_id), "name": "New Satellite Branch", "city": "Kolkata"}
+    response = client.post("/v1/admin/branches", json=payload)
+    assert response.status_code == 201
+    branch_id = response.json()["id"]
+
+    response = client.get("/v1/admin/branches")
+    assert response.status_code == 200
+    branch_ids = {item["id"] for item in response.json()["items"]}
+    assert branch_id in branch_ids
+
+    update_payload = {"org_id": str(org_id), "name": "Renamed Satellite Branch"}
+    response = client.patch(f"/v1/admin/branches/{branch_id}", json=update_payload)
+    assert response.status_code == 200
+    assert response.json()["name"] == "Renamed Satellite Branch"
+
+
+@pytest.mark.parametrize("override_user", ["0001113333"], indirect=True)
+def test_admin_api_branch_not_found(override_user):
+    """Updating a branch that doesn't exist (or isn't in this org) 404s rather
+    than 500ing or silently no-op'ing."""
+    response = client.patch(
+        f"/v1/admin/branches/{uuid4()}",
+        json={"org_id": str(uuid4()), "name": "Ghost Branch"},
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("override_user", ["0001113333"], indirect=True)
+def test_admin_api_branch_validation_failure(override_user):
+    """Missing a required field (name) is a 422, not a 500 or a silently
+    accepted blank record."""
+    db = SyncSessionLocal()
+    org = db.query(HospitalOrganization).filter(
+        HospitalOrganization.name == "Admin Test Org"
+    ).first()
+    org_id = org.id
+    db.close()
+
+    response = client.post("/v1/admin/branches", json={"org_id": str(org_id)})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("override_user", ["0001113333"], indirect=True)
+def test_admin_api_cross_org_isolation(override_user):
+    """An admin authenticated against Org A must never see or modify Org B's
+    branches — the admin-side equivalent of clinic_id tenant isolation."""
+    db = SyncSessionLocal()
+    other_org = HospitalOrganization(name="Rival Health Org")
+    db.add(other_org)
+    db.flush()
+    other_clinic = Clinic(name="Rival Clinic")
+    db.add(other_clinic)
+    db.flush()
+    other_branch = Branch(org_id=other_org.id, clinic_id=other_clinic.id, name="Rival Branch")
+    db.add(other_branch)
+    db.commit()
+    other_branch_id = other_branch.id
+    other_org_id = other_org.id
+    db.close()
+
+    # The other org's branch must not leak into this admin's branch list.
+    response = client.get("/v1/admin/branches")
+    assert response.status_code == 200
+    branch_ids = {item["id"] for item in response.json()["items"]}
+    assert str(other_branch_id) not in branch_ids
+
+    # Nor can it be updated by ID — 404, not 403 (don't confirm it exists).
+    response = client.patch(
+        f"/v1/admin/branches/{other_branch_id}",
+        json={"org_id": str(other_org_id), "name": "Hijacked"},
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("override_user", ["0001112222"], indirect=True)
+def test_admin_api_branch_create_forbidden_for_doctor(override_user):
+    """A plain Doctor (no admin permission) cannot create a branch."""
+    db = SyncSessionLocal()
+    org = db.query(HospitalOrganization).filter(
+        HospitalOrganization.name == "Admin Test Org"
+    ).first()
+    org_id = org.id
+    db.close()
+
+    response = client.post(
+        "/v1/admin/branches", json={"org_id": str(org_id), "name": "Should Not Exist"}
+    )
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize("override_user", ["0001113333"], indirect=True)
+def test_admin_api_staff_invite_crud(override_user):
+    """Staff invite create + list happy path — staff lifecycle is an admin
+    primary resource alongside branches/departments."""
+    db = SyncSessionLocal()
+    org = db.query(HospitalOrganization).filter(
+        HospitalOrganization.name == "Admin Test Org"
+    ).first()
+    org_id = org.id
+    db.close()
+
+    payload = {"org_id": str(org_id), "phone": "9998887777", "role": "Nurse"}
+    response = client.post("/v1/admin/invites", json=payload)
+    assert response.status_code == 201
+    invite_id = response.json()["id"]
+
+    response = client.get("/v1/admin/invites")
+    assert response.status_code == 200
+    invite_ids = {item["id"] for item in response.json()["items"]}
+    assert invite_id in invite_ids

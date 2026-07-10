@@ -115,8 +115,11 @@ async def create_prescription(
         details={"patient_id": str(payload.patient_id), "item_count": len(payload.items)},
     )
     await db.commit()
-    await db.refresh(order)
-    return order
+    # A bare db.refresh() doesn't eager-load relationships, and
+    # PrescriptionOrderResponse serializes items — lazily loading it here would
+    # hit the DB outside an async context and crash. Re-fetch with the same
+    # eager load _ensure_order_exists uses.
+    return await _ensure_order_exists(db, order.id, payload.clinic_id)
 
 
 @router.get("/", response_model=list[PrescriptionOrderResponse])
@@ -202,8 +205,11 @@ async def sign_prescription(
         details={"content_hash": order.content_hash},
     )
     await db.commit()
-    await db.refresh(order)
-    return order
+    # A bare db.refresh() expires (and doesn't eager-reload) the items
+    # relationship that PrescriptionOrderResponse serializes; lazily loading it
+    # here would hit the DB outside an async context and crash. Re-fetch with
+    # the same eager load _ensure_order_exists uses.
+    return await _ensure_order_exists(db, order.id, actual_clinic_id)
 
 
 # ── Versioning ──────────────────────────────────────────────────────────────

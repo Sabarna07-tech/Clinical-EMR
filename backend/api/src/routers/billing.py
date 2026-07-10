@@ -83,8 +83,11 @@ async def create_invoice(
         details={"total_amount": float(total), "line_item_count": len(payload.line_items)},
     )
     await db.commit()
-    await db.refresh(invoice)
-    return invoice
+    # A bare db.refresh() doesn't eager-load relationships, and InvoiceResponse
+    # serializes line_items — lazily loading it here would hit the DB outside
+    # an async context and crash. Re-fetch with the same eager load
+    # _ensure_invoice_exists uses.
+    return await _ensure_invoice_exists(db, invoice.id, payload.clinic_id)
 
 
 @router.get("/", response_model=list[InvoiceResponse])
