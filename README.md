@@ -32,7 +32,7 @@ clinic_emr/
 ├── apps/
 │   ├── doctor_app/          # Flutter EMR app (180 tests + 1 e2e)
 │   ├── patient_app/         # Flutter patient app (31 tests + 1 e2e)
-│   └── admin_app/           # Flutter admin console (2 tests)
+│   └── admin_app/           # Flutter admin console (49 tests)
 ├── packages/
 │   ├── domain/              # clinic_domain — shared Dart models (6 tests)
 │   ├── local_cache/         # clinic_local_cache — SQLite wrapper (schema v19)
@@ -269,7 +269,8 @@ cd apps/patient_app && flutter analyze && flutter test
 cd apps/patient_app && flutter test integration_test/app_test.dart
 cd apps/doctor_app && flutter test integration_test/app_test.dart
 
-# Admin app: analyze + 2 ambulance widget tests (15 pre-existing info lints, no errors)
+# Admin app: analyze + 49 tests (typed services, login/session flow,
+# ambulance + branches widget tests; 15 pre-existing info lints, no errors)
 cd apps/admin_app && flutter analyze && flutter test
 
 # Shared domain: model round-trip tests (6 tests)
@@ -308,7 +309,7 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 | doctor_app analyze / test | clean / 180 pass |
 | patient_app analyze / test | clean / 31 pass |
 | doctor_app / patient_app `integration_test` | 1 e2e happy path each (device/emulator required) |
-| admin_app analyze / test | no errors (info lints only) / 2 pass |
+| admin_app analyze / test | no errors (info lints only) / 49 pass |
 | all 4 packages analyze | clean |
 | packages/domain test | ambulance model round-trips pass (6) |
 | packages/api_client test | silent refresh, single-flight, session expiry (10) |
