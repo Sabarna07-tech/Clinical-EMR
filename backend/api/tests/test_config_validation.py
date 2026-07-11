@@ -142,3 +142,56 @@ def test_production_postgres_ssl_default_is_fine():
     validate_production_config(
         {**_PROD_BASE, "DATABASE_URL": "postgresql://u:p@h:5432/db", **_REAL_SMS}
     )
+
+
+# ── WhatsApp: opt-in, so disabled (the default) requires nothing ────────────
+
+def test_production_whatsapp_disabled_by_default_requires_nothing():
+    # WHATSAPP_ENABLED unset → no WhatsApp config required at all.
+    validate_production_config({**_PROD_BASE, **_REAL_SMS})
+
+
+def test_production_whatsapp_enabled_rejects_mock_provider():
+    with pytest.raises(RuntimeError) as exc:
+        validate_production_config(
+            {**_PROD_BASE, **_REAL_SMS, "WHATSAPP_ENABLED": "true"}
+        )  # WHATSAPP_PROVIDER unset -> mock
+    assert "WHATSAPP_PROVIDER" in str(exc.value)
+
+
+def test_production_whatsapp_cloud_requires_its_credentials():
+    with pytest.raises(RuntimeError) as exc:
+        validate_production_config(
+            {
+                **_PROD_BASE, **_REAL_SMS,
+                "WHATSAPP_ENABLED": "true",
+                "WHATSAPP_PROVIDER": "cloud",
+            }
+        )
+    msg = str(exc.value)
+    assert "WHATSAPP_TOKEN" in msg
+    assert "WHATSAPP_PHONE_ID" in msg
+
+
+def test_production_whatsapp_cloud_passes_with_credentials():
+    validate_production_config(
+        {
+            **_PROD_BASE, **_REAL_SMS,
+            "WHATSAPP_ENABLED": "true",
+            "WHATSAPP_PROVIDER": "cloud",
+            "WHATSAPP_TOKEN": "t",
+            "WHATSAPP_PHONE_ID": "p",
+        }
+    )
+
+
+def test_production_whatsapp_rejects_unknown_provider():
+    with pytest.raises(RuntimeError) as exc:
+        validate_production_config(
+            {
+                **_PROD_BASE, **_REAL_SMS,
+                "WHATSAPP_ENABLED": "true",
+                "WHATSAPP_PROVIDER": "carrier-pigeon",
+            }
+        )
+    assert "WHATSAPP_PROVIDER" in str(exc.value)
