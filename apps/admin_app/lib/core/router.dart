@@ -15,6 +15,7 @@ import '../screens/audit_console_screen.dart';
 import '../screens/compliance_screen.dart';
 import '../screens/fleet_management_screen.dart';
 import '../screens/dispatch_console_screen.dart';
+import '../screens/queue_display_screen.dart';
 import '../widgets/responsive_layout.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -83,6 +84,10 @@ GoRouter createRouter(AuthProvider authProvider) {
           GoRoute(
             path: '/dispatch',
             builder: (context, state) => const DispatchConsoleScreen(),
+          ),
+          GoRoute(
+            path: '/queue',
+            builder: (context, state) => const QueueDisplayScreen(),
           ),
           GoRoute(
             path: '/master-data',

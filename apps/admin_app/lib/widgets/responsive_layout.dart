@@ -72,6 +72,7 @@ class _AdminDrawer extends StatelessWidget {
           _NavItem(title: 'Facilities', icon: Icons.meeting_room, path: '/facilities', current: location),
           _NavItem(title: 'Fleet Management', icon: Icons.local_shipping, path: '/fleet', current: location),
           _NavItem(title: 'Dispatch Console', icon: Icons.emergency, path: '/dispatch', current: location),
+          _NavItem(title: 'Queue Display', icon: Icons.confirmation_number, path: '/queue', current: location),
           _NavItem(title: 'Staff & Invites', icon: Icons.people, path: '/staff', current: location),
           _NavItem(title: 'Role Templates', icon: Icons.security, path: '/roles', current: location),
           _NavItem(title: 'Attendance & Shifts', icon: Icons.schedule, path: '/attendance', current: location),

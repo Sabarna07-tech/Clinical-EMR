@@ -10,6 +10,7 @@ import 'package:clinic_ui_widgets/widgets/common/chips.dart';
 import 'package:clinic_ui_widgets/widgets/common/inputs.dart';
 import 'package:clinic_ui_widgets/widgets/common/animated_entrance.dart';
 import '../services/api_telehealth_service.dart';
+import '../widgets/queue_call_next_card.dart';
 import 'telehealth_screen.dart';
 
 class AppointmentsScreen extends StatefulWidget {
@@ -405,6 +406,12 @@ class _AppointmentsScreenState extends State<AppointmentsScreen>
                 // Tab 1: Today's Queue
                 Column(
                   children: [
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpacing.md, AppSpacing.md, AppSpacing.md, 0,
+                      ),
+                      child: QueueCallNextCard(),
+                    ),
                     Padding(
                       padding: const EdgeInsets.all(AppSpacing.md),
                       child: SearchBarInput(

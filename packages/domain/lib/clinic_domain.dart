@@ -38,6 +38,7 @@ export 'models/patient_vital.dart';
 export 'models/payment.dart';
 export 'models/prescription_print_payload.dart';
 export 'models/prescription_template.dart';
+export 'models/queue_token.dart';
 export 'models/reminder_template.dart';
 export 'models/report.dart';
 export 'models/specialization_master.dart';

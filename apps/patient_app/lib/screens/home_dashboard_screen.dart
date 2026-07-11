@@ -11,6 +11,7 @@ import 'log_vitals_screen.dart';
 import 'doctor_discovery_screen.dart';
 import 'patient_records_screen.dart';
 import 'request_ambulance_screen.dart';
+import '../widgets/my_queue_token_card.dart';
 import '../widgets/next_appointment_card.dart';
 import '../widgets/quick_action_tile.dart';
 
@@ -63,6 +64,7 @@ class HomeDashboardScreen extends StatelessWidget {
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: AppSpacing.lg),
+          const MyQueueTokenCard(),
 
           if (provider.nextAppointment != null)
             NextAppointmentCard(appointment: provider.nextAppointment!)
