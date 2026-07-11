@@ -382,11 +382,17 @@ class InvoiceLineItemSchema(BaseModel):
     description: str
     quantity: int = 1
     unit_price: float
+    hsn_code: str | None = None
+    gst_rate: float = 0
 
 
 class InvoiceLineItemResponse(InvoiceLineItemSchema):
     id: UUID
     invoice_id: UUID
+    taxable_value: float = 0
+    cgst_amount: float = 0
+    sgst_amount: float = 0
+    igst_amount: float = 0
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -414,11 +420,47 @@ class InvoiceResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    @computed_field
+    @property
+    def taxable_value_total(self) -> float:
+        return sum(li.taxable_value for li in self.line_items)
+
+    @computed_field
+    @property
+    def cgst_total(self) -> float:
+        return sum(li.cgst_amount for li in self.line_items)
+
+    @computed_field
+    @property
+    def sgst_total(self) -> float:
+        return sum(li.sgst_amount for li in self.line_items)
+
+    @computed_field
+    @property
+    def igst_total(self) -> float:
+        return sum(li.igst_amount for li in self.line_items)
+
 
 class InvoicePayRequest(BaseModel):
     amount: float = Field(..., gt=0, description="Payment amount")
     payment_method: str | None = None  # cash, card, upi, etc.
     notes: str | None = None
+
+
+class GstReportRow(BaseModel):
+    gst_rate: float
+    taxable_value: float
+    cgst_amount: float
+    sgst_amount: float
+    igst_amount: float
+
+
+class GstReportResponse(BaseModel):
+    from_date: date
+    to_date: date
+    rows: list[GstReportRow]
+    grand_taxable_value: float
+    grand_tax: float
 
 
 # ---------------------------------------------------------------------------

@@ -15,14 +15,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
+from ..gst import build_invoice_line, line_total
 from ..messaging import MessageChannel, get_whatsapp_sender
-from ..models import ClinicStaff, InvoiceLineItem, InvoiceRecord, Patient, ProcessedStripeEvent
+from ..models import Clinic, ClinicStaff, InvoiceLineItem, InvoiceRecord, Patient, ProcessedStripeEvent
 from ..notify import notify
 from ..permissions import require_permission
-from ..schemas import InvoiceCreateSchema, InvoicePayRequest, InvoiceResponse
+from ..schemas import GstReportResponse, GstReportRow, InvoiceCreateSchema, InvoicePayRequest, InvoiceResponse
 from ..security import as_uuid, get_current_user_token, verify_patient_access
 from ..sms import SmsSender, get_sms_sender
-from sqlalchemy import select
+from datetime import date
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -57,14 +59,13 @@ async def create_invoice(
     ).scalars().first()
     if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
-
-    total = sum(item.unit_price * item.quantity for item in payload.line_items)
+    clinic = (await db.execute(select(Clinic).filter(Clinic.id == payload.clinic_id))).scalars().first()
 
     invoice = InvoiceRecord(
         clinic_id=payload.clinic_id,
         patient_id=payload.patient_id,
         visit_id=payload.visit_id,
-        total_amount=total,
+        total_amount=0.0,
         paid_amount=0.0,
         status="draft",
         notes=payload.notes,
@@ -72,14 +73,21 @@ async def create_invoice(
     db.add(invoice)
     await db.flush()
 
+    total = 0.0
     for item_data in payload.line_items:
-        line = InvoiceLineItem(
+        line = build_invoice_line(
             invoice_id=invoice.id,
             description=item_data.description,
             quantity=item_data.quantity,
             unit_price=item_data.unit_price,
+            hsn_code=item_data.hsn_code,
+            gst_rate=item_data.gst_rate,
+            clinic_state=clinic.state if clinic else None,
+            patient_state=patient.state,
         )
         db.add(line)
+        total += line_total(line)
+    invoice.total_amount = total
 
     await log_audit(
         db,
@@ -132,6 +140,58 @@ async def list_invoices(
         query = query.filter(InvoiceRecord.status == status_filter)
     query = query.order_by(InvoiceRecord.created_at.desc(), InvoiceRecord.id.asc())
     return (await db.execute(query.offset(skip).limit(limit))).scalars().all()
+
+
+@router.get("/gst-report", response_model=GstReportResponse)
+async def gst_report(
+    from_date: date = Query(..., alias="from"),
+    to_date: date = Query(..., alias="to"),
+    current_user: ClinicStaff = Depends(require_permission("can_manage_billing")),
+    db: AsyncSession = Depends(get_db),
+):
+    """GST filing summary: taxable value + tax, grouped by rate, over a date
+    range. Registered ahead of GET /{invoice_id} so "gst-report" is never
+    swallowed as a UUID path param. Cancelled invoices are excluded — nothing
+    was ever actually supplied under them."""
+    rows = (
+        await db.execute(
+            select(
+                InvoiceLineItem.gst_rate,
+                func.sum(InvoiceLineItem.taxable_value),
+                func.sum(InvoiceLineItem.cgst_amount),
+                func.sum(InvoiceLineItem.sgst_amount),
+                func.sum(InvoiceLineItem.igst_amount),
+            )
+            .join(InvoiceRecord, InvoiceLineItem.invoice_id == InvoiceRecord.id)
+            .filter(
+                InvoiceRecord.clinic_id == current_user.clinic_id,
+                InvoiceRecord.status != "cancelled",
+                func.date(InvoiceRecord.created_at) >= from_date,
+                func.date(InvoiceRecord.created_at) <= to_date,
+            )
+            .group_by(InvoiceLineItem.gst_rate)
+            .order_by(InvoiceLineItem.gst_rate)
+        )
+    ).all()
+
+    report_rows = [
+        GstReportRow(
+            gst_rate=float(rate),
+            taxable_value=float(taxable or 0),
+            cgst_amount=float(cgst or 0),
+            sgst_amount=float(sgst or 0),
+            igst_amount=float(igst or 0),
+        )
+        for rate, taxable, cgst, sgst, igst in rows
+    ]
+
+    return GstReportResponse(
+        from_date=from_date,
+        to_date=to_date,
+        rows=report_rows,
+        grand_taxable_value=sum(r.taxable_value for r in report_rows),
+        grand_tax=sum(r.cgst_amount + r.sgst_amount + r.igst_amount for r in report_rows),
+    )
 
 
 @router.get("/{invoice_id}", response_model=InvoiceResponse)
