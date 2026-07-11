@@ -61,6 +61,19 @@ class SmsSender(ABC):
     async def send_otp(self, phone: str, otp: str) -> None:
         """Send ``otp`` to ``phone``; raise ``SmsSendError`` on failure."""
 
+    async def send_template(self, phone: str, template: str, params: dict[str, str]) -> None:
+        """Send a generic templated SMS (not the OTP flow) — business
+        notifications (appointment reminders, invoice/payment, report-ready),
+        not OTP delivery.
+
+        Concrete, not abstract: most senders here predate this and only ever
+        needed ``send_otp``. The default rejects rather than silently
+        no-op-ing, so a caller relying on this finds out immediately that the
+        configured sender doesn't support it. Override where the provider
+        genuinely can (see ``Msg91SmsSender``).
+        """
+        raise SmsSendError(f"{type(self).__name__} does not support templated SMS sends")
+
 
 class MockSmsSender(SmsSender):
     """Dev/test sender — logs instead of hitting a network. Never raises."""
@@ -72,6 +85,11 @@ class MockSmsSender(SmsSender):
         else:
             # Defense in depth: never print an OTP in production, even on mock.
             logger.info("MOCK SMS: OTP for %s [suppressed in production]", masked)
+
+    async def send_template(self, phone: str, template: str, params: dict[str, str]) -> None:
+        masked = mask_phone(phone)
+        # Template name only — never the rendered params (PII: amounts, names).
+        logger.info("MOCK SMS: template=%s to=%s", template, masked)
 
 
 class Msg91SmsSender(SmsSender):
@@ -119,6 +137,37 @@ class Msg91SmsSender(SmsSender):
             raise SmsSendError("MSG91 request failed") from exc
         if resp.status_code >= 400:
             # Do not include the response body — it can echo the recipient number.
+            raise SmsSendError(f"MSG91 send rejected: HTTP {resp.status_code}")
+
+    async def send_template(self, phone: str, template: str, params: dict[str, str]) -> None:
+        """Send a business-notification SMS via the same flow API.
+
+        ``template`` here is a **DLT-approved template_id for this specific
+        event** (appointment reminder / invoice / payment / report-ready),
+        configured per event — a different template_id than the OTP one.
+        Indian telecom regulation (DLT) requires a registered template for
+        any commercial SMS, not just OTP, so this has the same real-world
+        prerequisite as WhatsApp's template approval.
+        """
+        if not (self.auth_key and self.sender_id):
+            raise SmsSendError("MSG91 sender is not fully configured")
+        payload = {
+            "template_id": template,
+            "sender": self.sender_id,
+            "short_url": "0",
+            "recipients": [{"mobiles": _digits(phone), **{k: str(v) for k, v in params.items()}}],
+        }
+        headers = {
+            "authkey": self.auth_key,
+            "Content-Type": "application/json",
+            "accept": "application/json",
+        }
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resp = await client.post(self.API_URL, json=payload, headers=headers)
+        except httpx.HTTPError as exc:
+            raise SmsSendError("MSG91 request failed") from exc
+        if resp.status_code >= 400:
             raise SmsSendError(f"MSG91 send rejected: HTTP {resp.status_code}")
 
 
