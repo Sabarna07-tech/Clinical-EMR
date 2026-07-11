@@ -74,6 +74,12 @@ EVENTS: dict[str, NotificationEvent] = {
         body_template='Your {report_type} report "{title}" is ready to view.',
         default_template="report_ready",
     ),
+    "queue_token_called": NotificationEvent(
+        key="queue_token_called",
+        title="It's your turn",
+        body_template="Your token #{token_number} has been called. Please proceed to the doctor's room.",
+        default_template="queue_token_called",
+    ),
 }
 
 
