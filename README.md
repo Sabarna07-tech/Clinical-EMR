@@ -62,6 +62,7 @@ clinic_emr/
 - **Self-pay** — `POST /v1/invoices/{id}/pay-intent` creates a Stripe PaymentIntent; the patient app presents the Stripe payment sheet; a signature-verified webhook reconciles paid amounts.
 - **WhatsApp notifications** — pluggable multi-channel dispatch (`src/notify.py`) fans appointment-confirmed, invoice-issued, payment-received, and report-ready events out to in-app (always) plus WhatsApp and/or SMS per the patient's `preferred_channel`/opt-out. WhatsApp Cloud API (`src/messaging.py`) is off by default (`WHATSAPP_ENABLED=false`) and needs a Meta-approved template + WABA to go live — see [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md).
 - **OPD queue / tokens** — walk-in and appointment-linked token issuing, numbered per `(clinic, doctor, day)`; lifecycle `waiting → called → in_service → completed` (plus `skipped`/`no_show`, both re-queueable). A token can link an existing appointment on issue and a visit on completion, but never auto-creates either. Patients see their own token's live position + a rough wait estimate (`GET /v1/queue/tokens/me`); a "you're up" WhatsApp/SMS/in-app notification fires on call. Live updates via a polling `GET /v1/queue/now-serving` plus a WebSocket relay at `/v1/queue/ws?doctor_id=`. Admin app: **Queue Display** (now-serving + issue-token). Doctor app: a call-next/current-patient control on the day view. Patient app: a "Your token #N" card on the home dashboard.
+- **Pharmacy inventory + GST billing** — batch/lot-tracked stock (`PharmacyItem` catalog + `StockBatch` per lot) with FEFO (first-expiry-first-out) dispensing against a signed prescription (`POST /v1/pharmacy/dispense`); each batch is decremented via an atomic conditional `UPDATE` guarded on `quantity >= requested` (mirrors the ambulance assign race guard), so two concurrent dispenses can never oversell one. Low-stock (`GET /v1/pharmacy/stock/low`) and near-expiry (`GET /v1/pharmacy/stock/expiring`) visibility, with a best-effort SMS to Owner/Admin staff when a dispense drops an item to/below its reorder level. Invoice line items carry `hsn_code`/`gst_rate` and a computed, stored CGST+SGST (intra-state) or IGST (inter-state, derived from the clinic's vs patient's registered state) split — `GET /v1/invoices/gst-report?from=&to=` aggregates taxable value + tax by rate for filing. A dispense can optionally raise its own GST-correct invoice; unset `gst_rate` still defaults to 0%/exempt, so every pre-GST invoice keeps working unchanged.
 - **Family / proxy accounts** — `GET/POST /v1/patients/{id}/family` and in-app profile switching.
 - **Security** — global rate limiting (slowapi), strict `10/minute` limits on OTP/login/registration, PHI access logging on `GET /v1/patients/{id}` (visible in the admin Compliance screen), phone-number masking in logs, JWT in `FlutterSecureStorage`.
 
@@ -213,7 +214,7 @@ The `123456` fallback and OTP logging are disabled when `ENV=production`.
 
 ## API surface (prefix `/v1`)
 
-`/auth`, `/doctors`, `/patients`, `/vitals`, `/records`, `/reminders`, `/staff`, `/visits`, `/appointments`, `/prescriptions`, `/reports`, `/notifications`, `/invoices` (incl. `pay-intent` + Stripe webhook), `/ai` (scribe, interpret), `/medicines`, `/diagnoses`, `/safety` (CDSS), `/audit-logs`, `/teleconsult` (sessions + WebSocket signaling), `/ambulance` (types, estimate, requests, assign, status, cancel, location, track + WebSocket tracking relay), `/queue` (tokens, `tokens/me`, call, status, now-serving + WebSocket relay), and `/admin/*` (orgs, branches, departments, facilities, staff, master-data, compliance, ambulances + ambulance-requests dispatch view).
+`/auth`, `/doctors`, `/patients`, `/vitals`, `/records`, `/reminders`, `/staff`, `/visits`, `/appointments`, `/prescriptions`, `/reports`, `/notifications`, `/invoices` (incl. `pay-intent` + Stripe webhook + `gst-report`), `/ai` (scribe, interpret), `/medicines`, `/diagnoses`, `/safety` (CDSS), `/audit-logs`, `/teleconsult` (sessions + WebSocket signaling), `/ambulance` (types, estimate, requests, assign, status, cancel, location, track + WebSocket tracking relay), `/queue` (tokens, `tokens/me`, call, status, now-serving + WebSocket relay), `/pharmacy` (items, stock receive/low/expiring, dispense), and `/admin/*` (orgs, branches, departments, facilities, staff, master-data, compliance, ambulances + ambulance-requests dispatch view).
 
 Explore everything interactively at http://localhost:8000/docs.
 
@@ -223,7 +224,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 255 tests)
+### Backend (pytest — 274 tests)
 
 ```bash
 cd backend/api
@@ -248,6 +249,7 @@ Test files:
 | `tests/test_ambulance_api.py` | Fleet CRUD, booking, fare estimate, assignment, lifecycle state machine, ownership/tenant isolation, tracking, notifications/audit (28 tests) |
 | `tests/test_ambulance_models.py` | Ambulance models/defaults/constraints, schemas, WebSocket tracking relay (11 tests) |
 | `tests/test_queue_api.py` | Token issuing + sequential numbering (per doctor+day, resets next day), lifecycle transitions (valid/illegal), my-token position/wait math, now-serving, clinic/patient isolation, pagination cap, WebSocket auth + broadcast (30 tests) |
+| `tests/test_pharmacy_api.py` | FEFO batch consumption + expired-batch exclusion, atomic stock guard (incl. a simulated concurrency race), pharmacy_status lifecycle, GST CGST/SGST/IGST math, gst-report aggregation + isolation (19 tests) |
 | `tests/test_cors.py` | CORS allowlist: listed origins get `Access-Control-Allow-Origin`, unlisted ones don't (3 tests) |
 | `tests/test_config_validation.py` | Fail-fast production config: `DATABASE_URL` / `CORS_ORIGINS` / object-storage vars / real SMS provider / WhatsApp provider+credentials when enabled / DB SSL (17 tests) |
 | `tests/test_database_config.py` | Engine options: SQLite untouched, Postgres bounded pool, Supavisor pooled disables prepared statements, SSL in prod, migration URL selection (10 tests) |
