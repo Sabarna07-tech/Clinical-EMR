@@ -28,6 +28,7 @@ from src.database import DIRECT_DATABASE_URL, Base, ssl_connect_args  # noqa: E4
 import src.models  # noqa: E402,F401
 import src.hospital_models  # noqa: E402,F401  (hospital/admin models)
 import src.ambulance_models  # noqa: E402,F401  (ambulance service models)
+import src.queue_models  # noqa: E402,F401  (OPD queue/token models)
 
 target_metadata = Base.metadata
 
