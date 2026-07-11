@@ -39,7 +39,7 @@ clinic_emr/
 │   ├── ui_widgets/          # clinic_ui_widgets — shared theme & card components (27 tests, 9 golden)
 │   └── api_client/          # clinic_api_client — auth HTTP client, silent token refresh (10 tests)
 ├── backend/
-│   ├── api/                 # FastAPI app (src/, alembic/, tests/) — 202 tests
+│   ├── api/                 # FastAPI app (src/, alembic/, tests/) — 225 tests
 │   └── ai-service/          # AI proxy microservice — JWT-gated, 8 tests
 ├── docs/
 │   ├── ARCHITECTURE.md            # Start here: 10-minute system map
@@ -60,6 +60,7 @@ clinic_emr/
 - **Telehealth** — WebRTC video calls (`flutter_webrtc` + Google STUN) with an in-process WebSocket signaling relay at `/v1/teleconsult/{session_id}/signal?token=JWT`. Doctor is the caller, patient the callee.
 - **Ambulance service** — full dispatch domain modeled on Indian EMS (108/102 + private aggregators): a clinic fleet (`BLS`/`ALS`/`ICU`/`PTV`/`NEONATAL`/`MORTUARY`), patient booking with a haversine fare estimate (`base_fare + per_km_rate × km`), and a CAD-style lifecycle `requested → assigned → dispatched → en_route_to_pickup → arrived_at_pickup → patient_loaded → en_route_to_destination → completed` (plus `cancelled`) with a per-status timestamp at each transition. Dispatchers (`can_manage_ambulance`) assign vehicles and advance status; on completion an `InvoiceRecord` is auto-created so the existing Stripe `pay-intent` flow works unchanged. Live location flows through `POST /v1/ambulance/ambulances/{id}/location` (driver/dispatcher extension point) to a polling `GET /requests/{id}/track` and a WebSocket relay at `/v1/ambulance/track/{request_id}/ws?token=JWT`. Patient app: an emergency-red **Ambulance** quick action → booking → live tracking → pay. Admin app: **Fleet Management** + **Dispatch Console**.
 - **Self-pay** — `POST /v1/invoices/{id}/pay-intent` creates a Stripe PaymentIntent; the patient app presents the Stripe payment sheet; a signature-verified webhook reconciles paid amounts.
+- **WhatsApp notifications** — pluggable multi-channel dispatch (`src/notify.py`) fans appointment-confirmed, invoice-issued, payment-received, and report-ready events out to in-app (always) plus WhatsApp and/or SMS per the patient's `preferred_channel`/opt-out. WhatsApp Cloud API (`src/messaging.py`) is off by default (`WHATSAPP_ENABLED=false`) and needs a Meta-approved template + WABA to go live — see [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md).
 - **Family / proxy accounts** — `GET/POST /v1/patients/{id}/family` and in-app profile switching.
 - **Security** — global rate limiting (slowapi), strict `10/minute` limits on OTP/login/registration, PHI access logging on `GET /v1/patients/{id}` (visible in the admin Compliance screen), phone-number masking in logs, JWT in `FlutterSecureStorage`.
 
@@ -124,6 +125,11 @@ uvicorn src.main:app --reload --port 8000
 | `MSG91_AUTH_KEY` / `MSG91_SENDER_ID` / `MSG91_TEMPLATE_ID` | required if `SMS_PROVIDER=msg91` | MSG91 auth key + DLT sender ID + DLT-approved template id (optional `MSG91_OTP_VAR`, default `OTP`) |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM` | required if `SMS_PROVIDER=twilio` | Twilio credentials + sender number |
 | `SMS_TIMEOUT_SECONDS` | no (default `10`) | Per-request timeout for the SMS provider HTTP call |
+| `WHATSAPP_ENABLED` | no (default `false`) | Turns on WhatsApp delivery for appointment/invoice/payment/report notifications. Off by default — needs nothing else set |
+| `WHATSAPP_PROVIDER` | no in dev (default `mock`); **must be `cloud` if `WHATSAPP_ENABLED=true` in production** | `mock` (dev — logs) / `cloud` (WhatsApp Cloud API / Meta Graph API) |
+| `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_ID` | required if `WHATSAPP_PROVIDER=cloud` | Meta Graph API system-user access token + WhatsApp phone number id — see [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) |
+| `WHATSAPP_TEMPLATE_<EVENT>` | no (defaults to the event key, e.g. `appointment_confirmed`) | Per-event Meta-approved template name override |
+| `WHATSAPP_TIMEOUT_SECONDS` | no (default `10`) | Per-request timeout for the WhatsApp Cloud API call |
 | `GEMINI_API_KEY` | for AI features | Ambient scribe + report interpretation |
 | `STRIPE_SECRET_KEY` | for payments | Server-side Stripe key (use `sk_test_…` in dev) |
 | `STRIPE_PUBLISHABLE_KEY` | for payments | Returned to the patient app with the pay-intent |
@@ -134,6 +140,8 @@ uvicorn src.main:app --reload --port 8000
 | `ENV` | no (`production` in prod) | `production` disables mock-OTP logging + the `123456` fallback, enables DB SSL by default, and makes `JWT_SECRET`, `DATABASE_URL`, `CORS_ORIGINS`, a real `SMS_PROVIDER` + its keys (plus `STORAGE_BUCKET`/`SUPABASE_*` when object storage is on) required, and refuses a Postgres DB with `DB_SSL` disabled (fail-fast at startup) |
 
 > **India DLT note:** MSG91 (and any Indian SMS route) requires a **DLT-registered sender ID** and an **approved template** whose variable carries the OTP. Register these on the DLT portal before enabling `SMS_PROVIDER=msg91`; unregistered sends are rejected by the carrier.
+
+> **WhatsApp note:** like DLT for SMS, WhatsApp Business requires **pre-approved message templates** and a registered WhatsApp Business Account (WABA) — a one-time human setup in Meta Business Manager. See [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) before setting `WHATSAPP_ENABLED=true` in production.
 
 ### Running in a container (Phase 1)
 
@@ -213,7 +221,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 202 tests)
+### Backend (pytest — 225 tests)
 
 ```bash
 cd backend/api
@@ -238,11 +246,13 @@ Test files:
 | `tests/test_ambulance_api.py` | Fleet CRUD, booking, fare estimate, assignment, lifecycle state machine, ownership/tenant isolation, tracking, notifications/audit (28 tests) |
 | `tests/test_ambulance_models.py` | Ambulance models/defaults/constraints, schemas, WebSocket tracking relay (11 tests) |
 | `tests/test_cors.py` | CORS allowlist: listed origins get `Access-Control-Allow-Origin`, unlisted ones don't (3 tests) |
-| `tests/test_config_validation.py` | Fail-fast production config: `DATABASE_URL` / `CORS_ORIGINS` / object-storage vars / real SMS provider / DB SSL (12 tests) |
+| `tests/test_config_validation.py` | Fail-fast production config: `DATABASE_URL` / `CORS_ORIGINS` / object-storage vars / real SMS provider / WhatsApp provider+credentials when enabled / DB SSL (17 tests) |
 | `tests/test_database_config.py` | Engine options: SQLite untouched, Postgres bounded pool, Supavisor pooled disables prepared statements, SSL in prod, migration URL selection (10 tests) |
 | `tests/test_health.py` | Liveness/readiness probes: `/health` ok, `/ready` 200 when DB up and 503 (no error leak) when down (3 tests) |
 | `tests/test_reports_storage.py` | Pluggable report storage: LocalStorage + DispatchStorage units, upload/download/delete round-trips (local + injected object backend), clinic isolation, legacy bare-path back-compat (6 tests) |
 | `tests/test_sms.py` | Pluggable OTP delivery: provider selection, mock logging (masked, prod-suppressed), sender wiring in `generate_and_store_otp`, generic send-failure (no leak) (7 tests) |
+| `tests/test_messaging.py` | Pluggable WhatsApp channel: provider selection (mock/cloud), mock logs template name + masked phone but never rendered params, cloud sender requires credentials, SMS `send_template` extension (6 tests) |
+| `tests/test_notify.py` | Multi-channel dispatch: in-app + WhatsApp/SMS fan-out, opt-out, `preferred_channel` (whatsapp/sms/both/none), `preferred_language` passed to the WhatsApp send, a channel failure caught/logged/non-propagating, one router-level test proving a WhatsApp outage doesn't fail the triggering request (12 tests) |
 | `tests/test_hospital_models.py` / `test_schemas.py` | Models and Pydantic schemas |
 | `tests/test_pagination.py` | List-endpoint bounds: default cap, hard cap enforced (422 over-limit), stable `order_by`, isolation intact (9 tests) |
 | `tests/test_persona_integration_flows.py` | One happy-path integration per persona: doctor visit→prescription→sign; patient book→invoice→pay (2 tests) |
@@ -303,7 +313,7 @@ Run a single test file: `flutter test test/screens/add_visit_screen_test.dart`.
 
 | Target | Result |
 | --- | --- |
-| `backend/api` pytest | 202/202 pass |
+| `backend/api` pytest | 225/225 pass |
 | `backend/ai-service` pytest | 8/8 pass (JWT auth: dev-optional, prod-mandatory) |
 | `alembic upgrade head` | succeeds (async) |
 | doctor_app analyze / test | clean / 180 pass |
