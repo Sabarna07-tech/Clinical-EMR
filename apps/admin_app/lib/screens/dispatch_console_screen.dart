@@ -1,22 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:clinic_domain/clinic_domain.dart';
 import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
-import '../core/api_client.dart';
+import '../services/dispatch_service.dart';
 
 /// Dispatch Console: incoming requests, assign an ambulance, advance status,
 /// and watch the fleet.
 class DispatchConsoleScreen extends StatefulWidget {
-  const DispatchConsoleScreen({super.key, this.apiClient});
+  const DispatchConsoleScreen({super.key, this.service});
 
-  /// Injectable for tests; defaults to a real [AdminApiClient].
-  final AdminApiClient? apiClient;
+  /// Injectable for tests; defaults to a real [DispatchService].
+  final DispatchService? service;
 
   @override
   State<DispatchConsoleScreen> createState() => _DispatchConsoleScreenState();
 }
 
 class _DispatchConsoleScreenState extends State<DispatchConsoleScreen> {
-  late final AdminApiClient _apiClient = widget.apiClient ?? AdminApiClient();
+  late final DispatchService _service = widget.service ?? DispatchService();
   List<AmbulanceRequest> _requests = [];
   List<Ambulance> _fleet = [];
   bool _loading = true;
@@ -40,15 +40,11 @@ class _DispatchConsoleScreenState extends State<DispatchConsoleScreen> {
   Future<void> _loadAll() async {
     setState(() => _loading = true);
     try {
-      final reqRes = await _apiClient.get('/ambulance-requests');
-      final fleetRes = await _apiClient.get('/ambulances');
+      final requests = await _service.listRequests();
+      final fleet = await _service.listFleet();
       setState(() {
-        _requests = ((reqRes?['items'] as List?) ?? [])
-            .map((e) => AmbulanceRequest.fromMap(e))
-            .toList();
-        _fleet = ((fleetRes?['items'] as List?) ?? [])
-            .map((e) => Ambulance.fromMap(e))
-            .toList();
+        _requests = requests;
+        _fleet = fleet;
       });
     } catch (e) {
       if (mounted) {
@@ -83,10 +79,7 @@ class _DispatchConsoleScreenState extends State<DispatchConsoleScreen> {
     );
     if (chosen == null) return;
     try {
-      await _apiClient.patchV1(
-        '/ambulance/requests/${req.id}/assign',
-        {'ambulance_id': chosen.id},
-      );
+      await _service.assign(req.id!, chosen.id!);
       _loadAll();
     } catch (e) {
       if (!mounted) return;
@@ -99,10 +92,7 @@ class _DispatchConsoleScreenState extends State<DispatchConsoleScreen> {
     final next = _nextStatus[req.status];
     if (next == null) return;
     try {
-      await _apiClient.patchV1(
-        '/ambulance/requests/${req.id}/status',
-        {'status': next},
-      );
+      await _service.advanceStatus(req.id!, next);
       _loadAll();
     } catch (e) {
       if (!mounted) return;

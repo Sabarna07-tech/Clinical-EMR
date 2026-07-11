@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
-import '../core/api_client.dart';
+import '../services/audit_logs_service.dart';
 
 class AuditConsoleScreen extends StatefulWidget {
-  const AuditConsoleScreen({super.key});
+  const AuditConsoleScreen({super.key, this.service});
+
+  /// Injectable for tests; defaults to a real [AuditLogsService].
+  final AuditLogsService? service;
 
   @override
   State<AuditConsoleScreen> createState() => _AuditConsoleScreenState();
 }
 
 class _AuditConsoleScreenState extends State<AuditConsoleScreen> {
-  final _apiClient = AdminApiClient();
+  late final AuditLogsService _service = widget.service ?? AuditLogsService();
   List<Map<String, dynamic>> _logs = [];
   bool _loading = true;
   String _entityFilter = 'all';
@@ -33,16 +36,10 @@ class _AuditConsoleScreenState extends State<AuditConsoleScreen> {
   Future<void> _loadLogs() async {
     setState(() => _loading = true);
     try {
-      final filter = _entityFilter == 'all' ? '' : '&entity_type=$_entityFilter';
-      final res = await _apiClient.getV1('/audit-logs/?limit=100$filter');
-      if (res is List) {
-        setState(() {
-          _logs = res
-              .whereType<Map>()
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList();
-        });
-      }
+      final logs = await _service.list(entityFilter: _entityFilter);
+      setState(() {
+        _logs = logs;
+      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));

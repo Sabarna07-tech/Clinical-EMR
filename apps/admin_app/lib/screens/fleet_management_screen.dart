@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:clinic_domain/clinic_domain.dart';
 import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
-import '../core/api_client.dart';
+import '../services/fleet_service.dart';
 
 /// Fleet Management: register / list / edit ambulances and toggle availability.
 class FleetManagementScreen extends StatefulWidget {
-  const FleetManagementScreen({super.key, this.apiClient});
+  const FleetManagementScreen({super.key, this.service});
 
-  /// Injectable for tests; defaults to a real [AdminApiClient].
-  final AdminApiClient? apiClient;
+  /// Injectable for tests; defaults to a real [FleetService].
+  final FleetService? service;
 
   @override
   State<FleetManagementScreen> createState() => _FleetManagementScreenState();
 }
 
 class _FleetManagementScreenState extends State<FleetManagementScreen> {
-  late final AdminApiClient _apiClient = widget.apiClient ?? AdminApiClient();
+  late final FleetService _service = widget.service ?? FleetService();
   List<Ambulance> _ambulances = [];
   bool _loading = true;
 
@@ -30,13 +30,10 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
   Future<void> _loadFleet() async {
     setState(() => _loading = true);
     try {
-      final res = await _apiClient.get('/ambulances');
-      if (res != null && res['items'] != null) {
-        setState(() {
-          _ambulances =
-              (res['items'] as List).map((e) => Ambulance.fromMap(e)).toList();
-        });
-      }
+      final ambulances = await _service.list();
+      setState(() {
+        _ambulances = ambulances;
+      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -105,16 +102,16 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
             ElevatedButton(
               onPressed: () async {
                 try {
-                  await _apiClient.post('/ambulances', {
-                    'registration_number': regController.text.trim(),
-                    'vehicle_type': vehicleType,
-                    'driver_name': driverNameController.text.trim(),
-                    'driver_phone': driverPhoneController.text.trim(),
-                    'base_fare':
+                  await _service.register(
+                    registrationNumber: regController.text.trim(),
+                    vehicleType: vehicleType,
+                    driverName: driverNameController.text.trim(),
+                    driverPhone: driverPhoneController.text.trim(),
+                    baseFare:
                         double.tryParse(baseFareController.text.trim()) ?? 0,
-                    'per_km_rate':
+                    perKmRate:
                         double.tryParse(perKmController.text.trim()) ?? 0,
-                  });
+                  );
                   if (!context.mounted) return;
                   Navigator.pop(context);
                   _loadFleet();
@@ -134,7 +131,7 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
 
   Future<void> _setStatus(Ambulance amb, String status) async {
     try {
-      await _apiClient.patch('/ambulances/${amb.id}/status', {'status': status});
+      await _service.setStatus(amb.id!, status);
       _loadFleet();
     } catch (e) {
       if (!mounted) return;

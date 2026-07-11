@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import '../core/api_client.dart';
+import '../services/attendance_service.dart';
 
 class AttendanceScreen extends StatefulWidget {
-  const AttendanceScreen({super.key});
+  const AttendanceScreen({super.key, this.service});
+
+  /// Injectable for tests; defaults to a real [AttendanceService].
+  final AttendanceService? service;
 
   @override
   State<AttendanceScreen> createState() => _AttendanceScreenState();
@@ -10,7 +13,7 @@ class AttendanceScreen extends StatefulWidget {
 
 class _AttendanceScreenState extends State<AttendanceScreen>
     with SingleTickerProviderStateMixin {
-  final _apiClient = AdminApiClient();
+  late final AttendanceService _service = widget.service ?? AttendanceService();
   late final TabController _tabController;
 
   List<Map<String, dynamic>> _attendance = [];
@@ -30,26 +33,13 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     super.dispose();
   }
 
-  List<Map<String, dynamic>> _itemsOf(dynamic res) {
-    if (res is Map && res['items'] is List) {
-      return (res['items'] as List)
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
-    }
-    return [];
-  }
-
   Future<void> _loadAll() async {
     setState(() => _loading = true);
     try {
-      final results = await Future.wait([
-        _apiClient.get('/attendance?size=100'),
-        _apiClient.get('/shifts?size=100'),
-      ]);
+      final data = await _service.loadAll();
       setState(() {
-        _attendance = _itemsOf(results[0]);
-        _shifts = _itemsOf(results[1]);
+        _attendance = data.attendance;
+        _shifts = data.shifts;
       });
     } catch (e) {
       if (mounted) {

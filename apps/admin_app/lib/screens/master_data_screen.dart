@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import '../core/api_client.dart';
+import '../services/master_data_service.dart';
 
 class MasterDataScreen extends StatefulWidget {
-  const MasterDataScreen({super.key});
+  const MasterDataScreen({super.key, this.service});
+
+  /// Injectable for tests; defaults to a real [MasterDataService].
+  final MasterDataService? service;
 
   @override
   State<MasterDataScreen> createState() => _MasterDataScreenState();
@@ -10,7 +13,7 @@ class MasterDataScreen extends StatefulWidget {
 
 class _MasterDataScreenState extends State<MasterDataScreen>
     with SingleTickerProviderStateMixin {
-  final _apiClient = AdminApiClient();
+  late final MasterDataService _service = widget.service ?? MasterDataService();
   late final TabController _tabController;
 
   List<Map<String, dynamic>> _services = [];
@@ -30,26 +33,13 @@ class _MasterDataScreenState extends State<MasterDataScreen>
     super.dispose();
   }
 
-  List<Map<String, dynamic>> _itemsOf(dynamic res) {
-    if (res is Map && res['items'] is List) {
-      return (res['items'] as List)
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
-    }
-    return [];
-  }
-
   Future<void> _loadAll() async {
     setState(() => _loading = true);
     try {
-      final results = await Future.wait([
-        _apiClient.get('/master-data/services?size=100'),
-        _apiClient.get('/master-data/tariffs?size=100'),
-      ]);
+      final catalog = await _service.loadAll();
       setState(() {
-        _services = _itemsOf(results[0]);
-        _tariffs = _itemsOf(results[1]);
+        _services = catalog.services;
+        _tariffs = catalog.tariffs;
       });
     } catch (e) {
       if (mounted) {
@@ -90,12 +80,12 @@ class _MasterDataScreenState extends State<MasterDataScreen>
           ElevatedButton(
             onPressed: () async {
               try {
-                await _apiClient.post('/master-data/services', {
-                  'name': nameController.text,
-                  'code': codeController.text,
-                  'default_price': double.tryParse(priceController.text) ?? 0,
-                  'org_id': orgIdController.text,
-                });
+                await _service.addService(
+                  name: nameController.text,
+                  code: codeController.text,
+                  defaultPrice: double.tryParse(priceController.text) ?? 0,
+                  orgId: orgIdController.text,
+                );
                 if (!mounted) return;
                 Navigator.pop(context);
                 _loadAll();
@@ -139,13 +129,12 @@ class _MasterDataScreenState extends State<MasterDataScreen>
           ElevatedButton(
             onPressed: () async {
               try {
-                await _apiClient.post('/master-data/tariffs', {
-                  'name': nameController.text,
-                  'price': double.tryParse(priceController.text) ?? 0,
-                  'service_id': serviceIdController.text,
-                  'org_id': orgIdController.text,
-                  'effective_from': DateTime.now().toIso8601String().substring(0, 10),
-                });
+                await _service.addTariff(
+                  name: nameController.text,
+                  price: double.tryParse(priceController.text) ?? 0,
+                  serviceId: serviceIdController.text,
+                  orgId: orgIdController.text,
+                );
                 if (!mounted) return;
                 Navigator.pop(context);
                 _loadAll();

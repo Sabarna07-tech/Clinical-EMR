@@ -1,35 +1,41 @@
+import 'package:clinic_domain/clinic_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:admin_app/core/api_client.dart';
 import 'package:admin_app/screens/dispatch_console_screen.dart';
 import 'package:admin_app/screens/fleet_management_screen.dart';
+import 'package:admin_app/services/dispatch_service.dart';
+import 'package:admin_app/services/fleet_service.dart';
 
-/// Fake client returning deterministic in-memory data (no network / storage).
-class _FakeAdminApiClient extends AdminApiClient {
-  _FakeAdminApiClient({this.requests = const [], this.fleet = const []});
+/// Fake service returning deterministic in-memory data (no network / storage).
+class _FakeDispatchService extends DispatchService {
+  _FakeDispatchService({this.requests = const [], this.fleet = const []});
 
-  final List<Map<String, dynamic>> requests;
-  final List<Map<String, dynamic>> fleet;
+  final List<AmbulanceRequest> requests;
+  final List<Ambulance> fleet;
 
   @override
-  Future<dynamic> get(String endpoint) async {
-    if (endpoint == '/ambulance-requests') {
-      return {'items': requests, 'total': requests.length, 'page': 1, 'size': 20};
-    }
-    if (endpoint == '/ambulances') {
-      return {'items': fleet, 'total': fleet.length, 'page': 1, 'size': 20};
-    }
-    return {'items': <dynamic>[], 'total': 0, 'page': 1, 'size': 20};
-  }
+  Future<List<AmbulanceRequest>> listRequests() async => requests;
+
+  @override
+  Future<List<Ambulance>> listFleet() async => fleet;
+}
+
+class _FakeFleetService extends FleetService {
+  _FakeFleetService({this.fleet = const []});
+
+  final List<Ambulance> fleet;
+
+  @override
+  Future<List<Ambulance>> list() async => fleet;
 }
 
 void main() {
   testWidgets('DispatchConsoleScreen lists active requests and fleet count',
       (tester) async {
-    final client = _FakeAdminApiClient(
+    final service = _FakeDispatchService(
       requests: [
-        {
+        AmbulanceRequest.fromMap({
           'id': 'r1',
           'status': 'requested',
           'vehicle_type': 'BLS',
@@ -38,20 +44,20 @@ void main() {
           'pickup_address': 'AB Block, Salt Lake',
           'contact_phone': '9800000000',
           'chief_complaint': 'Chest pain',
-        },
+        }),
       ],
       fleet: [
-        {
+        Ambulance.fromMap({
           'id': 'a1',
           'registration_number': 'WB01AB1234',
           'vehicle_type': 'BLS',
           'status': 'available',
-        },
+        }),
       ],
     );
 
     await tester.pumpWidget(
-      MaterialApp(home: DispatchConsoleScreen(apiClient: client)),
+      MaterialApp(home: DispatchConsoleScreen(service: service)),
     );
     await tester.pump(); // resolve _loadAll futures
     await tester.pump();
@@ -65,8 +71,8 @@ void main() {
 
   testWidgets('FleetManagementScreen lists registered ambulances',
       (tester) async {
-    final client = _FakeAdminApiClient(fleet: [
-      {
+    final service = _FakeFleetService(fleet: [
+      Ambulance.fromMap({
         'id': 'a1',
         'registration_number': 'WB01AB1234',
         'vehicle_type': 'ALS',
@@ -74,11 +80,11 @@ void main() {
         'driver_name': 'Ravi',
         'base_fare': 1500,
         'per_km_rate': 30,
-      },
+      }),
     ]);
 
     await tester.pumpWidget(
-      MaterialApp(home: FleetManagementScreen(apiClient: client)),
+      MaterialApp(home: FleetManagementScreen(service: service)),
     );
     await tester.pump();
     await tester.pump();

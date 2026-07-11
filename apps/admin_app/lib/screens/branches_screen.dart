@@ -1,27 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:clinic_domain/clinic_domain.dart';
 import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
-import '../core/api_client.dart';
+import '../services/branches_service.dart';
 
 class BranchesScreen extends StatefulWidget {
-  const BranchesScreen({super.key});
+  const BranchesScreen({super.key, this.service});
+
+  /// Injectable for tests; defaults to a real [BranchesService].
+  final BranchesService? service;
 
   @override
   State<BranchesScreen> createState() => _BranchesScreenState();
 }
 
 class _BranchesScreenState extends State<BranchesScreen> {
-  final _apiClient = AdminApiClient();
+  late final BranchesService _service = widget.service ?? BranchesService();
   // Bumped to force AsyncStateView to remount (and therefore refetch) after a
   // mutation, since it otherwise only refetches on its own internal Retry tap.
   int _refreshGeneration = 0;
 
-  Future<List<Branch>> _loadBranches() async {
-    final res = await _apiClient.get('/branches');
-    final items = res != null ? res['items'] as List? : null;
-    if (items == null) return const [];
-    return items.map((e) => Branch.fromMap(e)).toList();
-  }
+  Future<List<Branch>> _loadBranches() => _service.list();
 
   void _showCreateBranchDialog() {
     final nameController = TextEditingController();
@@ -44,10 +42,10 @@ class _BranchesScreenState extends State<BranchesScreen> {
           ElevatedButton(
             onPressed: () async {
               try {
-                await _apiClient.post('/branches', {
-                  'name': nameController.text,
-                  'org_id': orgIdController.text,
-                });
+                await _service.create(
+                  name: nameController.text,
+                  orgId: orgIdController.text,
+                );
                 if (!mounted) return;
                 Navigator.pop(context);
                 setState(() => _refreshGeneration++);

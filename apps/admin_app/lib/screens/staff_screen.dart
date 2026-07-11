@@ -1,27 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:clinic_domain/clinic_domain.dart';
 import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
-import '../core/api_client.dart';
+import '../services/staff_service.dart';
 
 class StaffScreen extends StatefulWidget {
-  const StaffScreen({super.key});
+  const StaffScreen({super.key, this.service});
+
+  /// Injectable for tests; defaults to a real [StaffService].
+  final StaffService? service;
 
   @override
   State<StaffScreen> createState() => _StaffScreenState();
 }
 
 class _StaffScreenState extends State<StaffScreen> {
-  final _apiClient = AdminApiClient();
+  late final StaffService _service = widget.service ?? StaffService();
   // Bumped to force AsyncStateView to remount (and therefore refetch) after a
   // mutation, since it otherwise only refetches on its own internal Retry tap.
   int _refreshGeneration = 0;
 
-  Future<List<StaffInvite>> _loadInvites() async {
-    final res = await _apiClient.get('/invites');
-    final items = res != null ? res['items'] as List? : null;
-    if (items == null) return const [];
-    return items.map((e) => StaffInvite.fromMap(e)).toList();
-  }
+  Future<List<StaffInvite>> _loadInvites() => _service.listInvites();
 
   void _showCreateDialog() {
     final phoneController = TextEditingController();
@@ -45,11 +43,11 @@ class _StaffScreenState extends State<StaffScreen> {
           ElevatedButton(
             onPressed: () async {
               try {
-                await _apiClient.post('/invites', {
-                  'phone': phoneController.text,
-                  'role': roleController.text,
-                  'org_id': orgIdController.text,
-                });
+                await _service.inviteStaff(
+                  phone: phoneController.text,
+                  role: roleController.text,
+                  orgId: orgIdController.text,
+                );
                 if (!mounted) return;
                 Navigator.pop(context);
                 setState(() => _refreshGeneration++);

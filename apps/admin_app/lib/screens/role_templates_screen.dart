@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:clinic_domain/clinic_domain.dart';
-import '../core/api_client.dart';
+import '../services/role_templates_service.dart';
 
 class RoleTemplatesScreen extends StatefulWidget {
-  const RoleTemplatesScreen({super.key});
+  const RoleTemplatesScreen({super.key, this.service});
+
+  /// Injectable for tests; defaults to a real [RoleTemplatesService].
+  final RoleTemplatesService? service;
 
   @override
   State<RoleTemplatesScreen> createState() => _RoleTemplatesScreenState();
 }
 
 class _RoleTemplatesScreenState extends State<RoleTemplatesScreen> {
-  final _apiClient = AdminApiClient();
+  late final RoleTemplatesService _service = widget.service ?? RoleTemplatesService();
   List<RoleTemplate> _roles = [];
   bool _loading = true;
 
@@ -23,12 +26,10 @@ class _RoleTemplatesScreenState extends State<RoleTemplatesScreen> {
   Future<void> _loadRoles() async {
     setState(() => _loading = true);
     try {
-      final res = await _apiClient.get('/role-templates');
-      if (res != null && res['items'] != null) {
-        setState(() {
-          _roles = (res['items'] as List).map((e) => RoleTemplate.fromMap(e)).toList();
-        });
-      }
+      final roles = await _service.list();
+      setState(() {
+        _roles = roles;
+      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
@@ -60,11 +61,11 @@ class _RoleTemplatesScreenState extends State<RoleTemplatesScreen> {
           ElevatedButton(
             onPressed: () async {
               try {
-                await _apiClient.post('/role-templates', {
-                  'name': nameController.text,
-                  'org_id': orgIdController.text,
-                  'permissions': {'can_manage_appointments': true}, // Dummy perms for now
-                });
+                await _service.create(
+                  name: nameController.text,
+                  orgId: orgIdController.text,
+                  permissions: {'can_manage_appointments': true}, // Dummy perms for now
+                );
                 if (!mounted) return;
                 Navigator.pop(context);
                 _loadRoles();

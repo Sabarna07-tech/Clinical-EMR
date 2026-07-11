@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
-import '../core/api_client.dart';
+import '../services/dashboard_metrics_service.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, this.service});
+
+  /// Injectable for tests; defaults to a real [DashboardMetricsService].
+  final DashboardMetricsService? service;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  final _apiClient = AdminApiClient();
+  late final DashboardMetricsService _service =
+      widget.service ?? DashboardMetricsService();
   bool _loading = true;
   String? _error;
 
@@ -27,46 +31,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _loadMetrics();
   }
 
-  int _totalOf(dynamic res) {
-    if (res is Map && res['total'] is int) return res['total'] as int;
-    return 0;
-  }
-
   Future<void> _loadMetrics() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final results = await Future.wait([
-        _apiClient.get('/branches?size=1'),
-        _apiClient.get('/departments?size=1'),
-        _apiClient.get('/rooms?size=1'),
-        _apiClient.get('/invites?size=100'),
-        _apiClient.get('/compliance/access-logs?size=5'),
-      ]);
-
-      final invitesRes = results[3];
-      final inviteItems = (invitesRes is Map && invitesRes['items'] is List)
-          ? (invitesRes['items'] as List)
-          : const [];
-
-      final logsRes = results[4];
-      final logItems = (logsRes is Map && logsRes['items'] is List)
-          ? (logsRes['items'] as List)
-          : const [];
-
+      final metrics = await _service.loadMetrics();
       setState(() {
-        _branchCount = _totalOf(results[0]);
-        _departmentCount = _totalOf(results[1]);
-        _roomCount = _totalOf(results[2]);
-        _inviteCount = _totalOf(results[3]);
-        _pendingInviteCount = inviteItems
-            .whereType<Map>()
-            .where((item) => item['status'] == 'pending')
-            .length;
-        _recentAccessLogs =
-            logItems.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+        _branchCount = metrics.branchCount;
+        _departmentCount = metrics.departmentCount;
+        _roomCount = metrics.roomCount;
+        _inviteCount = metrics.inviteCount;
+        _pendingInviteCount = metrics.pendingInviteCount;
+        _recentAccessLogs = metrics.recentAccessLogs;
       });
     } catch (e) {
       setState(() => _error = e.toString());

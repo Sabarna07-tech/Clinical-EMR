@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
-import '../core/api_client.dart';
+import '../services/compliance_service.dart';
 
 class ComplianceScreen extends StatefulWidget {
-  const ComplianceScreen({super.key});
+  const ComplianceScreen({super.key, this.service});
+
+  /// Injectable for tests; defaults to a real [ComplianceService].
+  final ComplianceService? service;
 
   @override
   State<ComplianceScreen> createState() => _ComplianceScreenState();
 }
 
 class _ComplianceScreenState extends State<ComplianceScreen> {
-  final _apiClient = AdminApiClient();
+  late final ComplianceService _service = widget.service ?? ComplianceService();
   List<Map<String, dynamic>> _logs = [];
   bool _loading = true;
   int _page = 1;
@@ -25,16 +28,11 @@ class _ComplianceScreenState extends State<ComplianceScreen> {
   Future<void> _loadLogs() async {
     setState(() => _loading = true);
     try {
-      final res = await _apiClient.get('/compliance/access-logs?page=$_page&size=$_pageSize');
-      if (res is Map) {
-        setState(() {
-          _total = res['total'] is int ? res['total'] as int : 0;
-          _logs = (res['items'] as List? ?? const [])
-              .whereType<Map>()
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList();
-        });
-      }
+      final page = await _service.loadAccessLogs(page: _page, size: _pageSize);
+      setState(() {
+        _total = page.total;
+        _logs = page.items;
+      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
