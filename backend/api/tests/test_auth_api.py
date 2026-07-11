@@ -94,6 +94,7 @@ def test_doctor_register_and_login_flow_returns_expected_json_structure():
             "can_record_vitals",
             "can_manage_lab_tests",
             "can_manage_branch_admin",
+            "can_manage_pharmacy",
             "access_token",
             "refresh_token",
         }

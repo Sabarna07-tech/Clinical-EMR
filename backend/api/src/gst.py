@@ -24,6 +24,10 @@ def gst_split(
     splits the rate evenly into CGST+SGST. A confirmed cross-state sale uses
     IGST instead.
     """
+    # Numeric columns come back from SQLAlchemy as decimal.Decimal, which
+    # can't mix with float in arithmetic — normalize both inputs up front.
+    taxable_value = float(taxable_value)
+    gst_rate = float(gst_rate)
     total_tax = taxable_value * (gst_rate / 100.0)
     is_inter_state = (
         clinic_state is not None

@@ -79,6 +79,7 @@ def test_full_doctor_lifecycle():
         "can_record_vitals",
         "can_manage_lab_tests",
         "can_manage_branch_admin",
+        "can_manage_pharmacy",
             "access_token",
             "refresh_token",
     }
