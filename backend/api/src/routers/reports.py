@@ -16,10 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
+from ..messaging import MessageChannel, get_whatsapp_sender
 from ..models import ClinicStaff, Patient, ReportRecord
+from ..notify import notify
 from ..permissions import require_permission
 from ..schemas import ReportResponse
 from ..security import as_uuid, get_current_user_token, verify_patient_access
+from ..sms import SmsSender, get_sms_sender
 from ..storage import StorageBackend, get_storage
 from sqlalchemy import select
 
@@ -53,6 +56,8 @@ async def upload_report(
     current_user: ClinicStaff = Depends(require_permission("can_manage_lab_tests")),
     db: AsyncSession = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
+    whatsapp_sender: MessageChannel = Depends(get_whatsapp_sender),
+    sms_sender: SmsSender = Depends(get_sms_sender),
 ):
     """Upload a report file with metadata.
 
@@ -116,6 +121,16 @@ async def upload_report(
             "file_size": len(content),
         },
     )
+
+    await notify(
+        db,
+        event="report_ready",
+        patient=patient,
+        context={"report_type": report_type, "title": report.title},
+        whatsapp_sender=whatsapp_sender,
+        sms_sender=sms_sender,
+    )
+
     await db.commit()
     await db.refresh(report)
     return report

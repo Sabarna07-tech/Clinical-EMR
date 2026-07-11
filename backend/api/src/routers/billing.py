@@ -15,10 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
+from ..messaging import MessageChannel, get_whatsapp_sender
 from ..models import ClinicStaff, InvoiceLineItem, InvoiceRecord, Patient, ProcessedStripeEvent
+from ..notify import notify
 from ..permissions import require_permission
 from ..schemas import InvoiceCreateSchema, InvoicePayRequest, InvoiceResponse
 from ..security import as_uuid, get_current_user_token, verify_patient_access
+from ..sms import SmsSender, get_sms_sender
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
@@ -45,9 +48,14 @@ async def create_invoice(
     payload: InvoiceCreateSchema,
     current_user: ClinicStaff = Depends(require_permission("can_manage_billing")),
     db: AsyncSession = Depends(get_db),
+    whatsapp_sender: MessageChannel = Depends(get_whatsapp_sender),
+    sms_sender: SmsSender = Depends(get_sms_sender),
 ):
     """Create a new invoice with line items."""
-    if not (await db.execute(select(Patient).filter(Patient.id == payload.patient_id, Patient.clinic_id == payload.clinic_id))).scalars().first():
+    patient = (
+        await db.execute(select(Patient).filter(Patient.id == payload.patient_id, Patient.clinic_id == payload.clinic_id))
+    ).scalars().first()
+    if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
     total = sum(item.unit_price * item.quantity for item in payload.line_items)
@@ -82,6 +90,16 @@ async def create_invoice(
         entity_id=invoice.id,
         details={"total_amount": float(total), "line_item_count": len(payload.line_items)},
     )
+
+    await notify(
+        db,
+        event="invoice_issued",
+        patient=patient,
+        context={"total_amount": f"{float(total):.2f}"},
+        whatsapp_sender=whatsapp_sender,
+        sms_sender=sms_sender,
+    )
+
     await db.commit()
     # A bare db.refresh() doesn't eager-load relationships, and InvoiceResponse
     # serializes line_items — lazily loading it here would hit the DB outside
@@ -137,6 +155,8 @@ async def pay_invoice(
     clinic_id: UUID | None = Query(default=None),
     current_user: ClinicStaff = Depends(require_permission("can_manage_billing")),
     db: AsyncSession = Depends(get_db),
+    whatsapp_sender: MessageChannel = Depends(get_whatsapp_sender),
+    sms_sender: SmsSender = Depends(get_sms_sender),
 ):
     """Record a payment (partial or full) on an invoice."""
     actual_clinic_id = current_user.clinic_id
@@ -174,6 +194,20 @@ async def pay_invoice(
             "new_status": invoice.status,
         },
     )
+
+    patient = (
+        await db.execute(select(Patient).filter(Patient.id == invoice.patient_id))
+    ).scalars().first()
+    if patient is not None:
+        await notify(
+            db,
+            event="payment_received",
+            patient=patient,
+            context={"payment_amount": f"{payment.amount:.2f}"},
+            whatsapp_sender=whatsapp_sender,
+            sms_sender=sms_sender,
+        )
+
     await db.commit()
     # A bare db.refresh() expires (and doesn't eager-reload) the line_items
     # relationship that InvoiceResponse serializes; lazily loading it here

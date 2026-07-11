@@ -8,9 +8,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
+from ..messaging import MessageChannel, get_whatsapp_sender
 from ..models import Appointment, ClinicStaff, Patient
+from ..notify import notify
 from ..schemas import AppointmentCreate, AppointmentResponse
 from ..security import as_uuid, get_current_user_token
+from ..sms import SmsSender, get_sms_sender
 from sqlalchemy import select
 
 router = APIRouter()
@@ -173,16 +176,35 @@ async def cancel_appointment(
 
 @router.patch("/{appointment_id}/approve", response_model=AppointmentResponse)
 async def approve_appointment(
-    appointment_id: UUID, 
-    token: dict = Depends(get_current_user_token), 
-    db: AsyncSession = Depends(get_db)
+    appointment_id: UUID,
+    token: dict = Depends(get_current_user_token),
+    db: AsyncSession = Depends(get_db),
+    whatsapp_sender: MessageChannel = Depends(get_whatsapp_sender),
+    sms_sender: SmsSender = Depends(get_sms_sender),
 ):
     user_type, user_id, clinic_id = _get_context(token)
     if user_type == "patient":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Patients cannot approve appointments")
-        
+
     appt = await _get_appointment_or_404(db, appointment_id, clinic_id)
     appt.status = "approved"
+
+    patient = (
+        await db.execute(select(Patient).filter(Patient.id == appt.patient_id))
+    ).scalars().first()
+    if patient is not None:
+        await notify(
+            db,
+            event="appointment_confirmed",
+            patient=patient,
+            context={
+                "appointment_date": str(appt.appointment_date),
+                "appointment_time": appt.appointment_time,
+            },
+            whatsapp_sender=whatsapp_sender,
+            sms_sender=sms_sender,
+        )
+
     await db.commit()
     await db.refresh(appt)
     return appt

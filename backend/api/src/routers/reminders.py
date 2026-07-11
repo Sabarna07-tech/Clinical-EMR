@@ -5,6 +5,7 @@ Statuses: pending → completed | dismissed
 """
 from __future__ import annotations
 
+from datetime import date
 from typing import Optional
 from uuid import UUID
 
@@ -13,11 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
+from ..messaging import MessageChannel, get_whatsapp_sender
 from ..models import ClinicStaff, Patient
 from ..models import Reminder as ReminderModel
+from ..notify import notify
 from ..permissions import require_permission
 from ..schemas import ReminderCreate, ReminderResponse
 from ..security import as_uuid, get_current_user_token, verify_patient_access
+from ..sms import SmsSender, get_sms_sender
 from sqlalchemy import select
 
 router = APIRouter()
@@ -38,9 +42,22 @@ async def create_reminder(
     payload: ReminderCreate,
     current_user: ClinicStaff = Depends(require_permission("can_manage_appointments")),
     db: AsyncSession = Depends(get_db),
+    whatsapp_sender: MessageChannel = Depends(get_whatsapp_sender),
+    sms_sender: SmsSender = Depends(get_sms_sender),
 ):
-    """Create a new reminder for a patient."""
-    if not (await db.execute(select(Patient).filter(Patient.id == payload.patient_id, Patient.clinic_id == payload.clinic_id))).scalars().first():
+    """Create a new reminder for a patient.
+
+    A reminder created already-due today (or overdue) notifies immediately —
+    there's no background scheduler in this backend to scan for reminders
+    falling due later, so a daily "dispatch due reminders" job is a tracked
+    follow-up, not something this endpoint can do for a future due_date.
+    """
+    patient = (
+        await db.execute(
+            select(Patient).filter(Patient.id == payload.patient_id, Patient.clinic_id == payload.clinic_id)
+        )
+    ).scalars().first()
+    if not patient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
     valid_types = {"follow_up", "medication", "appointment", "lab_test", "custom"}
@@ -71,6 +88,17 @@ async def create_reminder(
         entity_id=reminder.id,
         details={"patient_id": str(payload.patient_id), "type": payload.reminder_type},
     )
+
+    if payload.due_date <= date.today():
+        await notify(
+            db,
+            event="appointment_reminder",
+            patient=patient,
+            context={"title": payload.title, "due_date": str(payload.due_date)},
+            whatsapp_sender=whatsapp_sender,
+            sms_sender=sms_sender,
+        )
+
     await db.commit()
     await db.refresh(reminder)
     return reminder

@@ -46,8 +46,11 @@ def validate_production_config(env: Mapping[str, str]) -> None:
     production we additionally require an explicit ``DATABASE_URL`` and CORS
     allowlist (never the SQLite dev DB / dev origins), object-storage credentials
     when object storage is on, and a **real** SMS provider — the mock sender only
-    logs, so shipping it would silently break OTP login. We also refuse to run
-    against a Postgres DB with SSL explicitly disabled. Dev defaults are untouched.
+    logs, so shipping it would silently break OTP login. WhatsApp is opt-in
+    (``WHATSAPP_ENABLED``); when enabled in production it likewise needs a
+    real provider + credentials, but is required to configure nothing when
+    left off. We also refuse to run against a Postgres DB with SSL explicitly
+    disabled. Dev defaults are untouched.
     """
     if env.get("ENV") != "production":
         return
@@ -81,6 +84,27 @@ def validate_production_config(env: Mapping[str, str]) -> None:
         problems.append(
             f"Unknown SMS_PROVIDER '{sms_provider}' (expected 'msg91' or 'twilio')"
         )
+
+    # WhatsApp is opt-in (WHATSAPP_ENABLED); when it's on in production it
+    # needs a real provider + credentials — same shape as the SMS check above.
+    if env.get("WHATSAPP_ENABLED", "false").strip().lower() in ("1", "true", "yes"):
+        whatsapp_provider = env.get("WHATSAPP_PROVIDER", "mock").lower()
+        whatsapp_required = {
+            "cloud": ("WHATSAPP_TOKEN", "WHATSAPP_PHONE_ID"),
+        }
+        if whatsapp_provider == "mock":
+            problems.append(
+                "WHATSAPP_ENABLED is true but WHATSAPP_PROVIDER is 'mock' in "
+                "production; the mock sender does not deliver WhatsApp messages"
+            )
+        elif whatsapp_provider in whatsapp_required:
+            missing += [
+                name for name in whatsapp_required[whatsapp_provider] if not env.get(name)
+            ]
+        else:
+            problems.append(
+                f"Unknown WHATSAPP_PROVIDER '{whatsapp_provider}' (expected 'cloud')"
+            )
 
     # DB SSL footgun: refuse to run prod against Postgres with TLS explicitly off.
     db_url = env.get("DATABASE_URL", "")
