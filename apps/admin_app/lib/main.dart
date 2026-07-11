@@ -3,6 +3,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 import 'package:clinic_ui_widgets/clinic_ui_widgets.dart';
 
+import 'core/api_client.dart';
 import 'core/auth_provider.dart';
 import 'core/router.dart';
 
@@ -13,7 +14,17 @@ void main() async {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(
+          create: (_) {
+            final provider = AuthProvider();
+            // A refresh that can't be recovered signs the admin out cleanly,
+            // and the router's redirect (refreshListenable: authProvider)
+            // routes back to /login instead of leaving broken screens up.
+            sharedAuthHttpClient.onSessionExpired =
+                provider.handleSessionExpired;
+            return provider;
+          },
+        ),
       ],
       child: const AdminApp(),
     ),

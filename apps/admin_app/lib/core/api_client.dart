@@ -1,55 +1,79 @@
 import 'dart:convert';
+import 'package:clinic_api_client/api_client.dart';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api_config.dart';
+import 'logger.dart';
+
+/// Re-exported so services keep a single import for [AuthHttpClient],
+/// [SessionExpiredException], [TokenStore] and friends.
+export 'package:clinic_api_client/api_client.dart';
+
+/// Bridges the app-agnostic package to this app's [AppLogger].
+class _AppAuthLogger implements AuthLogger {
+  const _AppAuthLogger();
+
+  @override
+  void info(String message) => AppLogger.i(message);
+
+  @override
+  void error(String message, [Object? error, StackTrace? stackTrace]) =>
+      AppLogger.e(message, error, stackTrace);
+}
+
+/// Process-wide authenticated client for admin_app.
+///
+/// [AdminApiClient] (and, going forward, the typed services in `lib/services/`)
+/// default to this so every authenticated request gets silent refresh and
+/// retry without each call site having to plumb a client through. Tests
+/// inject their own client instead.
+///
+/// `onSessionExpired` is wired in `main.dart` to `AuthProvider.handleSessionExpired`.
+final AuthHttpClient sharedAuthHttpClient = AuthHttpClient(
+  baseUrl: ApiConfig.getBaseUrl,
+  logger: const _AppAuthLogger(),
+);
 
 class AdminApiClient {
+  AdminApiClient({http.Client? client}) : _client = client ?? sharedAuthHttpClient;
+
+  final http.Client _client;
+
   String get apiRoot => ApiConfig.getBaseUrl();
   String get baseUrl => '$apiRoot/v1/admin';
-  final _storage = const FlutterSecureStorage();
 
-  Future<Map<String, String>> _getHeaders() async {
-    final token = await _storage.read(key: 'jwt_token');
-    if (token != null) {
-      return {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      };
-    }
-    return {'Content-Type': 'application/json'};
-  }
+  Map<String, String> get _headers => const {'Content-Type': 'application/json'};
 
   Future<dynamic> get(String endpoint) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl$endpoint'),
-      headers: await _getHeaders(),
+      headers: _headers,
     );
     return _handleResponse(response);
   }
 
   /// GET against the non-admin API surface (e.g. /v1/audit-logs).
   Future<dynamic> getV1(String endpoint) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$apiRoot/v1$endpoint'),
-      headers: await _getHeaders(),
+      headers: _headers,
     );
     return _handleResponse(response);
   }
 
   Future<dynamic> post(String endpoint, Map<String, dynamic> body) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl$endpoint'),
-      headers: await _getHeaders(),
+      headers: _headers,
       body: jsonEncode(body),
     );
     return _handleResponse(response);
   }
 
   Future<dynamic> patch(String endpoint, Map<String, dynamic> body) async {
-    final response = await http.patch(
+    final response = await _client.patch(
       Uri.parse('$baseUrl$endpoint'),
-      headers: await _getHeaders(),
+      headers: _headers,
       body: jsonEncode(body),
     );
     return _handleResponse(response);
@@ -57,9 +81,9 @@ class AdminApiClient {
 
   /// POST against the non-admin API surface (e.g. /v1/ambulance/...).
   Future<dynamic> postV1(String endpoint, Map<String, dynamic> body) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$apiRoot/v1$endpoint'),
-      headers: await _getHeaders(),
+      headers: _headers,
       body: jsonEncode(body),
     );
     return _handleResponse(response);
@@ -68,9 +92,9 @@ class AdminApiClient {
   /// PATCH against the non-admin API surface (e.g. dispatcher endpoints on
   /// /v1/ambulance/requests/{id}/assign and /status).
   Future<dynamic> patchV1(String endpoint, Map<String, dynamic> body) async {
-    final response = await http.patch(
+    final response = await _client.patch(
       Uri.parse('$apiRoot/v1$endpoint'),
-      headers: await _getHeaders(),
+      headers: _headers,
       body: jsonEncode(body),
     );
     return _handleResponse(response);
