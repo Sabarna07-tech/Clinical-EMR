@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'api_config.dart';
+
 class AdminApiClient {
-  // Hardcoded for now based on doctor_app config, should ideally be in env
-  static const String apiRoot = 'http://localhost:8000';
-  static const String baseUrl = '$apiRoot/v1/admin';
+  String get apiRoot => ApiConfig.getBaseUrl();
+  String get baseUrl => '$apiRoot/v1/admin';
   final _storage = const FlutterSecureStorage();
 
   Future<Map<String, String>> _getHeaders() async {

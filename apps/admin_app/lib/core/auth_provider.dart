@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+import 'api_config.dart';
+
 class AuthProvider extends ChangeNotifier {
   final _storage = const FlutterSecureStorage();
   bool _isAuthenticated = false;
@@ -36,7 +38,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       // Endpoint from doctor_app auth logic
       final response = await http.post(
-        Uri.parse('http://localhost:8000/v1/auth/staff/verify'),
+        Uri.parse('${ApiConfig.getBaseUrl()}/v1/auth/staff/verify'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'phone': phone, 'otp': otp}),
       );
