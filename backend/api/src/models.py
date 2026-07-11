@@ -17,6 +17,12 @@ class Clinic(Base):
     id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     address: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    # Registration state + GSTIN, used to decide CGST+SGST (intra-state) vs
+    # IGST (inter-state) against the patient's own state on GST invoicing —
+    # see routers/billing.py's _gst_split(). Nullable: clinics that predate
+    # GST billing (or don't need it) simply invoice at 0%/exempt.
+    state: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    gstin: Mapped[str | None] = mapped_column(String(15), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.utcnow(), server_default=func.now(), nullable=False)
 
     staff_members = relationship("ClinicStaff", back_populates="clinic", cascade="all, delete-orphan")
@@ -256,6 +262,18 @@ class InvoiceLineItem(Base):
     description: Mapped[str] = mapped_column(String(500), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     unit_price: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+
+    # GST/HSN — all nullable/zero-default so pre-GST invoices keep working
+    # unchanged (an unset gst_rate reads as 0%/exempt). Computed once at
+    # create time (routers/billing.py's _gst_split()) and stored rather than
+    # recomputed later, so a GST filing report always reflects what was
+    # actually charged even if the clinic's registered state changes after.
+    hsn_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    gst_rate: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False, default=0)
+    taxable_value: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    cgst_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    sgst_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    igst_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
 
     invoice = relationship("InvoiceRecord", back_populates="line_items")
 

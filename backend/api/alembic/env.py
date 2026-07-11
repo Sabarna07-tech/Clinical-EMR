@@ -29,6 +29,7 @@ import src.models  # noqa: E402,F401
 import src.hospital_models  # noqa: E402,F401  (hospital/admin models)
 import src.ambulance_models  # noqa: E402,F401  (ambulance service models)
 import src.queue_models  # noqa: E402,F401  (OPD queue/token models)
+import src.pharmacy_models  # noqa: E402,F401  (pharmacy inventory/dispensing models)
 
 target_metadata = Base.metadata
 

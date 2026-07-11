@@ -46,6 +46,7 @@ async def seed_db() -> None:
             "can_manage_branch_admin": True,
             "can_manage_prescriptions": True,
             "can_manage_ambulance": True,
+            "can_manage_pharmacy": True,
         }
         restricted_permissions = {
             "can_add_patient": True,
@@ -55,6 +56,7 @@ async def seed_db() -> None:
             "can_manage_lab_tests": False,
             "can_manage_branch_admin": False,
             "can_manage_prescriptions": False,
+            "can_manage_pharmacy": False,
         }
 
         doctor = (await db.execute(select(ClinicStaff).filter(ClinicStaff.phone == "1234567890"))).scalars().first()

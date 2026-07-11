@@ -32,6 +32,7 @@ class StaffPermissions(BaseModel):
     can_manage_lab_tests: bool = False
     can_manage_branch_admin: bool = False
     can_manage_ambulance: bool = False
+    can_manage_pharmacy: bool = False
 
     def to_map(self) -> dict[str, bool]:
         return {
@@ -42,6 +43,7 @@ class StaffPermissions(BaseModel):
             "can_manage_lab_tests": self.can_manage_lab_tests,
             "can_manage_branch_admin": self.can_manage_branch_admin,
             "can_manage_ambulance": self.can_manage_ambulance,
+            "can_manage_pharmacy": self.can_manage_pharmacy,
         }
 
 
@@ -84,6 +86,7 @@ class StaffResponse(StaffBase):
     can_record_vitals: bool = False
     can_manage_lab_tests: bool = False
     can_manage_branch_admin: bool = False
+    can_manage_pharmacy: bool = False
     access_token: str | None = None
     refresh_token: str | None = None
 
