@@ -61,6 +61,7 @@ clinic_emr/
 - **Ambulance service** — full dispatch domain modeled on Indian EMS (108/102 + private aggregators): a clinic fleet (`BLS`/`ALS`/`ICU`/`PTV`/`NEONATAL`/`MORTUARY`), patient booking with a haversine fare estimate (`base_fare + per_km_rate × km`), and a CAD-style lifecycle `requested → assigned → dispatched → en_route_to_pickup → arrived_at_pickup → patient_loaded → en_route_to_destination → completed` (plus `cancelled`) with a per-status timestamp at each transition. Dispatchers (`can_manage_ambulance`) assign vehicles and advance status; on completion an `InvoiceRecord` is auto-created so the existing Stripe `pay-intent` flow works unchanged. Live location flows through `POST /v1/ambulance/ambulances/{id}/location` (driver/dispatcher extension point) to a polling `GET /requests/{id}/track` and a WebSocket relay at `/v1/ambulance/track/{request_id}/ws?token=JWT`. Patient app: an emergency-red **Ambulance** quick action → booking → live tracking → pay. Admin app: **Fleet Management** + **Dispatch Console**.
 - **Self-pay** — `POST /v1/invoices/{id}/pay-intent` creates a Stripe PaymentIntent; the patient app presents the Stripe payment sheet; a signature-verified webhook reconciles paid amounts.
 - **WhatsApp notifications** — pluggable multi-channel dispatch (`src/notify.py`) fans appointment-confirmed, invoice-issued, payment-received, and report-ready events out to in-app (always) plus WhatsApp and/or SMS per the patient's `preferred_channel`/opt-out. WhatsApp Cloud API (`src/messaging.py`) is off by default (`WHATSAPP_ENABLED=false`) and needs a Meta-approved template + WABA to go live — see [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md).
+- **OPD queue / tokens** — walk-in and appointment-linked token issuing, numbered per `(clinic, doctor, day)`; lifecycle `waiting → called → in_service → completed` (plus `skipped`/`no_show`, both re-queueable). A token can link an existing appointment on issue and a visit on completion, but never auto-creates either. Patients see their own token's live position + a rough wait estimate (`GET /v1/queue/tokens/me`); a "you're up" WhatsApp/SMS/in-app notification fires on call. Live updates via a polling `GET /v1/queue/now-serving` plus a WebSocket relay at `/v1/queue/ws?doctor_id=`. Admin app: **Queue Display** (now-serving + issue-token). Doctor app: a call-next/current-patient control on the day view. Patient app: a "Your token #N" card on the home dashboard.
 - **Family / proxy accounts** — `GET/POST /v1/patients/{id}/family` and in-app profile switching.
 - **Security** — global rate limiting (slowapi), strict `10/minute` limits on OTP/login/registration, PHI access logging on `GET /v1/patients/{id}` (visible in the admin Compliance screen), phone-number masking in logs, JWT in `FlutterSecureStorage`.
 
@@ -174,8 +175,9 @@ Health probes for the load balancer:
 - Readiness (pings the DB) → `GET /ready`
 
 Worker count is `WEB_CONCURRENCY` (default `1`). Keep it at `1` until the
-in-memory WebSocket tracking rooms and the slowapi rate limiter are moved to
-Redis — see Phase 2 / Phase 5 in [docs/CLOUD_MIGRATION_RUNBOOK.md](docs/CLOUD_MIGRATION_RUNBOOK.md).
+in-memory WebSocket tracking rooms (ambulance tracking, teleconsult signaling,
+the queue room) and the slowapi rate limiter are moved to Redis — see Phase 2 /
+Phase 5 in [docs/CLOUD_MIGRATION_RUNBOOK.md](docs/CLOUD_MIGRATION_RUNBOOK.md).
 
 ## Flutter apps setup
 
@@ -211,7 +213,7 @@ The `123456` fallback and OTP logging are disabled when `ENV=production`.
 
 ## API surface (prefix `/v1`)
 
-`/auth`, `/doctors`, `/patients`, `/vitals`, `/records`, `/reminders`, `/staff`, `/visits`, `/appointments`, `/prescriptions`, `/reports`, `/notifications`, `/invoices` (incl. `pay-intent` + Stripe webhook), `/ai` (scribe, interpret), `/medicines`, `/diagnoses`, `/safety` (CDSS), `/audit-logs`, `/teleconsult` (sessions + WebSocket signaling), `/ambulance` (types, estimate, requests, assign, status, cancel, location, track + WebSocket tracking relay), and `/admin/*` (orgs, branches, departments, facilities, staff, master-data, compliance, ambulances + ambulance-requests dispatch view).
+`/auth`, `/doctors`, `/patients`, `/vitals`, `/records`, `/reminders`, `/staff`, `/visits`, `/appointments`, `/prescriptions`, `/reports`, `/notifications`, `/invoices` (incl. `pay-intent` + Stripe webhook), `/ai` (scribe, interpret), `/medicines`, `/diagnoses`, `/safety` (CDSS), `/audit-logs`, `/teleconsult` (sessions + WebSocket signaling), `/ambulance` (types, estimate, requests, assign, status, cancel, location, track + WebSocket tracking relay), `/queue` (tokens, `tokens/me`, call, status, now-serving + WebSocket relay), and `/admin/*` (orgs, branches, departments, facilities, staff, master-data, compliance, ambulances + ambulance-requests dispatch view).
 
 Explore everything interactively at http://localhost:8000/docs.
 
@@ -221,7 +223,7 @@ Explore everything interactively at http://localhost:8000/docs.
 
 ## 1. Automated tests
 
-### Backend (pytest — 225 tests)
+### Backend (pytest — 255 tests)
 
 ```bash
 cd backend/api
@@ -245,6 +247,7 @@ Test files:
 | `tests/test_ai_router.py` | Scribe/interpret endpoints (mocked Gemini) |
 | `tests/test_ambulance_api.py` | Fleet CRUD, booking, fare estimate, assignment, lifecycle state machine, ownership/tenant isolation, tracking, notifications/audit (28 tests) |
 | `tests/test_ambulance_models.py` | Ambulance models/defaults/constraints, schemas, WebSocket tracking relay (11 tests) |
+| `tests/test_queue_api.py` | Token issuing + sequential numbering (per doctor+day, resets next day), lifecycle transitions (valid/illegal), my-token position/wait math, now-serving, clinic/patient isolation, pagination cap, WebSocket auth + broadcast (30 tests) |
 | `tests/test_cors.py` | CORS allowlist: listed origins get `Access-Control-Allow-Origin`, unlisted ones don't (3 tests) |
 | `tests/test_config_validation.py` | Fail-fast production config: `DATABASE_URL` / `CORS_ORIGINS` / object-storage vars / real SMS provider / WhatsApp provider+credentials when enabled / DB SSL (17 tests) |
 | `tests/test_database_config.py` | Engine options: SQLite untouched, Postgres bounded pool, Supavisor pooled disables prepared statements, SSL in prod, migration URL selection (10 tests) |

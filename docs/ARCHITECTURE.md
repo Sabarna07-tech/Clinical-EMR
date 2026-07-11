@@ -161,19 +161,27 @@ working after a switch. Clinic isolation is enforced on download.
 
 ## 5. Realtime
 
-Two WebSocket endpoints:
+Three WebSocket endpoints:
 
 - **Telehealth signalling** — `WS /v1/teleconsult/{session_id}/signal`
 - **Ambulance tracking** — `WS /v1/ambulance/track/{request_id}/ws`
+- **Queue live updates** — `WS /v1/queue/ws?doctor_id=`, one room per
+  `(clinic_id, doctor_id)`; any authenticated clinic member (staff or patient)
+  may subscribe — it's a waiting-room display, not a per-patient secret — so
+  isolation comes entirely from the room key being namespaced by the caller's
+  *own* `clinic_id` claim, not from per-connection ownership checks. A
+  `GET /v1/queue/now-serving` polling endpoint covers clients that don't hold a
+  socket open; none of the three Flutter apps currently open the queue socket
+  either — they poll, same as ambulance tracking's Flutter side.
 
-Both authenticate via a `?token=` **query parameter**, because browsers and the
-Dart WebSocket client can't set an `Authorization` header on the handshake. This
-is why `ApiTelehealthService`/`ApiAmbulanceService` still read the access token
-straight from `SecureTokenStore` for URI construction, rather than letting the
-HTTP client attach it.
+All three authenticate via a `?token=` **query parameter**, because browsers and
+the Dart WebSocket client can't set an `Authorization` header on the handshake.
+This is why `ApiTelehealthService`/`ApiAmbulanceService` still read the access
+token straight from `SecureTokenStore` for URI construction, rather than letting
+the HTTP client attach it.
 
-**Single-instance constraint.** Both features keep their WS rooms in *process
-memory*, and the slowapi rate limiter is likewise per-process. The deployment is
+**Single-instance constraint.** All three features keep their WS rooms in
+*process memory*, and the slowapi rate limiter is likewise per-process. The deployment is
 therefore pinned to one machine and one uvicorn worker (`fly.toml`:
 `min_machines_running = 1`, `max_machines_running = 1`, autoscaling off). Do not
 scale out until rooms and rate-limit state move to a shared backend (Redis).
