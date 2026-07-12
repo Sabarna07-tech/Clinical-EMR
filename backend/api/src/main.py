@@ -37,7 +37,7 @@ from .routers import clinical_safety, audit_log, diagnoses
 from .routers import telehealth
 from .routers import ambulance
 from .routers import queue
-from .routers import pharmacy
+from .routers import pharmacy, lab
 from .routers import abdm
 from .routers import admin as admin_routers
 
@@ -250,7 +250,8 @@ app.include_router(telehealth.router,       prefix="/v1/teleconsult",     tags=[
 app.include_router(ambulance.router,        prefix="/v1/ambulance",       tags=["ambulance"])
 app.include_router(queue.router,            prefix="/v1/queue",           tags=["queue"])
 app.include_router(pharmacy.router,         prefix="/v1/pharmacy",        tags=["pharmacy"])
-app.include_router(abdm.router,             prefix="/v1/abdm",           tags=["abdm"])
+app.include_router(lab.router,              prefix="/v1/lab",             tags=["lab"])
+app.include_router(abdm.router,             prefix="/v1/abdm",            tags=["abdm"])
 
 # Admin Routers
 app.include_router(admin_routers.orgs_router,         prefix="/v1/admin")
