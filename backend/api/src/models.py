@@ -23,6 +23,9 @@ class Clinic(Base):
     # GST billing (or don't need it) simply invoice at 0%/exempt.
     state: Mapped[str | None] = mapped_column(String(100), nullable=True)
     gstin: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    # Branded Rx letterhead: falls back to a linked Branch/HospitalOrganization's
+    # logo when one exists (see prescriptions.py's _resolve_letterhead), else this.
+    logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.utcnow(), server_default=func.now(), nullable=False)
 
     staff_members = relationship("ClinicStaff", back_populates="clinic", cascade="all, delete-orphan")
@@ -227,9 +230,58 @@ class PrescriptionItem(Base):
     frequency: Mapped[str | None] = mapped_column(String(120), nullable=True)
     duration: Mapped[str | None] = mapped_column(String(120), nullable=True)
     route: Mapped[str | None] = mapped_column(String(50), nullable=True)  # oral, topical, IV, etc.
+    # Structured dosage builder (additive) — canonical values chosen from the
+    # client's picker/chip vocab, still stored as plain strings so existing
+    # readers (PDF/HTML rendering, pharmacy handoff) need no changes.
+    timing: Mapped[str | None] = mapped_column(String(50), nullable=True)  # before food, after food, bedtime, etc.
+    quantity: Mapped[str | None] = mapped_column(String(50), nullable=True)  # e.g. "10 tablets"
     instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     order = relationship("PrescriptionOrder", back_populates="items")
+
+
+class DoctorFavoriteMedicine(Base):
+    """A doctor-starred medicine with their default regimen for one-tap prescribing.
+
+    Distinct from the derived "frequent meds" (computed from prescription
+    history) — favorites are explicit, doctor-curated shortcuts.
+    """
+    __tablename__ = "doctor_favorite_medicines"
+    __table_args__ = (UniqueConstraint("doctor_id", "medicine_name", name="uq_doctor_favorite_medicine"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    clinic_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("clinics.id"), nullable=False, index=True)
+    doctor_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("clinic_staff.id"), nullable=False, index=True)
+    medicine_name: Mapped[str] = mapped_column(String(500), nullable=False)
+    composition: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    dosage: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    frequency: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    duration: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    route: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    timing: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    quantity: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.utcnow(), server_default=func.now(), nullable=False)
+
+
+class PrescriptionTemplate(Base):
+    """A reusable, server-synced set of Rx item defaults for a condition.
+
+    ``doctor_id`` is nullable: null means a clinic-wide template (e.g. the
+    seeded defaults every new clinic starts with); set means a doctor's own
+    personal template. Items are stored as JSON (list of item-default dicts)
+    rather than a child table since they're only ever read/written whole.
+    """
+    __tablename__ = "prescription_templates"
+
+    id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    clinic_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("clinics.id"), nullable=False, index=True)
+    doctor_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True), ForeignKey("clinic_staff.id"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    condition: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    items: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.utcnow(), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.utcnow(), onupdate=lambda: datetime.utcnow(), server_default=func.now(), nullable=False)
 
 
 # ---------------------------------------------------------------------------

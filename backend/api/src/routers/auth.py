@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
-from ..models import Clinic, ClinicStaff, Patient
+from ..models import Clinic, ClinicStaff, Patient, PrescriptionTemplate
 from ..sms import SmsSender, get_sms_sender, mask_phone as _mask_phone
 from ..schemas import (
     DoctorRegisterRequest,
@@ -33,6 +33,54 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 DEFAULT_TEST_CLINIC_NAME = "PulseDesk Default Test Clinic"
+
+# Seeded into every new clinic's server-backed prescription_templates (Task 3
+# of the prescribing UX upgrade) so the doctor app's long-standing static
+# `PrescriptionTemplates` (packages/ui_widgets/lib/utils/templates.dart) has a
+# server-synced, editable equivalent from day one — nothing is lost by moving
+# templates from a hardcoded client list to a per-clinic, editable table.
+DEFAULT_PRESCRIPTION_TEMPLATES = [
+    {
+        "name": "Fever",
+        "condition": "Viral Fever",
+        "items": [
+            {"medicine_name": "Paracetamol", "dosage": "500mg", "frequency": "TDS", "duration": "3 days", "instructions": "After meals"},
+        ],
+    },
+    {
+        "name": "Cold & Cough",
+        "condition": "Common Cold",
+        "items": [
+            {"medicine_name": "Cetirizine", "dosage": "10mg", "frequency": "OD", "duration": "3 days", "instructions": "At night"},
+            {"medicine_name": "Cough Syrup", "dosage": "2 tsp", "frequency": "TDS", "duration": "5 days", "instructions": "With warm water"},
+        ],
+    },
+    {
+        "name": "Diabetes",
+        "condition": "Type 2 Diabetes Mellitus",
+        "items": [
+            {"medicine_name": "Metformin", "dosage": "500mg", "frequency": "BD", "duration": "30 days", "instructions": "After meals"},
+        ],
+    },
+    {
+        "name": "Hypertension",
+        "condition": "Essential Hypertension",
+        "items": [
+            {"medicine_name": "Amlodipine", "dosage": "5mg", "frequency": "OD", "duration": "30 days", "instructions": "Morning"},
+        ],
+    },
+]
+
+
+def _seed_default_prescription_templates(db: AsyncSession, clinic_id: UUID) -> None:
+    for template in DEFAULT_PRESCRIPTION_TEMPLATES:
+        db.add(PrescriptionTemplate(
+            clinic_id=clinic_id,
+            doctor_id=None,  # clinic-wide default, editable per doctor afterwards
+            name=template["name"],
+            condition=template["condition"],
+            items=template["items"],
+        ))
 
 
 async def generate_and_store_otp(
@@ -343,6 +391,7 @@ async def doctor_register(req: DoctorRegisterRequest, db: AsyncSession = Depends
         is_active=True,
     )
     db.add(staff_member)
+    _seed_default_prescription_templates(db, clinic.id)
 
     try:
         await db.commit()

@@ -336,6 +336,10 @@ class PrescriptionItemSchema(BaseModel):
     frequency: str | None = None
     duration: str | None = None
     route: str | None = None
+    # Structured dosage builder additions — optional/additive so existing
+    # clients that don't send them are unaffected.
+    timing: str | None = None
+    quantity: str | None = None
     instructions: str | None = None
 
 
@@ -372,6 +376,95 @@ class PrescriptionOrderResponse(BaseModel):
     instructions: str | None = None
     created_at: datetime
     items: list[PrescriptionItemResponse] = []
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---------------------------------------------------------------------------
+# Frequent meds / favorites (doctor prescribing profile)
+# ---------------------------------------------------------------------------
+
+class FrequentMedicineResponse(BaseModel):
+    """A doctor's most-prescribed medicine, with their modal (most common)
+    regimen for it so selecting it pre-fills their usual dose/frequency/duration."""
+    medicine_name: str
+    composition: str | None = None
+    dosage: str | None = None
+    frequency: str | None = None
+    duration: str | None = None
+    route: str | None = None
+    timing: str | None = None
+    quantity: str | None = None
+    instructions: str | None = None
+    use_count: int
+
+
+class FavoriteMedicineCreate(BaseModel):
+    medicine_name: str
+    composition: str | None = None
+    dosage: str | None = None
+    frequency: str | None = None
+    duration: str | None = None
+    route: str | None = None
+    timing: str | None = None
+    quantity: str | None = None
+    instructions: str | None = None
+
+
+class FavoriteMedicineResponse(FavoriteMedicineCreate):
+    id: UUID
+    clinic_id: UUID
+    doctor_id: UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class DosageOptionsResponse(BaseModel):
+    """Controlled vocabularies for the structured dosage builder."""
+    frequency: list[str]
+    route: list[str]
+    timing: list[str]
+
+
+# ---------------------------------------------------------------------------
+# Prescription templates
+# ---------------------------------------------------------------------------
+
+class PrescriptionTemplateItemSchema(BaseModel):
+    medicine_name: str
+    composition: str | None = None
+    dosage: str | None = None
+    frequency: str | None = None
+    duration: str | None = None
+    route: str | None = None
+    timing: str | None = None
+    quantity: str | None = None
+    instructions: str | None = None
+
+
+class PrescriptionTemplateCreate(BaseModel):
+    name: str
+    condition: str | None = None
+    doctor_id: UUID | None = None  # None = clinic-wide template
+    items: list[PrescriptionTemplateItemSchema] = []
+
+
+class PrescriptionTemplateUpdate(BaseModel):
+    name: str | None = None
+    condition: str | None = None
+    items: list[PrescriptionTemplateItemSchema] | None = None
+
+
+class PrescriptionTemplateResponse(BaseModel):
+    id: UUID
+    clinic_id: UUID
+    doctor_id: UUID | None = None
+    name: str
+    condition: str | None = None
+    items: list[PrescriptionTemplateItemSchema] = []
+    created_at: datetime
+    updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 
