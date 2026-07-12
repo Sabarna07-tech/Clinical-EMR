@@ -175,17 +175,9 @@ async def link_abha_id(
     token: dict = Depends(get_current_user_token),
     db: AsyncSession = Depends(get_db),
 ):
-    patient = (await db.execute(select(Patient).filter(Patient.id == patient_id))).scalars().first()
-    if not patient:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
-
-    _verify_patient_access(token, patient_id, patient.clinic_id)
-
-    # In a real scenario, this would call ABDM / NDHM sandbox to verify OTP.
-    patient.abha_id = abha_id
-    await db.commit()
-    await db.refresh(patient)
-    return patient
+    # Deliberately do not accept an unverified value.  The real round-trip is
+    # /v1/abdm/abha/otp/request + /verify behind the ABDM feature flag.
+    raise HTTPException(status_code=status.HTTP_410_GONE, detail="Use the verified ABDM enrolment API")
 
 
 @router.get("/{patient_id}/family", response_model=list[PatientResponse])
@@ -296,11 +288,13 @@ async def toggle_patient_consent(
             patient_id=patient_id,
             clinic_id=patient.clinic_id,
             consent_type=toggle_data.consent_type,
-            status=toggle_data.status
+            status=toggle_data.status,
+            artifact_ref=toggle_data.artifact_ref,
         )
         db.add(consent)
     else:
         consent.status = toggle_data.status
+        consent.artifact_ref = toggle_data.artifact_ref
         if toggle_data.status == "revoked":
             from datetime import datetime, timezone
             consent.revoked_at = datetime.now(timezone.utc)

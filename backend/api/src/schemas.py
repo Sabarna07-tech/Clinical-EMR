@@ -101,6 +101,7 @@ class PatientBase(BaseModel):
     gender: str | None = None
     blood_group: str | None = None
     abha_id: str | None = None
+    abha_address: str | None = None
     address_line: str | None = None
     city: str | None = None
     state: str | None = None
@@ -133,6 +134,7 @@ class PatientUpdate(BaseModel):
     gender: str | None = None
     blood_group: str | None = None
     abha_id: str | None = None
+    abha_address: str | None = None
     address_line: str | None = None
     city: str | None = None
     state: str | None = None
@@ -653,6 +655,7 @@ class ConsentLogResponse(BaseModel):
     status: str
     granted_at: datetime
     revoked_at: datetime | None = None
+    artifact_ref: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -702,6 +705,7 @@ class ICD10CodeResponse(BaseModel):
 class ConsentToggleRequest(BaseModel):
     consent_type: str
     status: str
+    artifact_ref: str | None = None
 
 
 class PatientRelationCreate(BaseModel):

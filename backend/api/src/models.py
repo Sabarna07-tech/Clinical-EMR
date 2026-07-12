@@ -58,6 +58,7 @@ class Patient(Base):
     
     # Patient-Centric App Fields
     abha_id: Mapped[str | None] = mapped_column(String(50), nullable=True, unique=True)
+    abha_address: Mapped[str | None] = mapped_column(String(100), nullable=True, unique=True)
     address_line: Mapped[str | None] = mapped_column(String(500), nullable=True)
     city: Mapped[str | None] = mapped_column(String(100), nullable=True)
     state: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -405,6 +406,7 @@ class ConsentLog(Base):
     status: Mapped[str] = mapped_column(String(50), nullable=False) # "granted", "revoked"
     granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.utcnow(), server_default=func.now(), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    artifact_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class PatientRelation(Base):
