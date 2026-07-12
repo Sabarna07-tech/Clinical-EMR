@@ -1,4 +1,11 @@
+import sys
+from pathlib import Path
 from types import SimpleNamespace as NS
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from src.fhir import build_bundle
 
 def test_bundle_contains_expected_r4_resources_and_references():
