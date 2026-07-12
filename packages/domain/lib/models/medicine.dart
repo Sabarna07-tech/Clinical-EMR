@@ -6,6 +6,12 @@ class Medicine {
   final String frequency;
   final String duration;
   final String instructions;
+  // Structured dosage builder additions (additive — default to '' so every
+  // existing call site that doesn't pass them keeps compiling unchanged).
+  final String composition;
+  final String route;
+  final String timing;
+  final String quantity;
 
   Medicine({
     this.medicineId,
@@ -15,6 +21,10 @@ class Medicine {
     required this.frequency,
     required this.duration,
     this.instructions = '',
+    this.composition = '',
+    this.route = '',
+    this.timing = '',
+    this.quantity = '',
   });
 
   Map<String, dynamic> toMap() {
@@ -26,6 +36,10 @@ class Medicine {
       'frequency': frequency,
       'duration': duration,
       'instructions': instructions,
+      'composition': composition,
+      'route': route,
+      'timing': timing,
+      'quantity': quantity,
     };
   }
 
@@ -38,7 +52,10 @@ class Medicine {
       frequency: map['frequency'],
       duration: map['duration'],
       instructions: map['instructions'] ?? '',
+      composition: map['composition'] ?? '',
+      route: map['route'] ?? '',
+      timing: map['timing'] ?? '',
+      quantity: map['quantity'] ?? '',
     );
   }
 }
-

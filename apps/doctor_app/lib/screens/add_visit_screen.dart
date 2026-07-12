@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:clinic_domain/models/visit.dart';
 import 'package:clinic_domain/models/medicine.dart';
+import 'package:clinic_domain/models/medicine_master.dart';
 import 'package:clinic_domain/models/diagnosis_template.dart';
+import 'package:clinic_domain/utils/dosage_defaults.dart';
 import '../providers/auth_provider.dart';
 import '../providers/prescription_language_provider.dart';
 import '../utils/prescription_translator.dart';
@@ -84,6 +86,13 @@ class _AddVisitScreenState extends State<AddVisitScreen>
   late final ApiClinicalSafetyService _safetyService;
   late final ApiPrescriptionRepository _prescriptionRepository;
 
+  // Doctor prescribing profile (favorites/frequent meds) + server-synced Rx
+  // templates. Loaded once; failures are swallowed (fail-open, same posture
+  // as the inline safety check) so a flaky network never blocks prescribing.
+  List<Map<String, dynamic>> _frequentMedicines = [];
+  List<Map<String, dynamic>> _favoriteMedicines = [];
+  List<Map<String, dynamic>> _serverTemplates = [];
+
   Future<void> _loadTemplates() async {
     final templates = await DatabaseHelper.instance.getAllDiagnosisTemplates();
     if (mounted) {
@@ -91,6 +100,221 @@ class _AddVisitScreenState extends State<AddVisitScreen>
         _availableTemplates = templates;
       });
     }
+  }
+
+  Future<void> _loadPrescribingProfile() async {
+    try {
+      final results = await Future.wait([
+        _prescriptionRepository.getFrequentMedicines(),
+        _prescriptionRepository.listFavoriteMedicines(),
+        _prescriptionRepository.listPrescriptionTemplates(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _frequentMedicines = results[0];
+        _favoriteMedicines = results[1];
+        _serverTemplates = results[2];
+      });
+    } catch (_) {
+      // Fail open: quick-add chips just don't appear this session.
+    }
+  }
+
+  /// Adds a medicine row fully populated from a regimen map (a frequent-meds
+  /// entry, a favorite, or a template item) — the one-tap quick-add path.
+  void _addMedicineFromRegimen(Map<String, dynamic> regimen) {
+    setState(() {
+      _medicines.add(
+        Medicine(
+          visitId: 'draft-visit',
+          medicineName: (regimen['medicine_name'] as String?) ?? '',
+          composition: (regimen['composition'] as String?) ?? '',
+          dosage: (regimen['dosage'] as String?) ?? '',
+          frequency: (regimen['frequency'] as String?) ?? '',
+          duration: (regimen['duration'] as String?) ?? '',
+          route: (regimen['route'] as String?) ?? '',
+          timing: (regimen['timing'] as String?) ?? '',
+          quantity: (regimen['quantity'] as String?) ?? '',
+          instructions: (regimen['instructions'] as String?) ?? '',
+        ),
+      );
+    });
+    _saveDraft();
+    _runInlineSafetyCheck();
+  }
+
+  /// One-tap chronic-care repeat: pulls the patient's most recent
+  /// prescription and adds its items to this (not-yet-saved) draft. Uses the
+  /// list endpoint rather than `POST /repeat-last` because this screen hasn't
+  /// created a visit yet — that endpoint clones into a draft attached to an
+  /// *existing* visit, which doesn't exist until Save.
+  Future<void> _repeatLastPrescription() async {
+    final recent = await _prescriptionRepository.getRecentPrescriptions(
+      widget.patientId,
+    );
+    if (recent.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No prior prescription found for this patient.')),
+        );
+      }
+      return;
+    }
+    final items = (recent.first['items'] as List?) ?? const [];
+    if (items.isEmpty) return;
+    setState(() {
+      for (final item in items.whereType<Map<String, dynamic>>()) {
+        _medicines.add(
+          Medicine(
+            visitId: 'draft-visit',
+            medicineName: (item['medicine_name'] as String?) ?? '',
+            composition: (item['composition'] as String?) ?? '',
+            dosage: (item['dosage'] as String?) ?? '',
+            frequency: (item['frequency'] as String?) ?? '',
+            duration: (item['duration'] as String?) ?? '',
+            route: (item['route'] as String?) ?? '',
+            timing: (item['timing'] as String?) ?? '',
+            quantity: (item['quantity'] as String?) ?? '',
+            instructions: (item['instructions'] as String?) ?? '',
+          ),
+        );
+      }
+    });
+    _saveDraft();
+    _runInlineSafetyCheck();
+  }
+
+  Future<void> _unstarFavorite(Map<String, dynamic> favorite) async {
+    final id = favorite['id'] as String?;
+    if (id == null) return;
+    setState(() => _favoriteMedicines.removeWhere((f) => f['id'] == id));
+    try {
+      await _prescriptionRepository.unstarFavoriteMedicine(id);
+    } catch (_) {
+      // Fail open — worst case the chip reappears next time the profile loads.
+    }
+  }
+
+  Widget _buildQuickAddSection() {
+    final hasQuickAdds =
+        _frequentMedicines.isNotEmpty ||
+        _favoriteMedicines.isNotEmpty ||
+        _serverTemplates.isNotEmpty;
+    if (!hasQuickAdds) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _repeatLastPrescription,
+                icon: const Icon(Icons.replay, size: 16),
+                label: const Text(
+                  'Repeat last Rx',
+                  style: TextStyle(fontSize: 12),
+                ),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+              if (_serverTemplates.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                PopupMenuButton<Map<String, dynamic>>(
+                  tooltip: 'Apply an Rx template',
+                  onSelected: _applyServerTemplate,
+                  itemBuilder: (context) => _serverTemplates
+                      .map(
+                        (t) => PopupMenuItem(
+                          value: t,
+                          child: Text((t['name'] as String?) ?? 'Template'),
+                        ),
+                      )
+                      .toList(),
+                  child: const Chip(
+                    avatar: Icon(Icons.description_outlined, size: 16),
+                    label: Text('Templates', style: TextStyle(fontSize: 12)),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (_favoriteMedicines.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            const Text(
+              'Favorites',
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: _favoriteMedicines.map((fav) {
+                return InputChip(
+                  avatar: const Icon(Icons.star, size: 16, color: Colors.amber),
+                  label: Text(
+                    (fav['medicine_name'] as String?) ?? '',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  onPressed: () => _addMedicineFromRegimen(fav),
+                  onDeleted: () => _unstarFavorite(fav),
+                  deleteIcon: const Icon(Icons.close, size: 14),
+                );
+              }).toList(),
+            ),
+          ],
+          if (_frequentMedicines.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            const Text(
+              'Your frequent meds',
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: _frequentMedicines.map((freq) {
+                return ActionChip(
+                  avatar: const Icon(Icons.history, size: 16),
+                  label: Text(
+                    (freq['medicine_name'] as String?) ?? '',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  onPressed: () => _addMedicineFromRegimen(freq),
+                );
+              }).toList(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  void _applyServerTemplate(Map<String, dynamic> template) {
+    final items = (template['items'] as List?) ?? const [];
+    setState(() {
+      for (final item in items.whereType<Map<String, dynamic>>()) {
+        _medicines.add(
+          Medicine(
+            visitId: 'draft-visit',
+            medicineName: (item['medicine_name'] as String?) ?? '',
+            composition: (item['composition'] as String?) ?? '',
+            dosage: (item['dosage'] as String?) ?? '',
+            frequency: (item['frequency'] as String?) ?? '',
+            duration: (item['duration'] as String?) ?? '',
+            route: (item['route'] as String?) ?? '',
+            timing: (item['timing'] as String?) ?? '',
+            quantity: (item['quantity'] as String?) ?? '',
+            instructions: (item['instructions'] as String?) ?? '',
+          ),
+        );
+      }
+    });
+    _saveDraft();
+    _runInlineSafetyCheck();
   }
 
   Future<void> _loadDraft() async {
@@ -143,6 +367,7 @@ class _AddVisitScreenState extends State<AddVisitScreen>
     _tabController = TabController(length: 2, vsync: this);
     _loadTemplates();
     _loadDraft();
+    _loadPrescribingProfile();
 
     _symptomsController.addListener(_onFieldChanged);
     _diagnosisController.addListener(_onFieldChanged);
@@ -410,7 +635,7 @@ class _AddVisitScreenState extends State<AddVisitScreen>
           .map(
             (m) => {
               'medicine_name': m.medicineName,
-              'composition': m.medicineName,
+              'composition': m.composition.isNotEmpty ? m.composition : m.medicineName,
               'dosage': m.dosage,
               'frequency': m.frequency,
             },
@@ -548,7 +773,7 @@ class _AddVisitScreenState extends State<AddVisitScreen>
           .map(
             (m) => {
               'medicine_name': m.medicineName,
-              'composition': m.medicineName, // Mock composition
+              'composition': m.composition.isNotEmpty ? m.composition : m.medicineName,
               'dosage': m.dosage,
               'frequency': m.frequency,
             },
@@ -1031,6 +1256,7 @@ class _AddVisitScreenState extends State<AddVisitScreen>
               ),
             ),
           ),
+          _buildQuickAddSection(),
           const SizedBox(height: AppSpacing.xs),
           _buildSafetyBanner(),
           // Language toggle for prescription display
@@ -1102,9 +1328,14 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                         final med = _medicines[index];
                         final translated = PrescriptionTranslator.translate(
                           med.frequency,
-                          med.instructions, // instructions field holds route/timing
+                          med.timing,
                           langProvider.langCode,
                         );
+                        final metaParts = [
+                          if (med.route.isNotEmpty) med.route,
+                          if (med.quantity.isNotEmpty) 'Qty: ${med.quantity}',
+                          if (med.instructions.isNotEmpty) med.instructions,
+                        ];
                         return Padding(
                           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                           child: DashboardCard(
@@ -1130,6 +1361,14 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                                         color: AppColors.textSecondary,
                                         fontSize: 12,
                                         fontStyle: FontStyle.italic,
+                                      ),
+                                    ),
+                                  if (metaParts.isNotEmpty)
+                                    Text(
+                                      metaParts.join(' · '),
+                                      style: const TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 12,
                                       ),
                                     ),
                                 ],
@@ -1541,7 +1780,55 @@ class _AddVisitScreenState extends State<AddVisitScreen>
     final freqCtrl = TextEditingController();
     final durationCtrl = TextEditingController();
     final routeCtrl = TextEditingController();
+    final timingCtrl = TextEditingController();
+    final quantityCtrl = TextEditingController();
+    final instructionsCtrl = TextEditingController();
     String currentMedName = '';
+    String currentComposition = '';
+
+    Future<void> applySmartDefaults(
+      String medicineName,
+      void Function(void Function()) setDialogState,
+    ) async {
+      MedicineMaster? formularyMatch;
+      try {
+        final matches = await DatabaseHelper.instance.searchMedicineMaster(medicineName);
+        formularyMatch = matches.firstWhere(
+          (m) => m.brandName.toLowerCase() == medicineName.toLowerCase(),
+          orElse: () => matches.isNotEmpty ? matches.first : throw StateError('none'),
+        );
+      } catch (_) {
+        formularyMatch = null;
+      }
+      final defaults = resolveDosageDefaults(
+        medicineName: medicineName,
+        frequentMedicines: _frequentMedicines,
+        formularyMatch: formularyMatch,
+      );
+      setDialogState(() {
+        if (dosageCtrl.text.isEmpty && defaults.dosage != null) {
+          dosageCtrl.text = defaults.dosage!;
+        }
+        if (freqCtrl.text.isEmpty && defaults.frequency != null) {
+          freqCtrl.text = defaults.frequency!;
+        }
+        if (durationCtrl.text.isEmpty && defaults.duration != null) {
+          durationCtrl.text = defaults.duration!;
+        }
+        if (routeCtrl.text.isEmpty && defaults.route != null) {
+          routeCtrl.text = defaults.route!;
+        }
+        if (timingCtrl.text.isEmpty && defaults.timing != null) {
+          timingCtrl.text = defaults.timing!;
+        }
+        if (quantityCtrl.text.isEmpty && defaults.quantity != null) {
+          quantityCtrl.text = defaults.quantity!;
+        }
+        if (instructionsCtrl.text.isEmpty && defaults.instructions != null) {
+          instructionsCtrl.text = defaults.instructions!;
+        }
+      });
+    }
 
     showDialog(
       context: context,
@@ -1570,7 +1857,9 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                       onSelected: (ApiMedicineMaster selection) {
                         setDialogState(() {
                           currentMedName = selection.displayLabel;
+                          currentComposition = selection.genericName;
                         });
+                        applySmartDefaults(selection.name, setDialogState);
                       },
                       fieldViewBuilder:
                           (context, controller, focusNode, onEditingComplete) {
@@ -1734,6 +2023,42 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                         labelText: 'Duration (e.g. 5 days)',
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 4,
+                      children: const [
+                        'Before food',
+                        'After food',
+                        'With food',
+                        'Empty stomach',
+                        'Bedtime',
+                      ].map((t) {
+                        return ActionChip(
+                          label: Text(t, style: const TextStyle(fontSize: 12)),
+                          onPressed: () => setDialogState(() => timingCtrl.text = t),
+                        );
+                      }).toList(),
+                    ),
+                    TextField(
+                      controller: timingCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Timing (e.g. After food)',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: quantityCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Quantity to dispense (e.g. 10 tablets)',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: instructionsCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Instructions (Optional)',
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1751,10 +2076,14 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                           Medicine(
                             visitId: 'draft-visit',
                             medicineName: name,
+                            composition: currentComposition,
                             dosage: dosageCtrl.text.trim(),
                             frequency: freqCtrl.text.trim(),
                             duration: durationCtrl.text.trim(),
-                            instructions: routeCtrl.text.trim(),
+                            route: routeCtrl.text.trim(),
+                            timing: timingCtrl.text.trim(),
+                            quantity: quantityCtrl.text.trim(),
+                            instructions: instructionsCtrl.text.trim(),
                           ),
                         );
                       });
@@ -1845,10 +2174,13 @@ class _AddVisitScreenState extends State<AddVisitScreen>
                   .map(
                     (m) => {
                       'medicine_name': m.medicineName,
+                      'composition': m.composition.isNotEmpty ? m.composition : null,
                       'dosage': m.dosage,
                       'frequency': m.frequency,
                       'duration': m.duration,
-                      'route': m.instructions,
+                      'route': m.route.isNotEmpty ? m.route : null,
+                      'timing': m.timing.isNotEmpty ? m.timing : null,
+                      'quantity': m.quantity.isNotEmpty ? m.quantity : null,
                       'instructions': m.instructions,
                     },
                   )

@@ -113,6 +113,103 @@ class ApiPrescriptionRepository {
       rethrow;
     }
   }
+
+  /// The doctor's most-prescribed medicines, each with their modal
+  /// dose/frequency/duration/route/timing/quantity regimen for that drug.
+  Future<List<Map<String, dynamic>>> getFrequentMedicines({int limit = 10}) async {
+    final session = await _requireSession();
+    final uri = Uri.parse(
+      '$_baseUrl/v1/prescriptions/frequent',
+    ).replace(queryParameters: {'limit': '$limit'});
+    return _getList(uri, session, 'getFrequentMedicines');
+  }
+
+  Future<List<Map<String, dynamic>>> listFavoriteMedicines() async {
+    final session = await _requireSession();
+    final uri = Uri.parse('$_baseUrl/v1/prescriptions/favorites');
+    return _getList(uri, session, 'listFavoriteMedicines');
+  }
+
+  Future<Map<String, dynamic>> starFavoriteMedicine(
+    Map<String, dynamic> payload,
+  ) async {
+    final session = await _requireSession();
+    final uri = Uri.parse('$_baseUrl/v1/prescriptions/favorites');
+    try {
+      final response = await _client.post(
+        uri,
+        headers: _buildHeaders(session, includeJsonContentType: true),
+        body: jsonEncode(payload),
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Failed to star favorite: ${response.body}');
+      }
+      return jsonDecode(response.body);
+    } catch (e) {
+      AppLogger.e('ApiPrescriptionRepository.starFavoriteMedicine error', e);
+      rethrow;
+    }
+  }
+
+  Future<void> unstarFavoriteMedicine(String favoriteId) async {
+    final session = await _requireSession();
+    final uri = Uri.parse('$_baseUrl/v1/prescriptions/favorites/$favoriteId');
+    try {
+      final response = await _client.delete(
+        uri,
+        headers: _buildHeaders(session),
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Failed to unstar favorite: ${response.body}');
+      }
+    } catch (e) {
+      AppLogger.e('ApiPrescriptionRepository.unstarFavoriteMedicine error', e);
+      rethrow;
+    }
+  }
+
+  /// Clinic-wide + this doctor's own server-synced Rx templates.
+  Future<List<Map<String, dynamic>>> listPrescriptionTemplates() async {
+    final session = await _requireSession();
+    final uri = Uri.parse('$_baseUrl/v1/prescriptions/templates');
+    return _getList(uri, session, 'listPrescriptionTemplates');
+  }
+
+  /// The patient's most recent prescription orders (most recent first), used
+  /// to drive a client-side "repeat last Rx" one-tap before a visit exists
+  /// server-side (the dedicated POST /repeat-last endpoint clones into a
+  /// draft attached to an *existing* visit, which this screen doesn't have
+  /// yet — the visit/order are only created together on Save).
+  Future<List<Map<String, dynamic>>> getRecentPrescriptions(
+    String patientId, {
+    int limit = 1,
+  }) async {
+    final session = await _requireSession();
+    final uri = Uri.parse('$_baseUrl/v1/prescriptions/').replace(
+      queryParameters: {'patient_id': patientId, 'limit': '$limit'},
+    );
+    return _getList(uri, session, 'getRecentPrescriptions');
+  }
+
+  Future<List<Map<String, dynamic>>> _getList(
+    Uri uri,
+    _AuthenticatedSession session,
+    String callerName,
+  ) async {
+    try {
+      final response = await _client.get(uri, headers: _buildHeaders(session));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        AppLogger.e('ApiPrescriptionRepository.$callerName failed - ${response.statusCode}');
+        return [];
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! List) return [];
+      return decoded.whereType<Map<String, dynamic>>().toList();
+    } catch (e, stackTrace) {
+      AppLogger.e('ApiPrescriptionRepository.$callerName error', e, stackTrace);
+      return [];
+    }
+  }
 }
 
 class _AuthenticatedSession {

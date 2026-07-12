@@ -33,6 +33,15 @@ class PrescriptionTranslator {
     'AC': {'en': 'Before meals', 'hi': 'खाने से पहले', 'bn': 'খাওয়ার আগে'},
     'PC': {'en': 'After meals', 'hi': 'खाने के बाद', 'bn': 'খাওয়ার পরে'},
     'HS': {'en': 'At bedtime', 'hi': 'रात को सोते समय', 'bn': 'ঘুমানোর সময়'},
+    // Structured dosage builder's plain-English timing vocab (Task 2) — kept
+    // alongside the AC/PC/HS shorthand above so both old data and the new
+    // picker/chip values translate correctly.
+    'BEFORE FOOD': {'en': 'Before food', 'hi': 'खाने से पहले', 'bn': 'খাওয়ার আগে'},
+    'AFTER FOOD': {'en': 'After food', 'hi': 'खाने के बाद', 'bn': 'খাওয়ার পরে'},
+    'WITH FOOD': {'en': 'With food', 'hi': 'खाने के साथ', 'bn': 'খাবারের সাথে'},
+    'EMPTY STOMACH': {'en': 'Empty stomach', 'hi': 'खाली पेट', 'bn': 'খালি পেটে'},
+    'BEDTIME': {'en': 'At bedtime', 'hi': 'रात को सोते समय', 'bn': 'ঘুমানোর সময়'},
+    'ANYTIME': {'en': 'Anytime', 'hi': 'कभी भी', 'bn': 'যেকোনো সময়'},
   };
 
   // ---------------------------------------------------------------------------

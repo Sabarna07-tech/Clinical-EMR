@@ -57,6 +57,7 @@ clinic_emr/
 - **Async backend** — SQLAlchemy 2.x async engine (`asyncpg` for Postgres, `aiosqlite` for local dev), async Alembic migrations. `DATABASE_URL` is auto-coerced (`postgresql://` → `postgresql+asyncpg://`, `sqlite:///` → `sqlite+aiosqlite:///`).
 - **AI ambient scribe** — `POST /v1/ai/scribe` accepts recorded encounter audio, runs Gemini multimodal, and returns a structured SOAP note that auto-fills the doctor's visit screen.
 - **Drug safety / CDSS** — `/v1/safety/check-prescription` plus an automatic inline severity-coded warning banner in the doctor visit screen on every medicine change.
+- **Prescribing UX** — a doctor's own "frequent meds" (derived, modal regimen per drug) and explicit favorites surface as one-tap quick-add chips; a structured dosage builder (frequency/route/timing chips + quantity) with smart defaults (doctor's last-used → curated formulary → blank); server-synced, editable Rx templates (seeded per clinic) plus one-tap repeat-last for chronic care; ranked medicine search (name match beats composition match, pg_trgm-indexed on Postgres); and a branded, letterhead Rx PDF with a signature/tamper-hash state and a QR-coded public verify endpoint. See [docs/PRESCRIBING.md](docs/PRESCRIBING.md).
 - **Telehealth** — WebRTC video calls (`flutter_webrtc` + Google STUN) with an in-process WebSocket signaling relay at `/v1/teleconsult/{session_id}/signal?token=JWT`. Doctor is the caller, patient the callee.
 - **Ambulance service** — full dispatch domain modeled on Indian EMS (108/102 + private aggregators): a clinic fleet (`BLS`/`ALS`/`ICU`/`PTV`/`NEONATAL`/`MORTUARY`), patient booking with a haversine fare estimate (`base_fare + per_km_rate × km`), and a CAD-style lifecycle `requested → assigned → dispatched → en_route_to_pickup → arrived_at_pickup → patient_loaded → en_route_to_destination → completed` (plus `cancelled`) with a per-status timestamp at each transition. Dispatchers (`can_manage_ambulance`) assign vehicles and advance status; on completion an `InvoiceRecord` is auto-created so the existing Stripe `pay-intent` flow works unchanged. Live location flows through `POST /v1/ambulance/ambulances/{id}/location` (driver/dispatcher extension point) to a polling `GET /requests/{id}/track` and a WebSocket relay at `/v1/ambulance/track/{request_id}/ws?token=JWT`. Patient app: an emergency-red **Ambulance** quick action → booking → live tracking → pay. Admin app: **Fleet Management** + **Dispatch Console**.
 - **Self-pay** — `POST /v1/invoices/{id}/pay-intent` creates a Stripe PaymentIntent; the patient app presents the Stripe payment sheet; a signature-verified webhook reconciles paid amounts.
@@ -216,7 +217,7 @@ The `123456` fallback and OTP logging are disabled when `ENV=production`.
 
 ## API surface (prefix `/v1`)
 
-`/auth`, `/doctors`, `/patients`, `/vitals`, `/records`, `/reminders`, `/staff`, `/visits`, `/appointments`, `/prescriptions`, `/reports`, `/lab` (test catalog, order lifecycle, results), `/notifications`, `/invoices` (incl. `pay-intent` + Stripe webhook + `gst-report`), `/ai` (scribe, interpret), `/medicines`, `/diagnoses`, `/safety` (CDSS), `/audit-logs`, `/teleconsult` (sessions + WebSocket signaling), `/ambulance` (types, estimate, requests, assign, status, cancel, location, track + WebSocket tracking relay), `/queue` (tokens, `tokens/me`, call, status, now-serving + WebSocket relay), `/pharmacy` (items, stock receive/low/expiring, dispense), and `/admin/*` (orgs, branches, departments, facilities, staff, master-data, compliance, ambulances + ambulance-requests dispatch view).
+`/auth`, `/doctors`, `/patients`, `/vitals`, `/records`, `/reminders`, `/staff`, `/visits`, `/appointments`, `/prescriptions` (incl. `frequent`, `favorites`, `dosage-options`, `templates` + `templates/{id}/apply`, `repeat-last`, `{id}/download` branded PDF, `{id}/verify`), `/reports`, `/lab` (test catalog, order lifecycle, results), `/notifications`, `/invoices` (incl. `pay-intent` + Stripe webhook + `gst-report`), `/ai` (scribe, interpret), `/medicines` (ranked search), `/diagnoses`, `/safety` (CDSS), `/audit-logs`, `/teleconsult` (sessions + WebSocket signaling), `/ambulance` (types, estimate, requests, assign, status, cancel, location, track + WebSocket tracking relay), `/queue` (tokens, `tokens/me`, call, status, now-serving + WebSocket relay), `/pharmacy` (items, stock receive/low/expiring, dispense), and `/admin/*` (orgs, branches, departments, facilities, staff, master-data, compliance, ambulances + ambulance-requests dispatch view).
 
 Explore everything interactively at http://localhost:8000/docs.
 
@@ -264,6 +265,7 @@ Test files:
 | `tests/test_pagination.py` | List-endpoint bounds: default cap, hard cap enforced (422 over-limit), stable `order_by`, isolation intact (9 tests) |
 | `tests/test_persona_integration_flows.py` | One happy-path integration per persona: doctor visit→prescription→sign; patient book→invoice→pay (2 tests) |
 | `tests/test_prescription_lifecycle.py` | Prescription revise/resend/dispense and invoice pay/cancel actually serialize their nested items/line_items (not just status code); cross-clinic 404 (6 tests) |
+| `tests/test_prescribing_ux.py` | Frequent meds (modal regimen, isolation, empty history), favorite star/unstar + upsert, structured dosage persistence + vocab endpoint, template CRUD/apply/seeding, repeat-last clone-as-draft, ranked medicine search, branded Rx PDF + verify endpoint (16 tests) |
 | `tests/test_uuid_bind_smoke.py` | Guardrail coverage for the JWT-id → UUID coercion sweep: previously-untested list/get endpoints (invoices, patient allergies, `/patients/me`, reminders, reports) return 200 for staff and patient tokens instead of crashing on a raw-string UUID bind (10 tests) |
 
 > The suite reads `DATABASE_URL`; point it at SQLite to run locally, e.g. `DATABASE_URL="sqlite+aiosqlite:///./test.db" pytest` (the checked-in `.env` targets Postgres).
@@ -271,8 +273,9 @@ Test files:
 ### Flutter — analyze + unit/widget tests
 
 ```bash
-# Doctor app: 180 tests (incl. widget/interaction coverage for staff login,
-# Add Visit + CDSS, and the appointment request inbox)
+# Doctor app: 186 tests (incl. widget/interaction coverage for staff login,
+# Add Visit + CDSS, the appointment request inbox, and the prescribing UX
+# quick-add chips + structured dosage builder)
 cd apps/doctor_app && flutter analyze && flutter test
 
 # Patient app: 31 tests (incl. OTP-first auth routing, booking, records,
@@ -290,7 +293,7 @@ cd apps/doctor_app && flutter test integration_test/app_test.dart
 # ambulance + branches widget tests; 15 pre-existing info lints, no errors)
 cd apps/admin_app && flutter analyze && flutter test
 
-# Shared domain: model round-trip tests (6 tests)
+# Shared domain: model round-trip tests + dosage-defaults resolver (11 tests)
 cd packages/domain && flutter test
 
 # Shared API client: silent token refresh/retry, single-flight, session expiry (10 tests)
