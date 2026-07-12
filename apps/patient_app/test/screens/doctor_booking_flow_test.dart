@@ -66,9 +66,17 @@ void main() {
       expect(find.widgetWithText(AppBar, 'Book Appointment'), findsOneWidget);
       expect(find.text('Dr. Nisha Kapoor'), findsOneWidget);
 
-      // Slots for doc-1 include '09:30 AM' (see MockPatientRepository).
-      expect(find.text('09:30 AM'), findsOneWidget);
-      await tester.tap(find.text('09:30 AM'));
+      // Pick whichever slot is offered first — MockPatientRepository varies
+      // the slot list by weekday (see getAvailableSlots), so don't hardcode
+      // a specific time here.
+      final firstSlotButton = find.byType(OutlinedButton).first;
+      expect(firstSlotButton, findsOneWidget);
+      final slotTime = tester
+          .widget<Text>(
+            find.descendant(of: firstSlotButton, matching: find.byType(Text)),
+          )
+          .data!;
+      await tester.tap(firstSlotButton);
       await tester.pump();
 
       // The reason field sits below the fold in the scrolling ListView —
@@ -91,7 +99,7 @@ void main() {
       expect(find.byType(DoctorBookingScreen), findsNothing);
       expect(find.text('Booking Confirmed'), findsOneWidget);
       expect(find.textContaining('Dr. Nisha Kapoor'), findsOneWidget);
-      expect(find.textContaining('09:30 AM'), findsOneWidget);
+      expect(find.textContaining(slotTime), findsOneWidget);
     },
   );
 }
