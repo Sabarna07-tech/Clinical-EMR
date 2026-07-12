@@ -59,6 +59,10 @@ def validate_production_config(env: Mapping[str, str]) -> None:
 
     problems: list[str] = []
     missing = [name for name in ("DATABASE_URL", "CORS_ORIGINS") if not env.get(name)]
+    if env.get("ABDM_ENABLED", "false").strip().lower() in ("1", "true", "yes"):
+        missing += [name for name in ("ABDM_CLIENT_ID", "ABDM_CLIENT_SECRET", "ABDM_HFR_ID", "ABDM_HPR_ID") if not env.get(name)]
+        if env.get("ABDM_ENV") not in ("sandbox", "prod"):
+            problems.append("ABDM_ENV must be 'sandbox' or 'prod' when ABDM_ENABLED=true")
 
     # Object storage (STORAGE_BACKEND != local) needs its bucket + credentials;
     # local dev needs none of these.
