@@ -32,7 +32,7 @@ def upgrade() -> None:
         sa.Column('status', sa.String(length=20), nullable=False, index=True),
         sa.Column('priority', sa.String(length=20), nullable=False),
         sa.Column('notes', sa.String(length=500), nullable=True),
-        sa.Column('issued_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.Column('issued_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column('called_at', sa.DateTime(timezone=True), nullable=True),
         sa.Column('served_at', sa.DateTime(timezone=True), nullable=True),
         sa.Column('completed_at', sa.DateTime(timezone=True), nullable=True),

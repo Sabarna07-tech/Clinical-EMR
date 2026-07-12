@@ -13,7 +13,11 @@ depends_on = None
 
 def upgrade() -> None:
     op.add_column("patients", sa.Column("abha_address", sa.String(100), nullable=True))
-    op.create_unique_constraint("uq_patients_abha_address", "patients", ["abha_address"])
+    # SQLite has no ALTER-based support for adding/dropping constraints; batch
+    # mode is the portable way to do this (on Postgres it's a plain ALTER with
+    # no table recreation, so behavior there is unchanged).
+    with op.batch_alter_table("patients") as batch_op:
+        batch_op.create_unique_constraint("uq_patients_abha_address", ["abha_address"])
     op.add_column("consent_logs", sa.Column("artifact_ref", sa.String(200), nullable=True))
     op.create_table("abdm_care_contexts",
         sa.Column("id", sa.UUID(), primary_key=True),
@@ -21,10 +25,11 @@ def upgrade() -> None:
         sa.Column("patient_id", sa.UUID(), sa.ForeignKey("patients.id"), nullable=False, index=True),
         sa.Column("reference", sa.String(200), nullable=False, unique=True),
         sa.Column("gateway_link_ref", sa.String(200)),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
 def downgrade() -> None:
     op.drop_table("abdm_care_contexts")
     op.drop_column("consent_logs", "artifact_ref")
-    op.drop_constraint("uq_patients_abha_address", "patients", type_="unique")
+    with op.batch_alter_table("patients") as batch_op:
+        batch_op.drop_constraint("uq_patients_abha_address", type_="unique")
     op.drop_column("patients", "abha_address")

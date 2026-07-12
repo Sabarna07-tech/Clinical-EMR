@@ -24,7 +24,7 @@ def upgrade() -> None:
         'processed_stripe_events',
         sa.Column('event_id', sa.String(length=255), primary_key=True),
         sa.Column('type', sa.String(length=100), nullable=False),
-        sa.Column('received_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.Column('received_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
 
 

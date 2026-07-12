@@ -41,8 +41,8 @@ def upgrade() -> None:
         sa.Column('sale_price', sa.Numeric(10, 2), nullable=False, server_default='0'),
         sa.Column('reorder_level', sa.Integer(), nullable=False, server_default='0'),
         sa.Column('is_active', sa.Boolean(), nullable=False, server_default=sa.true()),
-        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-        sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
 
     op.create_table(
@@ -53,7 +53,7 @@ def upgrade() -> None:
         sa.Column('expiry_date', sa.Date(), nullable=False, index=True),
         sa.Column('quantity', sa.Integer(), nullable=False, server_default='0'),
         sa.Column('purchase_price', sa.Numeric(10, 2), nullable=True),
-        sa.Column('received_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.Column('received_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.UniqueConstraint('pharmacy_item_id', 'batch_no', name='uq_stock_batch_item_lot'),
     )
 
@@ -65,7 +65,7 @@ def upgrade() -> None:
         sa.Column('patient_id', sa.UUID(), sa.ForeignKey('patients.id'), nullable=False, index=True),
         sa.Column('dispensed_by', sa.UUID(), sa.ForeignKey('clinic_staff.id'), nullable=False),
         sa.Column('invoice_id', sa.UUID(), sa.ForeignKey('invoices.id'), nullable=True),
-        sa.Column('dispensed_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.Column('dispensed_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column('notes', sa.Text(), nullable=True),
     )
 

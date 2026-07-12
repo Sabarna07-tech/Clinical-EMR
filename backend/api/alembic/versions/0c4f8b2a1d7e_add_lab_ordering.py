@@ -22,8 +22,8 @@ def upgrade() -> None:
         sa.Column("reference_range", sa.String(200)), sa.Column("unit", sa.String(50)),
         sa.Column("service_catalog_id", sa.UUID(), sa.ForeignKey("service_catalog.id")),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.create_table("lab_orders",
         sa.Column("id", sa.UUID(), primary_key=True), sa.Column("clinic_id", sa.UUID(), sa.ForeignKey("clinics.id"), nullable=False, index=True),
@@ -31,7 +31,7 @@ def upgrade() -> None:
         sa.Column("ordered_by", sa.UUID(), sa.ForeignKey("clinic_staff.id"), nullable=False), sa.Column("status", sa.String(30), nullable=False, server_default="ordered"),
         sa.Column("priority", sa.String(20), nullable=False, server_default="routine"), sa.Column("notes", sa.Text()),
         sa.Column("invoice_id", sa.UUID(), sa.ForeignKey("invoices.id")),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")), sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()), sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.create_index("ix_lab_orders_clinic_status", "lab_orders", ["clinic_id", "status"])
     op.create_table("lab_order_items",
@@ -42,7 +42,7 @@ def upgrade() -> None:
     op.create_table("lab_results",
         sa.Column("id", sa.UUID(), primary_key=True), sa.Column("order_item_id", sa.UUID(), sa.ForeignKey("lab_order_items.id"), nullable=False, unique=True, index=True),
         sa.Column("value", sa.String(500)), sa.Column("unit", sa.String(50)), sa.Column("flag", sa.String(20), nullable=False, server_default="normal"),
-        sa.Column("resulted_by", sa.UUID(), sa.ForeignKey("clinic_staff.id"), nullable=False), sa.Column("resulted_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
+        sa.Column("resulted_by", sa.UUID(), sa.ForeignKey("clinic_staff.id"), nullable=False), sa.Column("resulted_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("report_id", sa.UUID(), sa.ForeignKey("reports.id")),
     )
 

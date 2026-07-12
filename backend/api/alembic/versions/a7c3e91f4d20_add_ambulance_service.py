@@ -37,8 +37,8 @@ def upgrade() -> None:
         sa.Column('base_fare', sa.Numeric(10, 2), nullable=False),
         sa.Column('per_km_rate', sa.Numeric(10, 2), nullable=False),
         sa.Column('is_active', sa.Boolean(), nullable=False),
-        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-        sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.UniqueConstraint('clinic_id', 'registration_number', name='uq_ambulance_clinic_registration'),
     )
 
@@ -70,15 +70,15 @@ def upgrade() -> None:
         sa.Column('final_fare', sa.Numeric(10, 2), nullable=True),
         sa.Column('invoice_id', sa.UUID(), sa.ForeignKey('invoices.id'), nullable=True),
         sa.Column('cancellation_reason', sa.String(length=500), nullable=True),
-        sa.Column('requested_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.Column('requested_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column('assigned_at', sa.DateTime(timezone=True), nullable=True),
         sa.Column('dispatched_at', sa.DateTime(timezone=True), nullable=True),
         sa.Column('arrived_at', sa.DateTime(timezone=True), nullable=True),
         sa.Column('loaded_at', sa.DateTime(timezone=True), nullable=True),
         sa.Column('completed_at', sa.DateTime(timezone=True), nullable=True),
         sa.Column('cancelled_at', sa.DateTime(timezone=True), nullable=True),
-        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-        sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
 
     op.create_table(
@@ -88,7 +88,7 @@ def upgrade() -> None:
         sa.Column('ambulance_id', sa.UUID(), sa.ForeignKey('ambulances.id'), nullable=False, index=True),
         sa.Column('lat', sa.Numeric(10, 7), nullable=False),
         sa.Column('lng', sa.Numeric(10, 7), nullable=False),
-        sa.Column('recorded_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.Column('recorded_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
 
     op.create_table(
@@ -98,7 +98,7 @@ def upgrade() -> None:
         sa.Column('from_status', sa.String(length=40), nullable=False),
         sa.Column('to_status', sa.String(length=40), nullable=False),
         sa.Column('changed_by', sa.UUID(), nullable=True),
-        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
 
 
