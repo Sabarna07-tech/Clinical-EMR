@@ -29,6 +29,7 @@ export 'models/insulin_log.dart';
 export 'models/investigation_master.dart';
 export 'models/invoice.dart';
 export 'models/invoice_item.dart';
+export 'models/lab_order.dart';
 export 'models/medicine.dart';
 export 'models/medicine_master.dart';
 export 'models/patient.dart';

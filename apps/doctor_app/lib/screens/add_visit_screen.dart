@@ -27,6 +27,7 @@ import 'package:clinic_ui_widgets/widgets/common/cards.dart';
 import 'package:clinic_ui_widgets/widgets/common/typography.dart';
 import 'package:clinic_ui_widgets/widgets/common/buttons.dart';
 import 'create_invoice_screen.dart';
+import 'order_tests_sheet.dart';
 
 class AddVisitScreen extends StatefulWidget {
   final String patientId;
@@ -1813,6 +1814,26 @@ class _AddVisitScreenState extends State<AddVisitScreen>
           }
 
           visitIdString = visitResponse['id'];
+
+          // The visit is now durable, so a lab order can safely point at it.
+          // This is intentionally optional: clinicians can finish the visit
+          // without ordering investigations.
+          if (mounted && visitIdString != null) {
+            final orderTests = await showDialog<bool>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: const Text('Order lab tests?'),
+                content: const Text('You can select investigations from your clinic catalog.'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Not now')),
+                  FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Order tests')),
+                ],
+              ),
+            );
+            if (orderTests == true && mounted) {
+              await showModalBottomSheet<bool>(context: context, isScrollControlled: true, builder: (_) => OrderTestsSheet(patientId: widget.patientId, visitId: visitIdString!));
+            }
+          }
 
           if (_medicines.isNotEmpty && visitIdString != null) {
             final presPayload = {
