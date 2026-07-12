@@ -22,6 +22,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.main import app
 from src.database import Base, get_db
 from src.models import MedicineMaster
+from src.security import limiter
 
 TEST_DB_PATH = "./test_prescribing_ux.db"
 TEST_DATABASE_URL = f"sqlite:///{TEST_DB_PATH}"
@@ -42,10 +43,14 @@ def setup_function():
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     app.dependency_overrides[get_db] = override_get_db
+    # The slowapi limiter is a process-wide singleton; reset it so one test's
+    # rate-limit assertions don't bleed into the next.
+    limiter.reset()
 
 
 def teardown_function():
     app.dependency_overrides.clear()
+    limiter.reset()
     Base.metadata.drop_all(bind=engine)
     engine.dispose()
     async_engine.sync_engine.dispose()
@@ -491,3 +496,54 @@ def test_verify_unknown_order_404s():
     with TestClient(app) as client:
         resp = client.get(f"/v1/prescriptions/{uuid.uuid4()}/verify")
         assert resp.status_code == 404
+
+
+def test_verify_endpoint_response_contains_no_phi():
+    """The public /verify response must never carry patient or medicine
+    details — only integrity/status metadata. Asserts the exact key set
+    rather than just "some fields are missing", so a future field addition
+    that accidentally includes PHI fails loudly."""
+    with TestClient(app) as client:
+        doctor = _register_doctor(client)
+        headers = {"Authorization": f"Bearer {doctor['access_token']}"}
+        clinic_id, doctor_id = doctor["clinic_id"], doctor["id"]
+        patient_id, visit_id = _setup_patient_and_visit(client, headers, clinic_id, doctor_id)
+
+        order = _create_prescription(client, headers, clinic_id, patient_id, visit_id, doctor_id, [
+            {"medicine_name": "Sertraline 50mg", "dosage": "1 tab", "frequency": "OD", "duration": "30 days"},
+        ])
+        client.patch(f"/v1/prescriptions/{order['id']}/sign", headers=headers)
+
+        resp = client.get(f"/v1/prescriptions/{order['id']}/verify")
+        assert resp.status_code == 200
+        body = resp.json()
+
+        assert set(body.keys()) == {
+            "order_id", "status", "version", "signed", "signed_at", "tamper_detected",
+        }
+        # Belt-and-braces: no medicine name, patient id, or doctor id anywhere
+        # in the serialized response body.
+        raw = resp.text
+        assert "Sertraline" not in raw
+        assert patient_id not in raw
+        assert doctor_id not in raw
+
+
+def test_verify_endpoint_is_rate_limited():
+    with TestClient(app) as client:
+        doctor = _register_doctor(client)
+        headers = {"Authorization": f"Bearer {doctor['access_token']}"}
+        clinic_id, doctor_id = doctor["clinic_id"], doctor["id"]
+        patient_id, visit_id = _setup_patient_and_visit(client, headers, clinic_id, doctor_id)
+        order = _create_prescription(client, headers, clinic_id, patient_id, visit_id, doctor_id, [
+            {"medicine_name": "Metoprolol 25mg", "dosage": "1 tab", "frequency": "BD", "duration": "30 days"},
+        ])
+        order_id = order["id"]
+
+        for _ in range(10):
+            resp = client.get(f"/v1/prescriptions/{order_id}/verify")
+            assert resp.status_code == 200
+
+        # 11th request within the same minute, from the same client, is capped.
+        limited = client.get(f"/v1/prescriptions/{order_id}/verify")
+        assert limited.status_code == 429

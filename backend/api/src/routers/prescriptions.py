@@ -13,12 +13,12 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..audit import log_audit
 from ..database import get_db
-from ..security import as_uuid, get_current_user_token, get_current_staff_user
+from ..security import as_uuid, get_current_user_token, get_current_staff_user, limiter
 from ..hospital_models import Branch, HospitalOrganization
 from ..models import (
     Clinic,
@@ -865,13 +865,17 @@ async def download_prescription(
 
 
 @router.get("/{order_id}/verify")
-async def verify_prescription(order_id: UUID, db: AsyncSession = Depends(get_db)):
+@limiter.limit("10/minute")
+async def verify_prescription(request: Request, order_id: UUID, db: AsyncSession = Depends(get_db)):
     """Public, unauthenticated integrity check for a prescription (what the Rx
     QR code links to). Deliberately returns no patient/medicine details — only
     non-clinical status/tamper metadata — so a pharmacist or patient can
     confirm a printed Rx is authentic without a clinic login. Safe because
     ``order_id`` is an unguessable random UUID and nothing PHI-bearing is
-    exposed; re-derives the content hash to detect post-signing tampering."""
+    exposed; re-derives the content hash to detect post-signing tampering.
+    Rate-limited (unlike every other order-scoped route here, this one takes
+    no auth token at all, so it's the one enumeration/abuse surface in this
+    router that isn't already gated by a bearer token)."""
     order = (
         (await db.execute(select(PrescriptionOrder).options(selectinload(PrescriptionOrder.items))
         .filter(PrescriptionOrder.id == order_id))).scalars().first()
