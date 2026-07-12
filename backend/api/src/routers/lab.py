@@ -124,7 +124,7 @@ async def enter_results(order_id: UUID, payload: LabResultsCreate, current_user:
         values = {"value": entry.value, "unit": entry.unit or item.unit, "flag": result_flag(entry.value, item.reference_range), "resulted_by": current_user.id, "resulted_at": datetime.utcnow(), "report_id": entry.report_id}
         if item.result:
             for key, value in values.items(): setattr(item.result, key, value)
-        else: db.add(LabResult(order_item_id=item.id, **values))
-    await db.flush(); order = await _order(db, order.id, current_user.clinic_id)
+        else: item.result = LabResult(**values)
+    await db.flush()
     if payload.auto_invoice: await _invoice(db, order)
     await db.commit(); return await _order(db, order.id, current_user.clinic_id)

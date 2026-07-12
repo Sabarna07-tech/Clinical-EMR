@@ -196,6 +196,12 @@ void main() {
       await tester.tap(find.text('Save Visit'));
       await tester.pumpAndSettle();
 
+      // Save first offers to order lab tests; decline it to reach the
+      // prescription-signing prompt.
+      expect(find.text('Order lab tests?'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+
       // Save submits to the (faked) visit + prescription APIs and prompts to
       // sign; the visit content (symptoms) traveled with it.
       expect(find.text('Sign Prescription?'), findsOneWidget);
